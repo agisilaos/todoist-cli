@@ -143,10 +143,17 @@ func activityContent(event api.ActivityEvent) string {
 		return ""
 	}
 	for _, key := range []string{"content", "name", "last_content", "last_name"} {
-		if value, ok := event.ExtraData[key]; ok {
-			if text := strings.TrimSpace(fmt.Sprintf("%v", value)); text != "" {
-				return text
-			}
+		value, present := event.ExtraData[key]
+		if !present {
+			continue
+		}
+		text, ok := value.(string)
+		if !ok {
+			text = fmt.Sprintf("%v", value)
+		}
+		text = strings.TrimSpace(text)
+		if text != "" {
+			return text
 		}
 	}
 	if event.ObjectID != "" {
