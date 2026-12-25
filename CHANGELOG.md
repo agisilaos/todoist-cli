@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on *Keep a Changelog*, and this project adheres to *Semantic Versioning*.
 
+## [v0.10.1] - 2026-12-25
+
+### Changed
+
+- `upcoming` sorts tasks with due times faster and keeps tasks due at the same instant in their original order. [`2e7eed3`](https://github.com/agisilaos/todoist-cli/commit/2e7eed3eabc6f5e7dea027e8ff6dd729780ff355)
+- `--sort due` reuses time zone rules across tasks. Rescheduling also checks daylight saving transitions more efficiently. [`49bc08d`](https://github.com/agisilaos/todoist-cli/commit/49bc08daa32627287cd24cbb312c0539edd0a4cd), [`69dd9ac`](https://github.com/agisilaos/todoist-cli/commit/69dd9ac23e5ff11e4dfaa9115105f3313615073c)
+- `review` sorts large task lists faster and spends less time checking unchanged tasks for conflicts before applying a saved plan. [`2e8ad94`](https://github.com/agisilaos/todoist-cli/commit/2e8ad9485c71560d155a3d31225308ea9c5ec694), [`7a79bbd`](https://github.com/agisilaos/todoist-cli/commit/7a79bbd0d6abd10672087a0517fca6099766d547)
+- Task lists and `task view` use less memory when wrapping long titles and descriptions. [`a048561`](https://github.com/agisilaos/todoist-cli/commit/a048561663e22aaa655bffc2d89b2d9813444336), [`bd95e2d`](https://github.com/agisilaos/todoist-cli/commit/bd95e2df0b87b4bd7b1c6b98059be36107ccdd8e)
+- Fuzzy name matching and suggestions for mistyped commands return faster. [`14d2cfe`](https://github.com/agisilaos/todoist-cli/commit/14d2cfe91199ed0d2127c90f685cf4dec44b083a), [`30af222`](https://github.com/agisilaos/todoist-cli/commit/30af22205034bd284d75663b6f2cd491265e20b2)
+- The CLI does less work at startup and when printing help or `schema` JSON. Shell completions now come prebuilt. [`c069387`](https://github.com/agisilaos/todoist-cli/commit/c069387efbf24e44fa8586d18c780ef7be44eab0), [`b187b83`](https://github.com/agisilaos/todoist-cli/commit/b187b837aeaf64d58684f19622cd08078fd330f4), [`d5135e4`](https://github.com/agisilaos/todoist-cli/commit/d5135e473bf491cd00f78b951e87b9fac0b23f02), [`12ac23b`](https://github.com/agisilaos/todoist-cli/commit/12ac23be7a83e66b4d5ec7bb54d3a1301de86b6c)
+
 ## [v0.10.0] - 2026-10-11
 
 ### Upgrade notes
