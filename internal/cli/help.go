@@ -2,6 +2,7 @@ package cli
 
 import "fmt"
 
+//go:generate go test -count=1 -run=^TestLeafHelpGenerated -args -update-leaf-help
 //go:generate go test -count=1 -run=^TestRootHelpGenerated -args -update-root-help
 
 // The compiler joins the catalog listing and the hand-written help text.
@@ -75,8 +76,8 @@ func helpCommand(ctx *Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if page, ok := commandHelpCatalog[path]; ok && page.examples != "" {
-		printLeafHelp(ctx.Stdout, path, page)
+	if page, ok := leafHelpText[path]; ok {
+		printLeafHelp(ctx.Stdout, page)
 		return nil
 	}
 	if path == "agent schedule" {

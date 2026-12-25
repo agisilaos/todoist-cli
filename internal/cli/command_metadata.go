@@ -143,15 +143,3 @@ func commandNames(parent string) []string {
 	}
 	return names
 }
-
-func buildCommandHelpCatalog() map[string]commandHelp {
-	pages := make(map[string]commandHelp, len(commandCatalog))
-	for _, command := range commandCatalog {
-		page := leafHelpPages[command.path]
-		page.aliases, page.group = command.aliases, command.group
-		pages[command.path] = page
-	}
-	return pages
-}
-
-var commandHelpCatalog = buildCommandHelpCatalog()

@@ -110,8 +110,11 @@ When adding or changing a command:
    help lookup, typo suggestions, and existing shell inventory slots derive
    from this entry. The lookup generator groups names and aliases by parent
    and indexes their lengths and first and last characters for suggestions.
-3. Maintain detailed usage, flags, examples, and notes in `leaf_help.go` or the
+3. Maintain detailed usage, flags, examples, and notes in `leaf_help_test.go` or the
    command's existing help function. Group usage prose remains hand-written.
+   After editing detailed pages or aliases, run `go generate ./internal/cli`
+   before refreshing snapshots. Include the updated `leaf_help_generated.go`
+   with the source change.
    Add the focused page to `scripts/help-snapshots.txt`, update affected README/spec
    examples, and regenerate snapshots with `scripts/update-help.sh`.
 4. Keep shell-specific flags, value/file completion, and traversal in
