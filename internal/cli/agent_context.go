@@ -73,7 +73,7 @@ func buildPlannerContext(ctx *Context, opts plannerContextOptions) (PlannerConte
 			return PlannerContext{}, err
 		}
 	}
-	activeTasks, err := listAllActiveTasks(ctx)
+	activeTasks, err := activeTaskSnapshot(ctx)
 	if err != nil {
 		return PlannerContext{}, err
 	}
@@ -83,8 +83,8 @@ func buildPlannerContext(ctx *Context, opts plannerContextOptions) (PlannerConte
 		Projects:       toAnySlice(filteredProjects),
 		Sections:       toAnySlice(filteredSections),
 		Labels:         toAnySlice(filteredLabels),
-		ActiveTasks:    toAnySlice(filteredActiveTasks),
-		CompletedTasks: toAnySlice(filterTasksForContext(completed, projectIDs, labelNames)),
+		ActiveTasks:    filteredActiveTasks,
+		CompletedTasks: filterTasksForContext(completed, projectIDs, labelNames, len(completed)),
 	}, nil
 }
 
@@ -200,16 +200,19 @@ func listCompletedTasks(ctx *Context, since string) ([]api.Task, error) {
 	return all, err
 }
 
-func filterActiveTasksForContext(tasks []api.Task, projectIDs map[string]struct{}, labelFilters []string) []api.Task {
-	tasks = filterTasksForContext(tasks, projectIDs, labelFilters)
-	if len(tasks) > 50 {
-		return tasks[:50]
-	}
-	return tasks
+func filterActiveTasksForContext(tasks []api.Task, projectIDs map[string]struct{}, labelFilters []string) []any {
+	const activeLimit = 50
+	return filterTasksForContext(tasks, projectIDs, labelFilters, activeLimit)
 }
 
-func filterTasksForContext(tasks []api.Task, projectIDs map[string]struct{}, labelFilters []string) []api.Task {
-	out := make([]api.Task, 0, len(tasks))
+// Borrow the snapshot and copy only selected values into the planner payload.
+// The limit applies after both filters, in the order returned by the API.
+func filterTasksForContext(tasks []api.Task, projectIDs map[string]struct{}, labelFilters []string, limit int) []any {
+	limit = min(limit, len(tasks))
+	if limit == 0 || (len(projectIDs) == 0 && len(labelFilters) == 0) {
+		return toAnySlice(tasks[:limit])
+	}
+	out := make([]any, 0, limit)
 	labelSet := map[string]struct{}{}
 	for _, label := range labelFilters {
 		trimmed := strings.TrimSpace(strings.ToLower(label))
@@ -218,7 +221,8 @@ func filterTasksForContext(tasks []api.Task, projectIDs map[string]struct{}, lab
 		}
 		labelSet[trimmed] = struct{}{}
 	}
-	for _, task := range tasks {
+	for i := range tasks {
+		task := &tasks[i]
 		if len(projectIDs) > 0 {
 			if _, ok := projectIDs[task.ProjectID]; !ok {
 				continue
@@ -236,7 +240,10 @@ func filterTasksForContext(tasks []api.Task, projectIDs map[string]struct{}, lab
 				continue
 			}
 		}
-		out = append(out, task)
+		out = append(out, *task)
+		if len(out) == limit {
+			break
+		}
 	}
 	return out
 }

@@ -147,7 +147,7 @@ func TestFilterActiveTasksForContext(t *testing.T) {
 	}
 	projectIDs := map[string]struct{}{"p1": {}}
 	got := filterActiveTasksForContext(tasks, projectIDs, []string{"urgent"})
-	if len(got) != 1 || got[0].ID != "t1" {
+	if len(got) != 1 || got[0].(api.Task).ID != "t1" {
 		t.Fatalf("unexpected filtered tasks: %#v", got)
 	}
 }
@@ -160,5 +160,70 @@ func TestFilterActiveTasksForContextCapsAt50(t *testing.T) {
 	got := filterActiveTasksForContext(tasks, nil, nil)
 	if len(got) != 50 {
 		t.Fatalf("expected cap at 50, got %d", len(got))
+	}
+}
+
+func TestPlannerTaskLimitAfterFiltering(t *testing.T) {
+	tasks := make([]api.Task, 480)
+	for i := range tasks {
+		tasks[i] = api.Task{ID: fmt.Sprint(i), ProjectID: "other"}
+		if i%2 == 0 {
+			tasks[i].ProjectID = "work"
+		}
+		if i%3 == 0 {
+			tasks[i].Labels = []string{"other", " UrGENT "}
+		}
+	}
+	projects := map[string]struct{}{"work": {}}
+	labels := []string{" ", "urgent"}
+	active := filterActiveTasksForContext(tasks, projects, labels)
+	completed := filterTasksForContext(tasks, projects, labels, len(tasks))
+	if len(active) != 50 || len(completed) != 80 {
+		t.Fatalf("active=%d completed=%d", len(active), len(completed))
+	}
+	for i, item := range completed {
+		task := item.(api.Task)
+		if task.ID != fmt.Sprint(6*i) || (i < 50 && active[i].(api.Task).ID != task.ID) {
+			t.Fatalf("wrong task at %d: %s", i, task.ID)
+		}
+	}
+}
+
+func TestPlannerActiveTaskAllocations(t *testing.T) {
+	tasks := make([]api.Task, 1000)
+	for i := range tasks {
+		tasks[i].Labels = []string{"URGENT"}
+	}
+	allocs := func(n int) float64 {
+		return testing.AllocsPerRun(10, func() { _ = filterActiveTasksForContext(tasks[:n], nil, []string{"urgent"}) })
+	}
+	if small, large := allocs(50), allocs(1000); large > small+1 {
+		t.Fatalf("allocations grew after 50 matches: %.0f to %.0f", small, large)
+	}
+}
+
+func BenchmarkPlannerActiveTasks(b *testing.B) {
+	for _, n := range []int{50, 1000, 10000} {
+		tasks := make([]api.Task, n)
+		for i := range tasks {
+			tasks[i].ID = fmt.Sprint(i)
+			tasks[i].Labels = []string{"Urgent"}
+		}
+		ctx := cachedReferenceContext(tasks)
+		for _, tc := range []struct {
+			name   string
+			labels []string
+		}{{"all", nil}, {"label", []string{"urgent"}}, {"miss", []string{"other"}}} {
+			b.Run(fmt.Sprintf("%d/%s", n, tc.name), func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					snapshot, err := activeTaskSnapshot(ctx)
+					if err != nil {
+						b.Fatal(err)
+					}
+					_ = filterActiveTasksForContext(snapshot, nil, tc.labels)
+				}
+			})
+		}
 	}
 }
