@@ -4,8 +4,6 @@ package review
 import (
 	"bytes"
 	"encoding/json"
-	"sort"
-	"time"
 )
 
 type Snapshot map[string]json.RawMessage
@@ -37,36 +35,4 @@ func Equal(a, b Snapshot) bool {
 	aa, _ = json.Marshal(x)
 	bb, _ = json.Marshal(y)
 	return bytes.Equal(aa, bb)
-}
-
-func Sort(tasks []Snapshot) {
-	sort.SliceStable(tasks, func(i, j int) bool {
-		di, dj := due(tasks[i]), due(tasks[j])
-		if di != dj {
-			return di < dj
-		}
-		var pi, pj int
-		_ = json.Unmarshal(tasks[i]["priority"], &pi)
-		_ = json.Unmarshal(tasks[j]["priority"], &pj)
-		if pi != pj {
-			return pi > pj
-		}
-		return Text(tasks[i], "id") < Text(tasks[j], "id")
-	})
-}
-
-func due(task Snapshot) int64 {
-	var value map[string]string
-	_ = json.Unmarshal(task["due"], &value)
-	raw := value["datetime"]
-	if raw == "" {
-		raw = value["date"]
-	}
-	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02"} {
-		parsed, err := time.ParseInLocation(layout, raw, time.Local)
-		if err == nil {
-			return parsed.Unix()
-		}
-	}
-	return 1<<63 - 1
 }
