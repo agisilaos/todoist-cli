@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on *Keep a Changelog*, and this project adheres to *Semantic Versioning*.
 
+## [v0.10.2] - 2026-12-26
+
+### Changed
+
+- The CLI finds tasks faster when you include a due hint such as `"call mom today"`. When many tasks match, it uses less memory to prepare the same eight choices. [`af565e6`](https://github.com/agisilaos/todoist-cli/commit/af565e6f2eb9befd2c8ef67363e985a3a5e30561), [`030b4e9`](https://github.com/agisilaos/todoist-cli/commit/030b4e94d20b7324dae0f9f2047426bc4e2786e8)
+- Task tables use less memory when shortening long titles, project names, section names, and labels. The CLI also reuses decoded text from task titles and descriptions. [`013bede`](https://github.com/agisilaos/todoist-cli/commit/013beded8d3dadc735493945796b3d411a8aea46), [`e07bdb1`](https://github.com/agisilaos/todoist-cli/commit/e07bdb1cdd5b073ce4c6af97c2fa00479399226c)
+- Commands that refer to the same project, section, assignee, or filter more than once can reuse earlier matches within a single run. [`4d14aed`](https://github.com/agisilaos/todoist-cli/commit/4d14aed1a24c9a2bb1e70bde2e522cc5e3c28d71), [`7910383`](https://github.com/agisilaos/todoist-cli/commit/7910383fb3f8e48ee9e632836793fb43bdd9979a), [`2e5b3ff`](https://github.com/agisilaos/todoist-cli/commit/2e5b3ff7f73f22fd269a9e3db1cc1fa4c42249a5), [`3d63d21`](https://github.com/agisilaos/todoist-cli/commit/3d63d21ccb7e52dd304ab8799a12980907319380)
+- Task creation receipts look up project and section names with less memory. `view` also resolves older project URLs more efficiently. [`8cd8910`](https://github.com/agisilaos/todoist-cli/commit/8cd8910776109f13677ea09648b8e492cc206bad), [`f070dda`](https://github.com/agisilaos/todoist-cli/commit/f070ddaa0ee7ec8aaee13ea5c0a143a97f85f090)
+- `activity` uses less memory when reading text from activity logs. [`eea1eb1`](https://github.com/agisilaos/todoist-cli/commit/eea1eb1777c4fe1dd1555cd2d9b6f8ad0a4b5115)
+- `agent plan` prepares large task lists faster by stopping after the first 50 active tasks that match your filters. Completed tasks remain uncapped. [`95eb121`](https://github.com/agisilaos/todoist-cli/commit/95eb1218141f5bffc2d9cea20fc0cd9dd8675e40)
+
 ## [v0.10.1] - 2026-12-25
 
 ### Changed
