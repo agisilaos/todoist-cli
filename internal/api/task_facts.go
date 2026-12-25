@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // ResponseState separates facts not returned from explicit null and invalid data.
@@ -20,20 +21,34 @@ const (
 
 // ResponseFact is an immutable fact from a response, independent of Go defaults.
 type ResponseFact struct {
-	State ResponseState
-	raw   string
+	State     ResponseState
+	plainText bool
+	raw       string
 }
 
 func (f ResponseFact) Text() (string, bool) {
+	if f.plainText {
+		return f.raw[1 : len(f.raw)-1], f.State == ResponseValue
+	}
+	// The snapshot contains trimmed JSON. Only quoted strings need decoding.
+	// JSON null also unmarshals without error into a zero-valued scalar.
+	if len(f.raw) == 0 || f.raw[0] != '"' {
+		return "", f.State == ResponseValue && f.raw == "null"
+	}
 	var value string
 	err := json.Unmarshal([]byte(f.raw), &value)
 	return value, f.State == ResponseValue && err == nil
 }
 
 func (f ResponseFact) Bool() (bool, bool) {
-	var value bool
-	err := json.Unmarshal([]byte(f.raw), &value)
-	return value, f.State == ResponseValue && err == nil
+	switch f.raw {
+	case "true":
+		return true, f.State == ResponseValue
+	case "false", "null":
+		return false, f.State == ResponseValue
+	default:
+		return false, false
+	}
 }
 
 func (f ResponseFact) Int() (int, bool) {
@@ -147,6 +162,10 @@ func (f *responseFacts) collect(fields map[string]json.RawMessage, types map[str
 			fact.State = ResponseInvalid
 			fact.raw = ""
 			f.issues = append(f.issues, ResponseIssue{Path: path, Expected: typeOf.kind, Actual: jsonValueType(raw)})
+		} else if typeOf.kind == "string" {
+			// The JSON decoder already validated the quotes. Escapes and invalid
+			// UTF-8 still need encoding/json's unescaping and replacement rules.
+			fact.plainText = bytes.IndexByte(raw, '\\') < 0 && utf8.Valid(raw)
 		} else if typeOf.members != nil {
 			var nested map[string]json.RawMessage
 			_ = json.Unmarshal(raw, &nested)
