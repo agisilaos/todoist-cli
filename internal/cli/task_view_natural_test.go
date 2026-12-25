@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -19,14 +20,14 @@ func TestParseNaturalTaskReference(t *testing.T) {
 	}
 }
 
-func TestFilterTasksByDueHint(t *testing.T) {
+func TestMatchTasksWithDueHint(t *testing.T) {
 	now := time.Date(2026, time.February, 22, 10, 0, 0, 0, time.UTC)
 	tasks := []api.Task{
-		{ID: "t1", Content: "A", Due: &api.Due{Date: "2026-02-22"}},
+		{ID: "t1", Content: "B", Due: &api.Due{Date: "2026-02-22"}},
 		{ID: "t2", Content: "B", Due: &api.Due{Date: "2026-02-21"}},
-		{ID: "t3", Content: "C", Due: &api.Due{Date: "2026-02-23"}},
+		{ID: "t3", Content: "B", Due: &api.Due{Date: "2026-02-23"}},
 	}
-	got := filterTasksByDueHint(tasks, "overdue", now)
+	got := matchTasksWithDueHint(tasks, "b", "overdue", now)
 	if len(got) != 1 || got[0].ID != "t2" {
 		t.Fatalf("unexpected overdue filtering: %#v", got)
 	}
@@ -65,7 +66,7 @@ func TestResolveTaskRefNaturalTodayAmbiguous(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		_, _ = w.Write([]byte(`{"results":[{"id":"t1","content":"Call mom","due":{"date":"2026-02-22"}},{"id":"t2","content":"Call mom","due":{"date":"2026-02-22"}}],"next_cursor":""}`))
+		_, _ = w.Write([]byte(`{"results":[{"id":"t1","content":"Call mom","due":{"date":"2026-02-22"}},{"id":"t2","content":"Call mom again","due":{"date":"2026-02-22"}}],"next_cursor":""}`))
 	}))
 	defer ts.Close()
 
@@ -85,5 +86,8 @@ func TestResolveTaskRefNaturalTodayAmbiguous(t *testing.T) {
 	var ambiguous *AmbiguousMatchError
 	if !errors.As(err, &ambiguous) {
 		t.Fatalf("expected AmbiguousMatchError, got %T", err)
+	}
+	if !slices.Equal(ambiguous.Matches, []string{"Call mom", "Call mom again"}) {
+		t.Fatalf("unexpected ambiguity order: %v", ambiguous.Matches)
 	}
 }

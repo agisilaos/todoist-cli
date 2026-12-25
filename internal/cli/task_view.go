@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -94,13 +95,12 @@ func resolveTaskRef(ctx *Context, ref string) (api.Task, error) {
 		}
 		return task, nil
 	}
-	tasks, err := listAllActiveTasks(ctx)
+	tasks, err := activeTaskSnapshot(ctx)
 	if err != nil {
 		return api.Task{}, err
 	}
 	if contentRef, dueHint, ok := parseNaturalTaskReference(ref); ok {
-		matches := matchTasksByContent(tasks, contentRef)
-		dueMatched := filterTasksByDueHint(matches, dueHint, ctx.Now().UTC())
+		dueMatched := matchTasksWithDueHint(tasks, contentRef, dueHint, ctx.Now())
 		if len(dueMatched) == 1 {
 			return dueMatched[0], nil
 		}
@@ -210,8 +210,15 @@ func isLegacyV1IDError(err error) bool {
 }
 
 func listAllActiveTasks(ctx *Context) ([]api.Task, error) {
+	tasks, err := activeTaskSnapshot(ctx)
+	return slices.Clone(tasks), err
+}
+
+// activeTaskSnapshot borrows the context's task list. Use listAllActiveTasks
+// when the caller needs to reorder or modify the slice.
+func activeTaskSnapshot(ctx *Context) ([]api.Task, error) {
 	if cache := ctx.cache(); cache != nil && cache.activeTasksLoaded {
-		return cloneSlice(cache.activeTasks), nil
+		return cache.activeTasks, nil
 	}
 	query := url.Values{}
 	query.Set("limit", "200")
@@ -220,7 +227,7 @@ func listAllActiveTasks(ctx *Context) ([]api.Task, error) {
 		return nil, err
 	}
 	if cache := ctx.cache(); cache != nil {
-		cache.activeTasks = cloneSlice(all)
+		cache.activeTasks = all
 		cache.activeTasksLoaded = true
 	}
 	return all, nil
@@ -257,35 +264,42 @@ func parseNaturalTaskReference(ref string) (content string, dueHint string, ok b
 	return "", "", false
 }
 
-func filterTasksByDueHint(tasks []api.Task, dueHint string, now time.Time) []api.Task {
-	hint := strings.ToLower(strings.TrimSpace(dueHint))
-	if hint == "" {
-		return tasks
+// matchTasksWithDueHint receives a canonical hint from parseNaturalTaskReference.
+func matchTasksWithDueHint(tasks []api.Task, ref, hint string, now time.Time) []api.Task {
+	now = now.UTC()
+	if hint == "tomorrow" {
+		now = now.AddDate(0, 0, 1)
 	}
-	today := now.UTC().Format("2006-01-02")
-	tomorrow := now.UTC().AddDate(0, 0, 1).Format("2006-01-02")
-	out := make([]api.Task, 0, len(tasks))
-	for _, task := range tasks {
-		taskDate := taskDueDate(task)
-		if taskDate == "" {
+	target := now.Format(time.DateOnly)
+	ref = strings.ToLower(ref)
+	var matches []api.Task
+	for i := range tasks {
+		task := &tasks[i]
+		if task.Due == nil {
 			continue
 		}
-		switch hint {
-		case "today":
-			if taskDate == today {
-				out = append(out, task)
-			}
-		case "tomorrow":
-			if taskDate == tomorrow {
-				out = append(out, task)
-			}
-		case "overdue":
-			if taskDate < today {
-				out = append(out, task)
-			}
+		// Check cheap date prefixes first, but defer legacy timestamp parsing
+		// until we know the title matches.
+		legacy := len(task.Due.Date) < len(time.DateOnly)
+		if !legacy && !matchesDueDate(taskDueDate(*task), hint, target) {
+			continue
 		}
+		if !strings.Contains(strings.ToLower(task.Content), ref) {
+			continue
+		}
+		if legacy && !matchesDueDate(taskDueDate(*task), hint, target) {
+			continue
+		}
+		matches = append(matches, *task)
 	}
-	return out
+	return matches
+}
+
+func matchesDueDate(date, hint, target string) bool {
+	if hint == "overdue" {
+		return date != "" && date < target
+	}
+	return date == target
 }
 
 func taskDueDate(task api.Task) string {
