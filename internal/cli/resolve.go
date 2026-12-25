@@ -59,6 +59,12 @@ func resolveProjectID(ctx *Context, value string) (string, error) {
 }
 
 func resolveSectionID(ctx *Context, value string, project string) (string, error) {
+	ref := sectionRef{project: project, name: value}
+	if ctx != nil && ctx.lookupCache != nil {
+		if id, ok := ctx.lookupCache.sectionIDs.lookup(ref); ok {
+			return id, nil
+		}
+	}
 	normalized, directID := apprefs.NormalizeRef(value)
 	if normalized == "" {
 		return "", nil
@@ -66,12 +72,14 @@ func resolveSectionID(ctx *Context, value string, project string) (string, error
 	if directID {
 		return normalized, nil
 	}
-	sections, err := listAllSections(ctx, project)
+	sections, err := sectionSnapshot(ctx, project)
 	if err != nil {
 		return "", err
 	}
-	for _, s := range sections {
+	for i := range sections {
+		s := &sections[i]
 		if strings.EqualFold(s.Name, normalized) {
+			ctx.cache().sectionIDs.remember(ref, s.ID)
 			return s.ID, nil
 		}
 	}
@@ -209,10 +217,16 @@ func projectSnapshot(ctx *Context) ([]api.Project, error) {
 }
 
 func listAllSections(ctx *Context, project string) ([]api.Section, error) {
+	sections, err := sectionSnapshot(ctx, project)
+	return slices.Clone(sections), err
+}
+
+// sectionSnapshot borrows the read-only list for this project or all projects.
+func sectionSnapshot(ctx *Context, project string) ([]api.Section, error) {
 	key := strings.TrimSpace(project)
 	if cache := ctx.cache(); cache != nil {
 		if cached, ok := cache.sectionsByProject[key]; ok {
-			return cloneSlice(cached), nil
+			return cached, nil
 		}
 	}
 	if err := ensureClient(ctx); err != nil {
@@ -232,9 +246,11 @@ func listAllSections(ctx *Context, project string) ([]api.Section, error) {
 		return nil, err
 	}
 	if cache := ctx.cache(); cache != nil {
-		cache.sectionsByProject[key] = cloneSlice(all)
+		// A name lookup can replace the list under an existing project ID.
+		cache.sectionIDs = sectionIDCache{}
+		cache.sectionsByProject[key] = all
 		if trimmed := strings.TrimSpace(project); trimmed != "" && trimmed != key {
-			cache.sectionsByProject[trimmed] = cloneSlice(all)
+			cache.sectionsByProject[trimmed] = all
 		}
 	}
 	return all, nil

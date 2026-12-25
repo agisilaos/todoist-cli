@@ -12,6 +12,7 @@ type lookupCache struct {
 	projects        []api.Project
 
 	sectionsByProject map[string][]api.Section
+	sectionIDs        sectionIDCache
 
 	labelsLoaded bool
 	labels       []api.Label
@@ -65,4 +66,43 @@ func cloneSlice[T any](in []T) []T {
 	out := make([]T, len(in))
 	copy(out, in)
 	return out
+}
+
+type sectionRef struct{ project, name string }
+
+// Keep the first match inline so a single lookup needs no map.
+type sectionIDCache struct {
+	first   sectionRef
+	firstID string
+	more    map[sectionRef]string
+}
+
+const (
+	maxSectionRefs     = 64
+	maxSectionRefBytes = 256
+)
+
+func (c *sectionIDCache) lookup(ref sectionRef) (string, bool) {
+	if c.first.name != "" && c.first == ref {
+		return c.firstID, true
+	}
+	id, ok := c.more[ref]
+	return id, ok
+}
+
+func (c *sectionIDCache) remember(ref sectionRef, id string) {
+	if len(c.more) >= maxSectionRefs-1 || len(ref.name) > maxSectionRefBytes || len(ref.project) > maxSectionRefBytes {
+		return
+	}
+	// Bound retained input even if the caller passed substrings.
+	ref.name = strings.Clone(ref.name)
+	ref.project = strings.Clone(ref.project)
+	if c.first.name == "" {
+		c.first, c.firstID = ref, id
+		return
+	}
+	if c.more == nil {
+		c.more = make(map[sectionRef]string)
+	}
+	c.more[ref] = id
 }
