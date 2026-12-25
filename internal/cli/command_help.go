@@ -20,56 +20,23 @@ type commandHelp struct {
 	globals  string
 }
 
-func findHelpChild(parent, name string) (string, bool) {
-	if parent == "completion" && name != "install" && name != "uninstall" {
-		canonical := canonicalCompletionShell(name)
-		switch canonical {
-		case "bash", "zsh", "fish", "powershell":
-			name = canonical
-		}
+//go:generate go test -count=1 -run=^TestCommandLookupGenerated -args -update-command-lookup
+
+// Only shell names accept mixed case and surrounding whitespace.
+func completionHelpName(name string) string {
+	switch shell := canonicalCompletionShell(name); shell {
+	case "bash", "zsh", "fish", "powershell":
+		return shell
 	}
-	path := name
-	if parent != "" {
-		path = parent + " " + name
-	}
-	if _, ok := commandHelpCatalog[path]; ok && !strings.Contains(name, " ") {
-		return path, true
-	}
-	for candidate, page := range commandHelpCatalog {
-		p := ""
-		if i := strings.LastIndex(candidate, " "); i >= 0 {
-			p = candidate[:i]
-		}
-		if p != parent {
-			continue
-		}
-		for _, alias := range strings.Fields(page.aliases) {
-			if alias == name {
-				return candidate, true
-			}
-		}
-	}
-	return "", false
+	return name
 }
 
-func resolveHelpPath(args []string) (string, error) {
-	path := ""
-	for _, arg := range args {
-		// Options do not introduce deeper command paths. Once a leaf is reached,
-		// remaining tokens are its operands, not commands to correct.
-		if strings.HasPrefix(arg, "-") {
-			break
-		}
-		next, ok := findHelpChild(path, arg)
-		if !ok {
-			return "", unknownCommand(path, arg)
-		}
-		path = next
-		if !commandHelpCatalog[path].group {
-			break
-		}
+func unmatchedHelpToken(parent, token string) (string, error) {
+	// Options stop discovery at the last recognized group.
+	if strings.HasPrefix(token, "-") {
+		return parent, nil
 	}
-	return path, nil
+	return "", unknownCommand(parent, token)
 }
 
 func printLeafHelp(out io.Writer, path string, page commandHelp) {
