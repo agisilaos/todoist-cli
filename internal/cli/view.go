@@ -4,10 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"regexp"
 	"strings"
+	"unicode"
 
-	"github.com/agisilaos/todoist-cli/internal/api"
 	apprefs "github.com/agisilaos/todoist-cli/internal/app/refs"
 )
 
@@ -118,75 +117,94 @@ func resolveViewTarget(raw string, ctx *Context) (viewTarget, error) {
 	}
 }
 
-var trailingDigitsRE = regexp.MustCompile(`-(\d+)$`)
-
 func resolveProjectRefFromURL(ctx *Context, rawURL, parsedID string) (string, error) {
 	if err := ensureClient(ctx); err != nil {
 		return "", err
 	}
-	projects, err := listAllProjects(ctx)
+	projects, err := projectSnapshot(ctx)
 	if err != nil {
 		return "", err
 	}
-	for _, project := range projects {
-		if project.ID == parsedID {
-			return "id:" + project.ID, nil
+	for i := range projects {
+		if projects[i].ID == parsedID {
+			return "id:" + parsedID, nil
 		}
 	}
 
-	segment := projectURLSegment(rawURL)
-	if segment == "" {
-		return "id:" + parsedID, nil
-	}
-	slug := strings.ToLower(strings.TrimSpace(segment))
-	if match := trailingDigitsRE.FindStringSubmatch(slug); len(match) > 0 {
-		slug = strings.TrimSuffix(slug, match[0])
-	}
-	slug = strings.Trim(slug, "-")
+	slug := projectURLSlug(rawURL)
 	if slug == "" {
 		return "id:" + parsedID, nil
 	}
-
-	candidates := make([]api.Project, 0, len(projects))
-	for _, project := range projects {
-		if slugifyProjectName(project.Name) == slug {
-			candidates = append(candidates, project)
+	match := -1
+	for i := range projects {
+		name := projects[i].Name
+		// Most unrelated names differ at the first ASCII letter.
+		if len(name) > 0 {
+			first := name[0] | ('a' - 'A')
+			if first >= 'a' && first <= 'z' && first != slug[0] {
+				continue
+			}
+		}
+		if matchesProjectSlug(name, slug) {
+			if match >= 0 {
+				return "id:" + parsedID, nil
+			}
+			match = i
 		}
 	}
-	if len(candidates) == 1 {
-		return candidates[0].Name, nil
+	if match >= 0 {
+		return projects[match].Name, nil
 	}
 	return "id:" + parsedID, nil
 }
 
-func projectURLSegment(rawURL string) string {
+func projectURLSlug(rawURL string) string {
 	u, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil {
 		return ""
 	}
-	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
-	if len(parts) >= 3 && parts[0] == "app" && parts[1] == "project" {
-		return parts[2]
+	path, ok := strings.CutPrefix(strings.Trim(u.Path, "/"), "app/project/")
+	if !ok {
+		return ""
 	}
-	return ""
+	segment, _, _ := strings.Cut(path, "/")
+	slug := strings.ToLower(strings.TrimSpace(segment))
+	// Strip only a final dash followed by one or more ASCII digits.
+	if i := strings.LastIndexByte(slug, '-'); i >= 0 && i+1 < len(slug) && strings.TrimLeft(slug[i+1:], "0123456789") == "" {
+		slug = slug[:i]
+	}
+	return strings.Trim(slug, "-")
 }
 
-func slugifyProjectName(name string) string {
-	name = strings.ToLower(strings.TrimSpace(name))
-	var b strings.Builder
-	lastDash := false
+// Compare the lowercase ASCII slug directly. Delay emitting a separator
+// until another letter or digit follows it, dropping leading and trailing runs.
+func matchesProjectSlug(name, slug string) bool {
+	pos := 0
+	separator := false
 	for _, r := range name {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-			lastDash = false
+		if r >= 'A' && r <= 'Z' {
+			r += 'a' - 'A'
+		} else if r > unicode.MaxASCII {
+			// Some non-ASCII letters lowercase to ASCII, including the Kelvin sign.
+			r = unicode.ToLower(r)
+		}
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9') {
+			separator = pos > 0
 			continue
 		}
-		if !lastDash {
-			b.WriteByte('-')
-			lastDash = true
+		if separator {
+			if pos >= len(slug) || slug[pos] != '-' {
+				return false
+			}
+			pos++
+			separator = false
 		}
+		if pos >= len(slug) || slug[pos] != byte(r) {
+			return false
+		}
+		pos++
 	}
-	return strings.Trim(b.String(), "-")
+	return pos == len(slug)
 }
 
 func resolveLabelNameByID(ctx *Context, id string) (string, error) {
