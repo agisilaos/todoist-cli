@@ -65,7 +65,7 @@ func DueFacts(task api.Task, preserve bool) (DueEvidence, error) {
 		if zone == "" || zone == "Local" {
 			return out, errors.New("empty returned timezone")
 		}
-		out.zone, err = time.LoadLocation(zone)
+		out.zone, err = loadNamedLocation(zone)
 		if err != nil {
 			return out, errors.New("unknown returned timezone")
 		}
