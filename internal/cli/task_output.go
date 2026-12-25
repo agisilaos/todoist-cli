@@ -235,9 +235,7 @@ func sortTasks(tasks []api.Task, sortBy string) {
 			return tasks[i].Priority > tasks[j].Priority
 		})
 	case "due":
-		sort.SliceStable(tasks, func(i, j int) bool {
-			return parseDue(tasks[i].Due).Before(parseDue(tasks[j].Due))
-		})
+		sortUpcoming(tasks)
 	default:
 		// ignore unknown sort
 	}
