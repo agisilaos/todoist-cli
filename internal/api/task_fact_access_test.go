@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -127,8 +128,8 @@ func TestResponseFactScalarCompatibility(t *testing.T) {
 			t.Fatal(err)
 		}
 		checkFactScalars(t, task.ResponseFact("absent"))
-		for _, f := range task.response.facts {
-			checkFactScalars(t, f)
+		for path := range task.response.facts {
+			checkFactScalars(t, task.ResponseFact(path))
 		}
 	}
 }
@@ -148,5 +149,72 @@ func checkFactScalars(t *testing.T, f ResponseFact) {
 		if got, ok := f.Bool(); got != boolean || ok != (state == ResponseValue && boolErr == nil) {
 			t.Fatalf("Bool(%q, state %d) = %t, %t; decoder returned %t, %v", raw, state, got, ok, boolean, boolErr)
 		}
+	}
+}
+
+func TestEscapedTaskTextSnapshot(t *testing.T) {
+	for _, tc := range []struct{ data, content, description string }{
+		{`{"content":"a\tb","description":"line\n\u003c"}`, "a\tb", "line\n<"},
+		{`{"content":"a\tb","Content":"different","description":"line\n","DESCRIPTION":"other"}`, "a\tb", "line\n"},
+		{`{"content":"old","content":"\ud83d\ude80","description":"\ud800"}`, "🚀", "�"},
+	} {
+		var task Task
+		if err := json.Unmarshal([]byte(tc.data), &task); err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(tc.data), &fields); err != nil {
+			t.Fatal(err)
+		}
+		task.Content, task.Description = "edited", "edited"
+		for key, want := range map[string]string{"content": tc.content, "description": tc.description} {
+			fact := task.ResponseFact(key)
+			if got, ok := fact.Text(); !ok || got != want {
+				t.Fatalf("%s got %q, %t, want %q", key, got, ok, want)
+			}
+			raw := fact.JSON()
+			if string(raw) != string(fields[key]) {
+				t.Fatalf("%s changed raw JSON: %s", key, raw)
+			}
+			raw[0] = '!'
+			checkFactScalars(t, fact)
+		}
+	}
+}
+
+func TestEscapedTaskTextAllocations(t *testing.T) {
+	var task Task
+	if err := json.Unmarshal([]byte(`{"content":"a\tb","description":"line\nline","due":{"string":"next\u0020week"}}`), &task); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"content", "description", "due.string"} {
+		if allocs := testing.AllocsPerRun(100, func() {
+			factText, factOK = task.ResponseFact(key).Text()
+		}); allocs != 0 {
+			t.Errorf("%s allocated %.0f times per read, want zero", key, allocs)
+		}
+	}
+}
+
+func BenchmarkEscapedTaskText(b *testing.B) {
+	for _, n := range []int{1, 16, 80} {
+		value := strings.Repeat("Prepare launch checklist\n", n)
+		data, err := json.Marshal(map[string]string{"description": value})
+		if err != nil {
+			b.Fatal(err)
+		}
+		var task Task
+		if err := json.Unmarshal(data, &task); err != nil {
+			b.Fatal(err)
+		}
+		b.Run(strconv.Itoa(n)+"-lines", func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				factText, factOK = task.ResponseFact("description").Text()
+			}
+			if !factOK || factText != value {
+				b.Fatal("unexpected decoded text")
+			}
+		})
 	}
 }

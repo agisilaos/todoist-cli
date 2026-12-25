@@ -35,7 +35,7 @@ func (t *Task) UnmarshalJSON(data []byte) error {
 		CompletedAt: len(fields.CompletedAt) > 0,
 		NoteCount:   valueReturned(fields.NoteCount),
 	}
-	t.response = decodeResponseFacts(data, taskFactTypes)
+	t.response = decodeResponseFacts(data, taskFactTypes, t)
 	return nil
 }
 
@@ -64,7 +64,7 @@ func (d *Due) UnmarshalJSON(data []byte) error {
 	*d = Due(value)
 	d.Timezone = facts.Timezone
 	d.IsRecurring = facts.IsRecurring
-	d.response = decodeResponseFacts(data, dueFactTypes)
+	d.response = decodeResponseFacts(data, dueFactTypes, nil)
 	if language, ok := d.ResponseFact("lang").Text(); ok {
 		d.Lang = &language
 	}

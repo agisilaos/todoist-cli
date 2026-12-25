@@ -21,23 +21,15 @@ const (
 
 // ResponseFact is an immutable fact from a response, independent of Go defaults.
 type ResponseFact struct {
-	State     ResponseState
-	plainText bool
-	raw       string
+	State ResponseState
+	text  string
+	raw   string
 }
 
 func (f ResponseFact) Text() (string, bool) {
-	if f.plainText {
-		return f.raw[1 : len(f.raw)-1], f.State == ResponseValue
-	}
-	// The snapshot contains trimmed JSON. Only quoted strings need decoding.
-	// JSON null also unmarshals without error into a zero-valued scalar.
-	if len(f.raw) == 0 || f.raw[0] != '"' {
-		return "", f.State == ResponseValue && f.raw == "null"
-	}
-	var value string
-	err := json.Unmarshal([]byte(f.raw), &value)
-	return value, f.State == ResponseValue && err == nil
+	// State can be changed on a copy. JSON null also decodes into a string
+	// without an error, but its original state is ResponseNull.
+	return f.text, f.State == ResponseValue && (f.raw == "null" || len(f.raw) > 0 && f.raw[0] == '"')
 }
 
 func (f ResponseFact) Bool() (bool, bool) {
@@ -96,85 +88,88 @@ type ResponseIssue struct {
 // Maps and slices are private and never modified after decoding. Task copies
 // safely share this snapshot, without sharing mutable resource data with callers.
 type responseFacts struct {
+	decoded  []string
 	resource string
-	facts    map[string]ResponseFact
+	facts    map[string]storedFact
 	issues   []ResponseIssue
 }
 
-type factType struct {
-	kind    string
-	members map[string]factType
+// Keep a single string header per field. Only escaped or invalid UTF-8
+// strings need a separate decoded value in the immutable snapshot.
+type storedFact struct {
+	state        ResponseState
+	decodedIndex uint32 // One-based, zero means no separate text.
+	raw          string
 }
 
-var dueFactTypes = scalarFactTypes("date datetime string lang timezone", "", "is_recurring")
-var taskFactTypes = func() map[string]factType {
-	types := scalarFactTypes(
-		"user_id id project_id section_id parent_id added_by_uid assigned_by_uid responsible_uid added_at completed_at completed_by_uid updated_at order_key content description",
-		"priority child_order note_count day_order completed_count postponed_count",
-		"is_collapsed checked is_deleted is_uncompletable",
-	)
-	types["labels"] = factType{kind: "string array"}
-	types["due"] = factType{kind: "object", members: dueFactTypes}
-	types["deadline"] = factType{kind: "object", members: scalarFactTypes("date lang", "", "")}
-	types["duration"] = factType{kind: "object", members: scalarFactTypes("unit", "amount", "")}
-	return types
-}()
+type factType struct {
+	name, kind string
+	members    []factType
+}
 
-func scalarFactTypes(text, integers, booleans string) map[string]factType {
-	result := make(map[string]factType)
+var dueFactTypes = sortedFactTypes("date datetime string lang timezone", "", "is_recurring")
+var taskFactTypes = sortedFactTypes(
+	"user_id id project_id section_id parent_id added_by_uid assigned_by_uid responsible_uid added_at completed_at completed_by_uid updated_at order_key content description",
+	"priority child_order note_count day_order completed_count postponed_count",
+	"is_collapsed checked is_deleted is_uncompletable",
+	factType{name: "labels", kind: "string array"},
+	factType{name: "due", kind: "object", members: dueFactTypes},
+	factType{name: "deadline", kind: "object", members: sortedFactTypes("date lang", "", "")},
+	factType{name: "duration", kind: "object", members: sortedFactTypes("unit", "amount", "")},
+)
+
+// Keep issue order deterministic without sorting the same schema for every task.
+func sortedFactTypes(text, integers, booleans string, fields ...factType) []factType {
 	for kind, names := range map[string]string{"string": text, "integer": integers, "boolean": booleans} {
 		for _, name := range strings.Fields(names) {
-			result[name] = factType{kind: kind}
+			fields = append(fields, factType{name: name, kind: kind})
 		}
 	}
-	return result
+	sort.Slice(fields, func(i, j int) bool { return fields[i].name < fields[j].name })
+	return fields
 }
 
-func decodeResponseFacts(data []byte, types map[string]factType) *responseFacts {
-	facts := &responseFacts{facts: make(map[string]ResponseFact)}
+func decodeResponseFacts(data []byte, types []factType, task *Task) *responseFacts {
+	facts := &responseFacts{facts: make(map[string]storedFact)}
 	var fields map[string]json.RawMessage
 	_ = json.Unmarshal(data, &fields) // The established decoder already checks JSON.
-	resource := facts.collect(fields, types, "")
+	resource := facts.collect(fields, types, "", task)
 	encoded, _ := json.Marshal(resource)
 	facts.resource = string(encoded)
 	return facts
 }
 
-func (f *responseFacts) collect(fields map[string]json.RawMessage, types map[string]factType, prefix string) map[string]json.RawMessage {
+func (f *responseFacts) collect(fields map[string]json.RawMessage, types []factType, prefix string, task *Task) map[string]json.RawMessage {
 	result := make(map[string]json.RawMessage)
-	var names []string
-	for name := range types {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
+	for _, typeOf := range types {
+		name := typeOf.name
 		raw, present := fields[name]
 		if !present {
 			continue
 		}
 		raw = bytes.TrimSpace(raw)
 		path := prefix + name
-		typeOf := types[name]
-		fact := ResponseFact{State: ResponseValue, raw: string(raw)}
+		fact := storedFact{state: ResponseValue, raw: string(raw)}
 		if bytes.Equal(raw, []byte("null")) {
-			fact.State = ResponseNull
+			fact.state = ResponseNull
 		} else if !matchesFactType(raw, typeOf.kind) {
-			fact.State = ResponseInvalid
+			fact.state = ResponseInvalid
 			fact.raw = ""
 			f.issues = append(f.issues, ResponseIssue{Path: path, Expected: typeOf.kind, Actual: jsonValueType(raw)})
 		} else if typeOf.kind == "string" {
-			// The JSON decoder already validated the quotes. Escapes and invalid
-			// UTF-8 still need encoding/json's unescaping and replacement rules.
-			fact.plainText = bytes.IndexByte(raw, '\\') < 0 && utf8.Valid(raw)
+			if bytes.IndexByte(raw, '\\') >= 0 || !utf8.Valid(raw) {
+				f.decoded = append(f.decoded, decodedFactText(raw, task, fields, name))
+				fact.decodedIndex = uint32(len(f.decoded))
+			}
 		} else if typeOf.members != nil {
 			var nested map[string]json.RawMessage
 			_ = json.Unmarshal(raw, &nested)
-			cleaned := f.collect(nested, typeOf.members, path+".")
+			cleaned := f.collect(nested, typeOf.members, path+".", nil)
 			raw, _ = json.Marshal(cleaned)
 			fact.raw = string(raw)
 		}
 		f.facts[path] = fact
-		if fact.State != ResponseInvalid {
+		if fact.state != ResponseInvalid {
 			result[name] = raw
 		}
 	}
@@ -275,7 +270,14 @@ func factAt(snapshot *responseFacts, path string) ResponseFact {
 	if snapshot == nil {
 		return ResponseFact{}
 	}
-	return snapshot.facts[path]
+	stored := snapshot.facts[path]
+	fact := ResponseFact{State: stored.state, raw: stored.raw}
+	if stored.decodedIndex != 0 {
+		fact.text = snapshot.decoded[stored.decodedIndex-1]
+	} else if len(stored.raw) > 0 && stored.raw[0] == '"' {
+		fact.text = stored.raw[1 : len(stored.raw)-1]
+	}
+	return fact
 }
 
 func (t Task) ResponseFact(path string) ResponseFact { return factAt(t.response, path) }
@@ -304,4 +306,27 @@ func (t Task) FaithfulResource() map[string]any {
 		}
 	}
 	return resource
+}
+
+func decodedFactText(raw []byte, task *Task, fields map[string]json.RawMessage, name string) string {
+	// Struct decoding also accepts case-insensitive keys, while the snapshot
+	// records exact keys. Only share the immutable string when both agree.
+	if task != nil && (name == "content" || name == "description") && !hasFoldedAlias(fields, name) {
+		if name == "content" {
+			return task.Content
+		}
+		return task.Description
+	}
+	var text string
+	_ = json.Unmarshal(raw, &text)
+	return text
+}
+
+func hasFoldedAlias(fields map[string]json.RawMessage, name string) bool {
+	for k := range fields {
+		if k != name && strings.EqualFold(k, name) {
+			return true
+		}
+	}
+	return false
 }
