@@ -185,7 +185,8 @@ func TestTaskAmbiguityContextCannotForgeSelectionRows(t *testing.T) {
 		{ID: "second", Content: "Review", ProjectID: "home", DueReturned: true},
 		{ID: "parent", Content: "Parent\x1b[2J"},
 	}
-	chosen, ok, err := promptAmbiguousTaskChoice(ctx, "Review", taskCandidates(tasks[:2]), tasks)
+	candidates := []fuzzyCandidate{{ID: tasks[0].ID, Name: tasks[0].Content}, {ID: tasks[1].ID, Name: tasks[1].Content}}
+	chosen, ok, err := promptAmbiguousTaskChoice(ctx, "Review", candidates, tasks)
 	if err != nil || !ok || chosen != "second" {
 		t.Fatalf("unsafe text changed selection: %q, %v, %v", chosen, ok, err)
 	}
@@ -197,5 +198,23 @@ func TestTaskAmbiguityContextCannotForgeSelectionRows(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("selection lost escaped identifying text %q: %q", want, got)
 		}
+	}
+}
+
+func TestTaskAmbiguityEighthChoiceKeepsParentContext(t *testing.T) {
+	tasks := repeatedReviewTasks(9)
+	tasks[7].ParentID = "parent"
+	tasks = append(tasks, api.Task{ID: "parent", Content: "Launch"})
+	ctx := cachedReferenceContext(tasks)
+	ctx.Global.NoInput = false
+	ctx.Stdin = taskAmbiguityTTY(t, "8\n")
+	var prompt bytes.Buffer
+	ctx.Stderr = &prompt
+	got, err := resolveTaskRef(ctx, "review")
+	if err != nil || got.ID != "8" {
+		t.Fatalf("eighth choice: %q, %v", got.ID, err)
+	}
+	if strings.Contains(prompt.String(), "(id:9)") || !strings.Contains(prompt.String(), "Parent: Launch (id:parent)") {
+		t.Fatalf("unexpected prompt: %s", prompt.String())
 	}
 }

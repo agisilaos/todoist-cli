@@ -28,7 +28,7 @@ func TestMatchTasksWithDueHint(t *testing.T) {
 		{ID: "t3", Content: "B", Due: &api.Due{Date: "2026-02-23"}},
 	}
 	got := matchTasksWithDueHint(tasks, "b", "overdue", now)
-	if len(got) != 1 || got[0].ID != "t2" {
+	if got.count != 1 || got.items[0].ID != "t2" {
 		t.Fatalf("unexpected overdue filtering: %#v", got)
 	}
 }

@@ -100,67 +100,36 @@ func resolveTaskRef(ctx *Context, ref string) (api.Task, error) {
 		return api.Task{}, err
 	}
 	if contentRef, dueHint, ok := parseNaturalTaskReference(ref); ok {
-		dueMatched := matchTasksWithDueHint(tasks, contentRef, dueHint, ctx.Now())
-		if len(dueMatched) == 1 {
-			return dueMatched[0], nil
-		}
-		if len(dueMatched) > 1 {
-			candidates := taskCandidates(dueMatched)
-			if chosen, ok, err := promptAmbiguousTaskChoice(ctx, ref, candidates, tasks); err != nil {
-				return api.Task{}, err
-			} else if ok {
-				for _, task := range dueMatched {
-					if task.ID == chosen {
-						return task, nil
-					}
-				}
-			}
-			return api.Task{}, ambiguousMatchCodeError("task", ref, candidates)
+		matches := matchTasksWithDueHint(tasks, contentRef, dueHint, ctx.Now())
+		if matches.count > 0 {
+			return matches.resolve(ctx, ref, tasks)
 		}
 	}
 
-	var exactMatches []api.Task
-	for _, task := range tasks {
-		if strings.EqualFold(strings.TrimSpace(task.Content), ref) {
-			exactMatches = append(exactMatches, task)
+	var matches taskMatches
+	for i := range tasks {
+		if strings.EqualFold(strings.TrimSpace(tasks[i].Content), ref) && matches.add(&tasks[i]) {
+			break
 		}
 	}
-	if len(exactMatches) == 1 {
-		return exactMatches[0], nil
-	}
-	if len(exactMatches) > 1 {
-		candidates := taskCandidates(exactMatches)
-		if chosen, ok, err := promptAmbiguousTaskChoice(ctx, ref, candidates, tasks); err != nil {
-			return api.Task{}, err
-		} else if ok {
-			for _, task := range exactMatches {
-				if task.ID == chosen {
-					return task, nil
-				}
-			}
-		}
-		return api.Task{}, ambiguousMatchCodeError("task", ref, candidates)
+	if matches.count > 0 {
+		return matches.resolve(ctx, ref, tasks)
 	}
 
-	contains := matchTasksByContent(tasks, ref)
-	if len(contains) == 1 {
-		return contains[0], nil
-	}
-	if len(contains) > 1 && !useFuzzy(ctx) {
-		candidates := taskCandidates(contains)
-		if chosen, ok, err := promptAmbiguousTaskChoice(ctx, ref, candidates, tasks); err != nil {
-			return api.Task{}, err
-		} else if ok {
-			for _, task := range contains {
-				if task.ID == chosen {
-					return task, nil
-				}
+	lower := strings.ToLower(ref)
+	fuzzy := useFuzzy(ctx)
+	for i := range tasks {
+		if strings.Contains(strings.ToLower(tasks[i].Content), lower) {
+			// A second partial match sends fuzzy resolution to the full snapshot.
+			if matches.add(&tasks[i]) || (fuzzy && matches.count == 2) {
+				break
 			}
 		}
-		return api.Task{}, ambiguousMatchCodeError("task", ref, candidates)
 	}
-
-	if !useFuzzy(ctx) {
+	if matches.count == 1 || (matches.count > 1 && !fuzzy) {
+		return matches.resolve(ctx, ref, tasks)
+	}
+	if !fuzzy {
 		return api.Task{}, &CodeError{Code: exitNotFound, Err: fmt.Errorf("task %q not found", ref)}
 	}
 
@@ -187,18 +156,43 @@ func resolveTaskRef(ctx *Context, ref string) (api.Task, error) {
 	return api.Task{}, &CodeError{Code: exitNotFound, Err: fmt.Errorf("task %q not found", ref)}
 }
 
-func taskCandidates(tasks []api.Task) []fuzzyCandidate {
-	candidates := make([]fuzzyCandidate, 0, len(tasks))
-	for _, task := range tasks {
-		candidates = append(candidates, fuzzyCandidate{
-			ID:   task.ID,
-			Name: task.Content,
-		})
+// Unranked choices use snapshot order. Only the first eight can be shown
+// or selected, so borrow those tasks instead of copying every match.
+const taskChoiceLimit = 8
+
+type taskMatches struct {
+	items [taskChoiceLimit]*api.Task
+	count int
+}
+
+// add reports whether the choice list is full.
+func (m *taskMatches) add(task *api.Task) bool {
+	m.items[m.count] = task
+	m.count++
+	return m.count == len(m.items)
+}
+
+func (m *taskMatches) resolve(ctx *Context, ref string, tasks []api.Task) (api.Task, error) {
+	if m.count == 1 {
+		return *m.items[0], nil
 	}
-	if len(candidates) > 8 {
-		candidates = candidates[:8]
+	var choices [taskChoiceLimit]fuzzyCandidate
+	for i, task := range m.items[:m.count] {
+		choices[i] = fuzzyCandidate{ID: task.ID, Name: task.Content}
 	}
-	return candidates
+	candidates := choices[:m.count]
+	chosen, ok, err := promptAmbiguousTaskChoice(ctx, ref, candidates, tasks)
+	if err != nil {
+		return api.Task{}, err
+	}
+	if ok {
+		for _, task := range m.items[:m.count] {
+			if task.ID == chosen {
+				return *task, nil
+			}
+		}
+	}
+	return api.Task{}, ambiguousMatchCodeError("task", ref, candidates)
 }
 
 func isLegacyV1IDError(err error) bool {
@@ -233,17 +227,6 @@ func activeTaskSnapshot(ctx *Context) ([]api.Task, error) {
 	return all, nil
 }
 
-func matchTasksByContent(tasks []api.Task, ref string) []api.Task {
-	refLower := strings.ToLower(ref)
-	var matches []api.Task
-	for _, task := range tasks {
-		if strings.Contains(strings.ToLower(task.Content), refLower) {
-			matches = append(matches, task)
-		}
-	}
-	return matches
-}
-
 func parseNaturalTaskReference(ref string) (content string, dueHint string, ok bool) {
 	trimmed := strings.TrimSpace(ref)
 	if trimmed == "" {
@@ -265,14 +248,14 @@ func parseNaturalTaskReference(ref string) (content string, dueHint string, ok b
 }
 
 // matchTasksWithDueHint receives a canonical hint from parseNaturalTaskReference.
-func matchTasksWithDueHint(tasks []api.Task, ref, hint string, now time.Time) []api.Task {
+func matchTasksWithDueHint(tasks []api.Task, ref, hint string, now time.Time) taskMatches {
 	now = now.UTC()
 	if hint == "tomorrow" {
 		now = now.AddDate(0, 0, 1)
 	}
 	target := now.Format(time.DateOnly)
 	ref = strings.ToLower(ref)
-	var matches []api.Task
+	var matches taskMatches
 	for i := range tasks {
 		task := &tasks[i]
 		if task.Due == nil {
@@ -290,7 +273,9 @@ func matchTasksWithDueHint(tasks []api.Task, ref, hint string, now time.Time) []
 		if legacy && !matchesDueDate(taskDueDate(*task), hint, target) {
 			continue
 		}
-		matches = append(matches, *task)
+		if matches.add(task) {
+			break
+		}
 	}
 	return matches
 }
