@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/agisilaos/todoist-cli/internal/api"
 	"github.com/agisilaos/todoist-cli/internal/output"
@@ -32,11 +33,23 @@ func writeTaskOverview(ctx *Context, tasks []api.Task, cursor string, wide bool,
 	}
 	width := tableWidth(ctx)
 	var b strings.Builder
+	// Estimate room for metadata and visible title bytes. Cap the estimate
+	// per title so hidden text cannot drive an oversized allocation.
+	if !wide {
+		size := 0
+		for i := range tasks {
+			size += 64 + min(len(tasks[i].Content), 256)
+		}
+		b.Grow(size)
+	}
 	line := func(parts ...string) {
 		for _, part := range wrapOverviewParts(parts, width) {
-			fmt.Fprintln(&b, part)
+			b.WriteString(part)
+			b.WriteByte('\n')
 		}
 	}
+	// Reuse the labels computed for the summary in the task rows.
+	var dueLabels []string
 	if !ctx.Global.Quiet {
 		coverage := "All pages fetched"
 		if cursor != "" {
@@ -49,8 +62,14 @@ func writeTaskOverview(ctx *Context, tasks []api.Task, cursor string, wide bool,
 		}
 		line(view.Scope, fmt.Sprintf("%d shown", len(tasks)), coverage)
 		overdue, today := 0, 0
-		for _, task := range tasks {
-			_, category := overviewDue(task, view.ReferenceDate)
+		if !wide {
+			dueLabels = make([]string, len(tasks))
+		}
+		for i := range tasks {
+			due, category := overviewDue(tasks[i], view.ReferenceDate)
+			if !wide {
+				dueLabels[i] = due
+			}
 			switch category {
 			case "overdue":
 				overdue++
@@ -77,24 +96,28 @@ func writeTaskOverview(ctx *Context, tasks []api.Task, cursor string, wide bool,
 			if i > 0 {
 				b.WriteByte('\n')
 			}
-			priority := "P?"
+			priority := "P?  "
 			if task.Priority >= 1 && task.Priority <= 4 {
-				priority = "P" + strconv.Itoa(5-task.Priority)
+				priority = [...]string{"P4  ", "P3  ", "P2  ", "P1  "}[task.Priority-1]
 			}
-			title := wrapOverviewText(captureText(task.Content), width-4, true)
-			if len(title) > 3 {
-				title = title[:3]
-				title[2] = overviewEllipsis(title[2], width-4)
-			}
+			title := overviewTitle(task.Content, width-4)
 			for j, part := range title {
 				prefix := "    "
 				if j == 0 {
-					prefix = priority + "  "
+					prefix = priority
 				}
-				fmt.Fprintln(&b, prefix+part)
+				b.WriteString(prefix)
+				b.WriteString(part)
+				b.WriteByte('\n')
 			}
-			due, _ := overviewDue(task, view.ReferenceDate)
-			context := []string{due}
+			var due string
+			if dueLabels != nil {
+				due = dueLabels[i]
+			} else {
+				due, _ = overviewDue(task, view.ReferenceDate)
+			}
+			context := make([]string, 1, 4)
+			context[0] = due
 			if task.Due != nil && task.Due.IsRecurring != nil && *task.Due.IsRecurring {
 				context = append(context, "Repeats")
 			}
@@ -103,9 +126,7 @@ func writeTaskOverview(ctx *Context, tasks []api.Task, cursor string, wide bool,
 				project = captureDestination(task.ProjectID, projects)
 			}
 			context = append(context, project, "ID "+returnedText(task.ID))
-			for _, part := range wrapOverviewParts(context, width-4) {
-				fmt.Fprintln(&b, "    "+part)
-			}
+			writeOverviewContext(&b, context, width-4)
 		}
 	}
 	if _, err := fmt.Fprint(ctx.Stdout, b.String()); err != nil {
@@ -153,9 +174,13 @@ func overviewDue(task api.Task, today string) (string, string) {
 	date := ""
 	// Match existing calendar-date precedence, but don't classify malformed dates.
 	if task.Due.Date != "" {
-		for _, layout := range []string{"2006-01-02", time.RFC3339, "2006-01-02T15:04:05"} {
+		for _, layout := range []string{time.DateOnly, time.RFC3339, "2006-01-02T15:04:05"} {
 			if parsed, err := time.Parse(layout, task.Due.Date); err == nil {
-				date = parsed.Format("2006-01-02")
+				if layout == time.DateOnly {
+					date = task.Due.Date
+				} else {
+					date = parsed.Format(time.DateOnly)
+				}
 				break
 			}
 		}
@@ -177,63 +202,162 @@ func overviewDue(task api.Task, today string) (string, string) {
 	}
 }
 
+func overviewTitle(text string, width int) []string {
+	return wrapOverviewText(text, width, true)
+}
+
+// A task has at most four context fields. If the normalized bytes fit,
+// the display cells fit too, and we can write directly without joining
+// or wrapping intermediate strings.
+func writeOverviewContext(b *strings.Builder, parts []string, width int) {
+	var fields [4]string
+	if len(parts) <= len(fields) {
+		size := len(" · ") * (len(parts) - 1)
+		for i, part := range parts {
+			fields[i], _ = overviewDisplayText(part)
+			size += len(fields[i])
+		}
+		if size <= width {
+			b.WriteString("    ")
+			for i, field := range fields[:len(parts)] {
+				if i > 0 {
+					b.WriteString(" · ")
+				}
+				b.WriteString(field)
+			}
+			b.WriteByte('\n')
+			return
+		}
+	}
+	for _, part := range wrapOverviewParts(parts, width) {
+		b.WriteString("    ")
+		b.WriteString(part)
+		b.WriteByte('\n')
+	}
+}
+
 // Keep related metadata (such as "ID <value>") together whenever it fits.
 // Separators belong between fields on a line, never alone at a wrapped edge.
 func wrapOverviewParts(parts []string, width int) []string {
 	lines := []string{}
+	lastWidth := 0
 	for _, part := range parts {
-		wrapped := wrapOverviewText(captureText(part), width, false)
-		last := len(lines) - 1
-		if last >= 0 && overviewTextWidth(lines[last])+3+overviewTextWidth(wrapped[0]) <= width {
-			lines[last] += " · " + wrapped[0]
-			wrapped = wrapped[1:]
+		wrapped := wrapOverviewText(part, width, false)
+		for i, line := range wrapped {
+			cells := overviewTextWidth(line)
+			if i == 0 && len(lines) > 0 && lastWidth+3+cells <= width {
+				lines[len(lines)-1] += " · " + line
+				lastWidth += 3 + cells
+			} else {
+				lines = append(lines, line)
+				lastWidth = cells
+			}
 		}
-		lines = append(lines, wrapped...)
 	}
 	return lines
+}
+
+// Escape terminal controls before collapsing whitespace. Printable ASCII
+// with single spaces is already normalized and uses one cell per byte.
+func overviewDisplayText(text string) (string, bool) {
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if c < ' ' || c > '~' || c == ' ' && (i == 0 || i == len(text)-1 || text[i-1] == ' ') {
+			return normalizeOverviewText(text), false
+		}
+	}
+	return text, true
+}
+
+func normalizeOverviewText(text string) string {
+	collapseSpaces := false
+	for i, r := range text {
+		switch {
+		case r == ' ':
+			if i == 0 || i == len(text)-1 || text[i-1] == ' ' {
+				collapseSpaces = true
+			}
+		case r > ' ' && r <= '~':
+			continue
+		case r == utf8.RuneError || captureControl(r):
+			return strings.Join(strings.Fields(captureText(text)), " ")
+		case unicode.IsSpace(r):
+			collapseSpaces = true
+		}
+	}
+	if collapseSpaces {
+		return strings.Join(strings.Fields(text), " ")
+	}
+	return text
 }
 
 // Metadata keeps indivisible values (especially IDs and timestamps) intact.
-// Titles may split long words, and their caller limits them to three lines.
-func wrapOverviewText(text string, width int, splitWords bool) []string {
-	if width < 1 {
-		width = 1
+// Titles may split long words and display at most three lines.
+func wrapOverviewText(raw string, width int, splitWords bool) []string {
+	text, ascii := overviewDisplayText(raw)
+	// No rune here occupies more cells than its UTF-8 byte length.
+	if len(text) <= width {
+		return []string{text}
 	}
-	lines := []string{}
-	line := ""
-	for _, word := range strings.Fields(text) {
-		if line != "" && overviewTextWidth(line)+1+overviewTextWidth(word) <= width {
-			line += " " + word
-			continue
+	limit := max(1, width)
+	lines := make([]string, 0, 3)
+	for {
+		cut := overviewBreak(text, limit, ascii, splitWords)
+		if cut == len(text) {
+			return append(lines, text)
 		}
-		if line != "" {
-			lines = append(lines, line)
-			line = ""
+		if splitWords && len(lines) == 2 {
+			return append(lines, overviewEllipsis(text[:cut], width))
 		}
-		if splitWords {
-			for _, r := range word {
-				if line != "" && overviewTextWidth(line)+overviewRuneWidth(r) > width {
-					lines = append(lines, line)
-					line = ""
-				}
-				line += string(r)
+		lines = append(lines, text[:cut])
+		text = strings.TrimPrefix(text[cut:], " ")
+	}
+}
+
+// Prefer a space at or before the limit, otherwise split titles at a
+// rune boundary. A single wide rune always advances even in a one-cell line.
+func overviewBreak(text string, width int, ascii, splitWords bool) int {
+	if len(text) <= width {
+		return len(text)
+	}
+	cut := width
+	if !ascii {
+		cut = len(text)
+		cells := 0
+		for i, r := range text {
+			cells += overviewRuneWidth(r)
+			if cells > width && i > 0 {
+				cut = i
+				break
 			}
-		} else {
-			line = word
+		}
+		if cut == len(text) {
+			return cut
 		}
 	}
-	if line != "" || len(lines) == 0 {
-		lines = append(lines, line)
+	// A separator exactly at the limit belongs to neither line.
+	if space := strings.LastIndexByte(text[:cut+1], ' '); space >= 0 {
+		return space
 	}
-	return lines
+	if splitWords {
+		return cut
+	}
+	if space := strings.IndexByte(text, ' '); space >= 0 {
+		return space
+	}
+	return len(text)
 }
 
 func overviewEllipsis(text string, width int) string {
-	runes := []rune(strings.TrimSpace(text))
-	for len(runes) > 0 && overviewTextWidth(string(runes))+1 > width {
-		runes = runes[:len(runes)-1]
+	cells := 0
+	for i, r := range text {
+		cells += overviewRuneWidth(r)
+		if cells >= width {
+			text = text[:i]
+			break
+		}
 	}
-	return strings.TrimRightFunc(string(runes), unicode.IsSpace) + "…"
+	return strings.TrimRightFunc(text, unicode.IsSpace) + "…"
 }
 
 func overviewTextWidth(text string) int {
@@ -247,6 +371,9 @@ func overviewTextWidth(text string) int {
 // Conservative terminal-cell widths without adding a rendering dependency.
 // Ambiguous-width characters use one cell, as in typical Western terminals.
 func overviewRuneWidth(r rune) int {
+	if r < utf8.RuneSelf {
+		return 1
+	}
 	if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) {
 		return 0
 	}
