@@ -27,11 +27,11 @@ func writeCaptureReceipt(ctx *Context, task api.Task) error {
 	field("Content", returnedText(task.Content))
 	project := "Not returned"
 	if task.ProjectID != "" {
-		project = captureDestination(task.ProjectID, projectNameMap(ctx))
+		project = receiptProject(ctx, task.ProjectID)
 	}
 	field("Project", project)
 	if task.SectionID != "" {
-		field("Section", captureDestination(task.SectionID, sectionNameMap(ctx)))
+		field("Section", receiptSection(ctx, task.SectionID))
 	}
 	due, recurrence := "Not returned", "Not returned"
 	if task.DueReturned && task.Due == nil {
@@ -93,8 +93,35 @@ func writeCaptureReceipt(ctx *Context, task api.Task) error {
 	return err
 }
 
+// A receipt needs only one name from each snapshot. Scan backward so the
+// last entry wins for duplicate IDs, just as it does in the list name maps.
+// Lookup failures leave the returned ID available for the receipt.
+func receiptProject(ctx *Context, id string) string {
+	projects, _ := projectSnapshot(ctx)
+	for i := len(projects) - 1; i >= 0; i-- {
+		if projects[i].ID == id {
+			return receiptDestinationName(id, projects[i].Name)
+		}
+	}
+	return receiptDestinationName(id, "")
+}
+
+func receiptSection(ctx *Context, id string) string {
+	sections, _ := sectionSnapshot(ctx, "")
+	for i := len(sections) - 1; i >= 0; i-- {
+		if sections[i].ID == id {
+			return receiptDestinationName(id, sections[i].Name)
+		}
+	}
+	return receiptDestinationName(id, "")
+}
+
 func captureDestination(id string, names map[string]string) string {
-	if name := names[id]; name != "" {
+	return receiptDestinationName(id, names[id])
+}
+
+func receiptDestinationName(id, name string) string {
+	if name != "" {
 		return name
 	}
 	return id + " (name unavailable)"
