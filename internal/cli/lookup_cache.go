@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/agisilaos/todoist-cli/internal/api"
+	appassignees "github.com/agisilaos/todoist-cli/internal/app/assignees"
 )
 
 type lookupCache struct {
@@ -23,7 +24,8 @@ type lookupCache struct {
 	filtersLoaded bool
 	filters       []api.Filter
 
-	collaboratorsByProject map[string][]api.Collaborator
+	assigneeIDs            map[assigneeRefKey]string
+	collaboratorsByProject map[string][]appassignees.Collaborator
 
 	workspacesLoaded bool
 	workspaces       []api.Workspace
@@ -36,7 +38,7 @@ func (ctx *Context) cache() *lookupCache {
 	if ctx.lookupCache == nil {
 		ctx.lookupCache = &lookupCache{
 			sectionsByProject:      map[string][]api.Section{},
-			collaboratorsByProject: map[string][]api.Collaborator{},
+			collaboratorsByProject: map[string][]appassignees.Collaborator{},
 		}
 	}
 	return ctx.lookupCache
@@ -105,4 +107,23 @@ func (c *sectionIDCache) remember(ref sectionRef, id string) {
 		c.more = make(map[sectionRef]string)
 	}
 	c.more[ref] = id
+}
+
+type assigneeRefKey struct{ project, ref string }
+
+const (
+	maxAssigneeRefs     = 64
+	maxAssigneeRefBytes = 256
+)
+
+func (cache *lookupCache) rememberAssignee(key assigneeRefKey, id string) {
+	if len(cache.assigneeIDs) >= maxAssigneeRefs || len(key.project) > maxAssigneeRefBytes || len(key.ref) > maxAssigneeRefBytes {
+		return
+	}
+	if cache.assigneeIDs == nil {
+		cache.assigneeIDs = make(map[assigneeRefKey]string)
+	}
+	key.project = strings.Clone(key.project)
+	key.ref = strings.Clone(key.ref)
+	cache.assigneeIDs[key] = id
 }

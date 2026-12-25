@@ -12,6 +12,15 @@ import (
 
 func resolveAssigneeID(ctx *Context, assigneeRef, projectRef, taskID string) (string, error) {
 	ref := strings.TrimSpace(assigneeRef)
+	// Only explicit, non-fuzzy project references are stable for the invocation.
+	// Task-derived projects and interactive project choices must be resolved again.
+	key := assigneeRefKey{project: strings.TrimSpace(projectRef), ref: ref}
+	cacheable := key.project != "" && !useFuzzy(ctx)
+	if cacheable && ctx != nil && ctx.lookupCache != nil {
+		if id, ok := ctx.lookupCache.assigneeIDs[key]; ok {
+			return id, nil
+		}
+	}
 	parsedRef := appassignees.ParseRef(ref)
 	if ref == "" {
 		return "", nil
@@ -31,7 +40,7 @@ func resolveAssigneeID(ctx *Context, assigneeRef, projectRef, taskID string) (st
 	}
 
 	projectID := ""
-	if strings.TrimSpace(projectRef) != "" {
+	if key.project != "" {
 		id, err := resolveProjectID(ctx, projectRef)
 		if err != nil {
 			return "", err
@@ -52,20 +61,15 @@ func resolveAssigneeID(ctx *Context, assigneeRef, projectRef, taskID string) (st
 		return "", &CodeError{Code: exitUsage, Err: errors.New("--project is required when assignee is not an ID or \"me\"")}
 	}
 
-	collaborators, err := listProjectCollaborators(ctx, projectID)
+	collaborators, err := collaboratorSnapshot(ctx, projectID)
 	if err != nil {
 		return "", err
 	}
-	appCollaborators := make([]appassignees.Collaborator, 0, len(collaborators))
-	for _, c := range collaborators {
-		appCollaborators = append(appCollaborators, appassignees.Collaborator{
-			ID:    c.ID,
-			Name:  c.Name,
-			Email: c.Email,
-		})
-	}
-	id, candidates, found := appassignees.MatchCollaboratorID(ref, appCollaborators)
+	id, candidates, found := appassignees.MatchCollaboratorID(ref, collaborators)
 	if found {
+		if cacheable {
+			ctx.cache().rememberAssignee(key, id)
+		}
 		return id, nil
 	}
 	if len(candidates) > 1 {
@@ -79,10 +83,11 @@ func resolveAssigneeID(ctx *Context, assigneeRef, projectRef, taskID string) (st
 	return "", &CodeError{Code: exitNotFound, Err: fmt.Errorf("assignee %q not found", ref)}
 }
 
-func listProjectCollaborators(ctx *Context, projectID string) ([]api.Collaborator, error) {
+// collaboratorSnapshot returns read-only matching data for this project.
+func collaboratorSnapshot(ctx *Context, projectID string) ([]appassignees.Collaborator, error) {
 	if cache := ctx.cache(); cache != nil {
 		if collaborators, ok := cache.collaboratorsByProject[projectID]; ok {
-			return cloneSlice(collaborators), nil
+			return collaborators, nil
 		}
 	}
 	query := url.Values{}
@@ -91,8 +96,12 @@ func listProjectCollaborators(ctx *Context, projectID string) ([]api.Collaborato
 	if err != nil {
 		return nil, err
 	}
-	if cache := ctx.cache(); cache != nil {
-		cache.collaboratorsByProject[projectID] = cloneSlice(all)
+	collaborators := make([]appassignees.Collaborator, len(all))
+	for i, c := range all {
+		collaborators[i] = appassignees.Collaborator{ID: c.ID, Name: c.Name, Email: c.Email}
 	}
-	return all, nil
+	if cache := ctx.cache(); cache != nil {
+		cache.collaboratorsByProject[projectID] = collaborators
+	}
+	return collaborators, nil
 }

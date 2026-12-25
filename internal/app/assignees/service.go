@@ -34,29 +34,50 @@ func ParseRef(ref string) ParsedRef {
 
 func MatchCollaboratorID(ref string, collaborators []Collaborator) (id string, candidates []apprefs.Candidate, found bool) {
 	trimmed := strings.TrimSpace(ref)
-	for _, c := range collaborators {
+	var matches collaboratorMatches
+	// A later ID or email still takes precedence over any display names.
+	for i := range collaborators {
+		c := &collaborators[i]
 		if c.ID == trimmed || strings.EqualFold(c.Email, trimmed) {
 			return c.ID, nil, true
 		}
-	}
-	var exact, fuzzy []apprefs.Candidate
-	lower := strings.ToLower(trimmed)
-	for _, c := range collaborators {
-		candidate := apprefs.Candidate{ID: c.ID, Name: c.Name + " <" + c.Email + ">"}
 		if strings.EqualFold(c.Name, trimmed) {
-			exact = append(exact, candidate)
-		} else if strings.Contains(strings.ToLower(c.Name), lower) || strings.Contains(strings.ToLower(c.Email), lower) {
-			fuzzy = append(fuzzy, candidate)
+			matches.add(c)
 		}
 	}
-	if len(exact) > 0 {
-		fuzzy = exact
+	if matches.first == nil {
+		lower := strings.ToLower(trimmed)
+		for i := range collaborators {
+			c := &collaborators[i]
+			if strings.Contains(strings.ToLower(c.Name), lower) || strings.Contains(strings.ToLower(c.Email), lower) {
+				matches.add(c)
+			}
+		}
 	}
-	if len(fuzzy) == 1 {
-		return fuzzy[0].ID, nil, true
+	if matches.first != nil && matches.candidates == nil {
+		return matches.first.ID, nil, true
 	}
-	if len(fuzzy) > 1 {
-		return "", fuzzy, false
+	return "", matches.candidates, false
+}
+
+// A unique match needs only an ID. Format display labels on ambiguity.
+type collaboratorMatches struct {
+	first      *Collaborator
+	candidates []apprefs.Candidate
+}
+
+func (m *collaboratorMatches) add(c *Collaborator) {
+	if m.first == nil {
+		m.first = c
+		return
 	}
-	return "", nil, false
+	if m.candidates == nil {
+		m.candidates = []apprefs.Candidate{candidate(m.first), candidate(c)}
+		return
+	}
+	m.candidates = append(m.candidates, candidate(c))
+}
+
+func candidate(c *Collaborator) apprefs.Candidate {
+	return apprefs.Candidate{ID: c.ID, Name: c.Name + " <" + c.Email + ">"}
 }
