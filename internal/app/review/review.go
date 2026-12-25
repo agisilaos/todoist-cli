@@ -26,6 +26,38 @@ func Text(task Snapshot, key string) string {
 }
 
 func Equal(a, b Snapshot) bool {
+	if (a == nil) != (b == nil) || len(a) != len(b) {
+		return equalCanonical(a, b)
+	}
+	for key, x := range a {
+		y, ok := b[key]
+		// A nil RawMessage encodes as null. An empty non-nil one is invalid.
+		if !ok || (x == nil) != (y == nil) {
+			return equalCanonical(a, b)
+		}
+		if !bytes.Equal(x, y) && !matchesCompact(x, y) {
+			return equalCanonical(a, b)
+		}
+	}
+	return true
+}
+
+// Saved plans indent nested fields that the API commonly returns compact.
+// Only accept a proven match here. Other differences (including escapes,
+// numbers and reordered keys) still need the full JSON comparison.
+func matchesCompact(x, y []byte) bool {
+	if len(x) < len(y) {
+		x, y = y, x
+	}
+	if len(x) == len(y) || (x[0] != '[' && x[0] != '{') {
+		return false
+	}
+	var scratch [256]byte
+	buf := bytes.NewBuffer(scratch[:0])
+	return json.Compact(buf, x) == nil && bytes.Equal(buf.Bytes(), y)
+}
+
+func equalCanonical(a, b Snapshot) bool {
 	// Decode before encoding to ignore insignificant whitespace and object-key order.
 	var x, y any
 	aa, _ := json.Marshal(a)
