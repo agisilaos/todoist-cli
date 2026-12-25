@@ -207,6 +207,7 @@ func TestTaskAmbiguityEighthChoiceKeepsParentContext(t *testing.T) {
 	tasks = append(tasks, api.Task{ID: "parent", Content: "Launch"})
 	ctx := cachedReferenceContext(tasks)
 	ctx.Global.NoInput = false
+	ctx.Config.TableWidth = 100
 	ctx.Stdin = taskAmbiguityTTY(t, "8\n")
 	var prompt bytes.Buffer
 	ctx.Stderr = &prompt
