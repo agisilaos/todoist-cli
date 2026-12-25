@@ -9,6 +9,7 @@ import (
 func TestParseBeforeMinutesAllocations(t *testing.T) {
 	for input, want := range map[string]int{
 		"30": 30, "15m": 15, "1h30m": 90, "2 hours 5 minutes": 125,
+		"15 MİNUTES": 15, "1h5MİNS": 65,
 		"\u2003 1 HR\t30 MINS 30S30s ": 91,
 	} {
 		var got int

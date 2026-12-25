@@ -86,3 +86,26 @@ func TestReminderListHumanEmptyState(t *testing.T) {
 		t.Fatalf("expected empty state, got %q", out.String())
 	}
 }
+
+func TestReminderDottedCapitalI(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/tasks/t1" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"id":"t1","content":"Call mom"}`))
+	}))
+	defer server.Close()
+	t.Setenv("TODOIST_TOKEN", "dummy")
+	t.Setenv("TODOIST_BASE_URL", server.URL)
+	for _, args := range [][]string{{"add", "--task", "id:t1"}, {"update", "--id", "r1"}} {
+		t.Run(args[0], func(t *testing.T) {
+			var out, stderr bytes.Buffer
+			command := append([]string{"reminder"}, args...)
+			code := executeTest(append(command, "--before", "15 MİNUTES", "--dry-run", "--json"), &out, &stderr)
+			if code != exitOK || !strings.Contains(out.String(), `"MinuteOffset": 15`) {
+				t.Fatalf("exit %d, stdout=%s stderr=%s", code, out.String(), stderr.String())
+			}
+		})
+	}
+}

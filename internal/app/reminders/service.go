@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 func ParseBeforeMinutes(value string) (int, error) {
@@ -96,19 +98,33 @@ func unitSpace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r'
 }
 
-// Match longest first. Units are ASCII and case insensitive.
+// Match longest first. Preserve Unicode lowercasing (e.g. MİNUTES)
+// without allocating a lowercased copy of the duration.
 func trimUnitSuffix(raw string, suffixes ...string) string {
 next:
 	for _, suffix := range suffixes {
 		if len(raw) < len(suffix) {
 			continue
 		}
+		rest := raw
 		for i := 0; i < len(suffix); i++ {
-			if raw[i]|0x20 != suffix[i] {
+			if len(rest) == 0 {
 				continue next
 			}
+			if rest[0] < utf8.RuneSelf {
+				if rest[0]|0x20 != suffix[i] {
+					continue next
+				}
+				rest = rest[1:]
+				continue
+			}
+			r, size := utf8.DecodeRuneInString(rest)
+			if unicode.ToLower(r) != rune(suffix[i]) {
+				continue next
+			}
+			rest = rest[size:]
 		}
-		raw = raw[len(suffix):]
+		raw = rest
 		if len(raw) > 0 && raw[0]|0x20 == 's' {
 			raw = raw[1:]
 		}
