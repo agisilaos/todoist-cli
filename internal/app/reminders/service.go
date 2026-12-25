@@ -3,57 +3,83 @@ package reminders
 import (
 	"errors"
 	"fmt"
-	"regexp"
+	"math"
 	"strconv"
 	"strings"
 	"time"
 )
 
 func ParseBeforeMinutes(value string) (int, error) {
-	raw := strings.TrimSpace(strings.ToLower(value))
+	raw := strings.TrimSpace(value)
 	if raw == "" {
 		return 0, errors.New("duration is required")
 	}
-	if allDigits(raw) {
-		mins, err := strconv.Atoi(raw)
-		if err != nil || mins <= 0 {
-			return 0, errors.New("duration must be positive")
-		}
-		return mins, nil
-	}
-	re := regexp.MustCompile(`^(\d+)\s*(hours?|hrs?|h|minutes?|mins?|m|s)`)
-	maxMinutes := int(^uint(0) >> 1)
 	total, seconds := 0, 0
-	for raw != "" {
-		m := re.FindStringSubmatch(raw)
-		if m == nil {
+	first := true
+	for len(raw) > 0 {
+		n, i := 0, 0
+		for i < len(raw) && raw[i]-'0' <= 9 {
+			n = n*10 + int(raw[i]-'0')
+			i++
+		}
+		if i == 0 {
 			return 0, fmt.Errorf("invalid duration: %s", value)
 		}
-		n, err := strconv.Atoi(m[1])
-		if err != nil {
-			return 0, fmt.Errorf("duration is too large: %s", value)
+		// Reparse potentially overflowing numbers, including long runs of leading zeros.
+		var err error
+		if i >= 19 || (strconv.IntSize == 32 && i >= 10) {
+			n, err = strconv.Atoi(raw[:i])
 		}
-		switch m[2] {
-		case "h", "hr", "hrs", "hour", "hours":
-			if n > maxMinutes/60 {
+		if first && i == len(raw) {
+			if err != nil || n == 0 {
+				return 0, errors.New("duration must be positive")
+			}
+			return n, nil
+		}
+		first = false
+		raw = raw[i:]
+		for len(raw) > 0 && unitSpace(raw[0]) {
+			raw = raw[1:]
+		}
+		if len(raw) == 0 {
+			return 0, fmt.Errorf("invalid duration: %s", value)
+		}
+		unit := raw[0] | 0x20 // Fold ASCII unit letters to lowercase.
+		raw = raw[1:]
+		switch unit {
+		case 'h':
+			if n > math.MaxInt/60 {
 				return 0, fmt.Errorf("duration is too large: %s", value)
 			}
 			n *= 60
-		case "m", "min", "mins", "minute", "minutes":
-		case "s":
+			if len(raw) > 0 && raw[0] >= 'A' {
+				raw = trimUnitSuffix(raw, "our", "r")
+			}
+		case 'm':
+			if len(raw) > 0 && raw[0] >= 'A' {
+				raw = trimUnitSuffix(raw, "inute", "in")
+			}
+		case 's':
 			seconds += n % 60
 			n = n/60 + seconds/60
 			seconds %= 60
+		default:
+			return 0, fmt.Errorf("invalid duration: %s", value)
 		}
-		if n > maxMinutes-total {
+		if err != nil || n > math.MaxInt-total {
 			return 0, fmt.Errorf("duration is too large: %s", value)
 		}
 		total += n
-		raw = strings.TrimSpace(raw[len(m[0]):])
+		for len(raw) > 0 && raw[0] == ' ' {
+			raw = raw[1:]
+		}
+		if len(raw) > 0 && raw[0]-'0' > 9 {
+			raw = strings.TrimSpace(raw)
+		}
 	}
 	// Todoist offsets use whole minutes. Round the complete duration up once.
 	if seconds > 0 {
-		if total == maxMinutes {
+		if total == math.MaxInt {
 			return 0, fmt.Errorf("duration is too large: %s", value)
 		}
 		total++
@@ -62,6 +88,33 @@ func ParseBeforeMinutes(value string) (int, error) {
 		return 0, fmt.Errorf("invalid duration: %s", value)
 	}
 	return total, nil
+}
+
+// Inside a number-unit pair only ASCII regexp \s is allowed.
+// Between pairs, TrimSpace also accepts Unicode whitespace.
+func unitSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r'
+}
+
+// Match longest first. Units are ASCII and case insensitive.
+func trimUnitSuffix(raw string, suffixes ...string) string {
+next:
+	for _, suffix := range suffixes {
+		if len(raw) < len(suffix) {
+			continue
+		}
+		for i := 0; i < len(suffix); i++ {
+			if raw[i]|0x20 != suffix[i] {
+				continue next
+			}
+		}
+		raw = raw[len(suffix):]
+		if len(raw) > 0 && raw[0]|0x20 == 's' {
+			raw = raw[1:]
+		}
+		return raw
+	}
+	return raw
 }
 
 func ParseAtDate(value string) (string, error) {
@@ -91,16 +144,4 @@ func ValidateTimeChoice(before, at string) error {
 		return errors.New("--before and --at are mutually exclusive")
 	}
 	return nil
-}
-
-func allDigits(v string) bool {
-	if v == "" {
-		return false
-	}
-	for _, ch := range v {
-		if ch < '0' || ch > '9' {
-			return false
-		}
-	}
-	return true
 }
