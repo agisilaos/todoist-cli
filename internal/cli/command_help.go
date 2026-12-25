@@ -3,9 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
-	"sort"
 	"strings"
-	"unicode/utf8"
 )
 
 // commandHelp describes public help paths, not execution handlers. Dispatch remains
@@ -95,71 +93,4 @@ func printCommandHints(out io.Writer, parent, input string) {
 		fmt.Fprintln(out, "Did you mean "+strings.Join(quoted, " or ")+"?")
 	}
 	fmt.Fprintf(out, "Run '%s --help' for available commands.\n", strings.TrimSpace("todoist "+parent))
-}
-
-func commandSuggestions(parent, input string) []string {
-	// Bound both the usefulness and the work for arbitrary user input.
-	length := utf8.RuneCountInString(input)
-	if length < 3 || length > 64 || strings.HasPrefix(input, "-") {
-		return nil
-	}
-	threshold := 1
-	if length >= 6 {
-		threshold = 2
-	}
-	best := threshold + 1
-	var matches []string
-	for path, page := range commandHelpCatalog {
-		p, name := "", path
-		if i := strings.LastIndex(path, " "); i >= 0 {
-			p, name = path[:i], path[i+1:]
-		}
-		if p != parent {
-			continue
-		}
-		distance := commandEditDistance(input, name)
-		for _, alias := range strings.Fields(page.aliases) {
-			if d := commandEditDistance(input, alias); d < distance {
-				distance = d
-			}
-		}
-		if distance > threshold || distance > best {
-			continue
-		}
-		if distance < best {
-			best, matches = distance, nil
-		}
-		matches = append(matches, path)
-	}
-	if len(matches) > 3 {
-		return nil
-	}
-	sort.Strings(matches)
-	return matches
-}
-
-// Optimal string alignment distance counts an adjacent transposition as one edit.
-func commandEditDistance(left, right string) int {
-	a, b := []rune(left), []rune(right)
-	rows := make([][]int, len(a)+1)
-	for i := range rows {
-		rows[i] = make([]int, len(b)+1)
-		rows[i][0] = i
-	}
-	for j := range rows[0] {
-		rows[0][j] = j
-	}
-	for i := 1; i <= len(a); i++ {
-		for j := 1; j <= len(b); j++ {
-			cost := 1
-			if a[i-1] == b[j-1] {
-				cost = 0
-			}
-			rows[i][j] = min(rows[i-1][j]+1, rows[i][j-1]+1, rows[i-1][j-1]+cost)
-			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
-				rows[i][j] = min(rows[i][j], rows[i-2][j-2]+1)
-			}
-		}
-	}
-	return rows[len(a)][len(b)]
 }

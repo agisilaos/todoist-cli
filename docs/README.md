@@ -107,7 +107,9 @@ When adding or changing a command:
    from discovery metadata.
 2. Add its canonical path and aliases to `commandCatalog`. A group has `group: true`;
    a root command also needs its summary, section, and help order. Root listings,
-   help lookup, and existing shell inventory slots derive from this entry.
+   help lookup, typo suggestions, and existing shell inventory slots derive
+   from this entry. The lookup generator groups names and aliases by parent
+   and indexes their lengths and first and last characters for suggestions.
 3. Maintain detailed usage, flags, examples, and notes in `leaf_help.go` or the
    command's existing help function. Group usage prose remains hand-written.
    Add the focused page to `scripts/help-snapshots.txt`, update affected README/spec

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"go/format"
 	"os"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -19,6 +20,7 @@ func TestCommandLookupGenerated(t *testing.T) {
 	src.WriteString("func resolveHelpPath(args []string) (string,error){\n")
 	writeHelpGroup(&src, "", 0)
 	src.WriteString("}\n")
+	writeSuggestionGroups(&src)
 	generated, err := format.Source([]byte(src.String()))
 	if err != nil {
 		t.Fatal(err)
@@ -64,4 +66,74 @@ func writeHelpGroup(src *strings.Builder, parent string, depth int) {
 		}
 	}
 	fmt.Fprintf(src, "}\nreturn unmatchedHelpToken(%q,args[%d])\n", parent, depth)
+}
+
+// Keep aliases adjacent to their canonical name and ties in display order.
+func writeSuggestionGroups(src *strings.Builder) {
+	commands := append([]commandMetadata(nil), commandCatalog...)
+	sort.Slice(commands, func(i, j int) bool { return commands[i].path < commands[j].path })
+	parents := []string{""}
+	for _, cmd := range commands {
+		if cmd.group {
+			parents = append(parents, cmd.path)
+		}
+	}
+	src.WriteString("\nfunc suggestionCandidates(parent string) []suggestionBatch {\nswitch parent {\n")
+	for i, parent := range parents {
+		fmt.Fprintf(src, "case %q: return suggestionGroup%d[:]\n", parent, i)
+	}
+	src.WriteString("}\nreturn nil\n}\n")
+	for i, parent := range parents {
+		var words []suggestionCandidate
+		for _, cmd := range commands {
+			p, name := commandParentAndName(cmd.path)
+			if p != parent {
+				continue
+			}
+			for _, word := range append([]string{name}, strings.Fields(cmd.aliases)...) {
+				words = append(words, suggestionCandidate{word, cmd.path})
+			}
+		}
+		fmt.Fprintf(src, "\nvar suggestionGroup%d = [...]suggestionBatch{\n", i)
+		for _, batch := range indexSuggestions(words) {
+			src.WriteString("{words:[]suggestionCandidate{\n")
+			for _, c := range batch.words {
+				fmt.Fprintf(src, "{%q,%q},\n", c.word, c.path)
+			}
+			src.WriteString("},\n")
+			writeMasks(src, "first", batch.first)
+			writeMasks(src, "last", batch.last)
+			writeMasks(src, "lengths", batch.lengths)
+			src.WriteString("},\n")
+		}
+		src.WriteString("}\n")
+	}
+}
+
+func indexSuggestions(words []suggestionCandidate) []suggestionBatch {
+	var groups []suggestionBatch
+	for len(words) > 0 {
+		n := min(64, len(words))
+		g := suggestionBatch{words: words[:n]}
+		for i, c := range g.words {
+			for length := len(c.word) - 1; length <= len(c.word)+1; length++ {
+				g.lengths[length&31] |= 1 << i
+			}
+			g.first[c.word[0]&31] |= 1 << i
+			g.last[c.word[len(c.word)-1]&31] |= 1 << i
+		}
+		groups = append(groups, g)
+		words = words[n:]
+	}
+	return groups
+}
+
+func writeMasks(src *strings.Builder, field string, masks [32]uint64) {
+	fmt.Fprintf(src, "%s:[32]uint64{", field)
+	for i, m := range masks {
+		if m != 0 {
+			fmt.Fprintf(src, "%d:%#x,", i, m)
+		}
+	}
+	src.WriteString("},\n")
 }

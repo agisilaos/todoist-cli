@@ -316,3 +316,353 @@ func resolveHelpPath(args []string) (string, error) {
 	}
 	return unmatchedHelpToken("", args[0])
 }
+
+func suggestionCandidates(parent string) []suggestionBatch {
+	switch parent {
+	case "":
+		return suggestionGroup0[:]
+	case "agent":
+		return suggestionGroup1[:]
+	case "agent schedule":
+		return suggestionGroup2[:]
+	case "auth":
+		return suggestionGroup3[:]
+	case "comment":
+		return suggestionGroup4[:]
+	case "completion":
+		return suggestionGroup5[:]
+	case "filter":
+		return suggestionGroup6[:]
+	case "inbox":
+		return suggestionGroup7[:]
+	case "label":
+		return suggestionGroup8[:]
+	case "notification":
+		return suggestionGroup9[:]
+	case "profile":
+		return suggestionGroup10[:]
+	case "project":
+		return suggestionGroup11[:]
+	case "reminder":
+		return suggestionGroup12[:]
+	case "section":
+		return suggestionGroup13[:]
+	case "settings":
+		return suggestionGroup14[:]
+	case "skill":
+		return suggestionGroup15[:]
+	case "stats":
+		return suggestionGroup16[:]
+	case "task":
+		return suggestionGroup17[:]
+	case "workspace":
+		return suggestionGroup18[:]
+	}
+	return nil
+}
+
+var suggestionGroup0 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"activity", "activity"},
+		{"add", "add"},
+		{"agent", "agent"},
+		{"auth", "auth"},
+		{"comment", "comment"},
+		{"completed", "completed"},
+		{"completion", "completion"},
+		{"doctor", "doctor"},
+		{"filter", "filter"},
+		{"help", "help"},
+		{"inbox", "inbox"},
+		{"label", "label"},
+		{"notification", "notification"},
+		{"planner", "planner"},
+		{"profile", "profile"},
+		{"project", "project"},
+		{"reminder", "reminder"},
+		{"review", "review"},
+		{"schema", "schema"},
+		{"section", "section"},
+		{"settings", "settings"},
+		{"skill", "skill"},
+		{"stats", "stats"},
+		{"task", "task"},
+		{"today", "today"},
+		{"upcoming", "upcoming"},
+		{"view", "view"},
+		{"workspace", "workspace"},
+	},
+		first:   [32]uint64{1: 0xf, 3: 0x70, 4: 0x80, 6: 0x100, 8: 0x200, 9: 0x400, 12: 0x800, 14: 0x1000, 16: 0xe000, 18: 0x30000, 19: 0x7c0000, 20: 0x1800000, 21: 0x2000000, 22: 0x4000000, 23: 0x8000000},
+		last:    [32]uint64{1: 0x40000, 4: 0x22, 5: 0x8004000, 7: 0x2000000, 8: 0x8, 11: 0x800000, 12: 0x200800, 14: 0x81040, 16: 0x200, 18: 0x12180, 19: 0x500000, 20: 0x8014, 23: 0x4020000, 24: 0x400, 25: 0x1000001},
+		lengths: [32]uint64{2: 0x2, 3: 0x480020a, 4: 0x5e00e0e, 5: 0x5e60f8c, 6: 0x16eed94, 7: 0x21fe191, 8: 0xa19e031, 9: 0xa110061, 10: 0x8000060, 11: 0x1040, 12: 0x1000, 13: 0x1000},
+	},
+}
+
+var suggestionGroup1 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"apply", "agent apply"},
+		{"examples", "agent examples"},
+		{"plan", "agent plan"},
+		{"planner", "agent planner"},
+		{"run", "agent run"},
+		{"schedule", "agent schedule"},
+		{"status", "agent status"},
+	},
+		first:   [32]uint64{1: 0x1, 5: 0x2, 16: 0xc, 18: 0x10, 19: 0x60},
+		last:    [32]uint64{5: 0x20, 14: 0x14, 18: 0x8, 19: 0x42, 25: 0x1},
+		lengths: [32]uint64{2: 0x10, 3: 0x14, 4: 0x15, 5: 0x45, 6: 0x49, 7: 0x6a, 8: 0x2a, 9: 0x22},
+	},
+}
+
+var suggestionGroup2 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"print", "agent schedule print"},
+	},
+		first:   [32]uint64{16: 0x1},
+		last:    [32]uint64{20: 0x1},
+		lengths: [32]uint64{4: 0x1, 5: 0x1, 6: 0x1},
+	},
+}
+
+var suggestionGroup3 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"login", "auth login"},
+		{"logout", "auth logout"},
+		{"migrate", "auth migrate"},
+		{"repair", "auth repair"},
+		{"status", "auth status"},
+	},
+		first:   [32]uint64{12: 0x3, 13: 0x4, 18: 0x8, 19: 0x10},
+		last:    [32]uint64{5: 0x4, 14: 0x1, 18: 0x8, 19: 0x10, 20: 0x2},
+		lengths: [32]uint64{4: 0x1, 5: 0x1b, 6: 0x1f, 7: 0x1e, 8: 0x4},
+	},
+}
+
+var suggestionGroup4 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"add", "comment add"},
+		{"delete", "comment delete"},
+		{"rm", "comment delete"},
+		{"del", "comment delete"},
+		{"list", "comment list"},
+		{"ls", "comment list"},
+		{"update", "comment update"},
+	},
+		first:   [32]uint64{1: 0x1, 4: 0xa, 12: 0x30, 18: 0x4, 21: 0x40},
+		last:    [32]uint64{4: 0x1, 5: 0x42, 12: 0x8, 13: 0x4, 19: 0x20, 20: 0x10},
+		lengths: [32]uint64{1: 0x24, 2: 0x2d, 3: 0x3d, 4: 0x19, 5: 0x52, 6: 0x42, 7: 0x42},
+	},
+}
+
+var suggestionGroup5 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"bash", "completion bash"},
+		{"fish", "completion fish"},
+		{"install", "completion install"},
+		{"powershell", "completion powershell"},
+		{"pwsh", "completion powershell"},
+		{"uninstall", "completion uninstall"},
+		{"zsh", "completion zsh"},
+	},
+		first:   [32]uint64{2: 0x1, 6: 0x2, 9: 0x4, 16: 0x18, 21: 0x20, 26: 0x40},
+		last:    [32]uint64{8: 0x53, 12: 0x2c},
+		lengths: [32]uint64{2: 0x40, 3: 0x53, 4: 0x53, 5: 0x13, 6: 0x4, 7: 0x4, 8: 0x24, 9: 0x28, 10: 0x28, 11: 0x8},
+	},
+}
+
+var suggestionGroup6 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"add", "filter add"},
+		{"delete", "filter delete"},
+		{"rm", "filter delete"},
+		{"del", "filter delete"},
+		{"list", "filter list"},
+		{"ls", "filter list"},
+		{"show", "filter show"},
+		{"update", "filter update"},
+	},
+		first:   [32]uint64{1: 0x1, 4: 0xa, 12: 0x30, 18: 0x4, 19: 0x40, 21: 0x80},
+		last:    [32]uint64{4: 0x1, 5: 0x82, 12: 0x8, 13: 0x4, 19: 0x20, 20: 0x10, 23: 0x40},
+		lengths: [32]uint64{1: 0x24, 2: 0x2d, 3: 0x7d, 4: 0x59, 5: 0xd2, 6: 0x82, 7: 0x82},
+	},
+}
+
+var suggestionGroup7 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"add", "inbox add"},
+	},
+		first:   [32]uint64{1: 0x1},
+		last:    [32]uint64{4: 0x1},
+		lengths: [32]uint64{2: 0x1, 3: 0x1, 4: 0x1},
+	},
+}
+
+var suggestionGroup8 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"add", "label add"},
+		{"delete", "label delete"},
+		{"rm", "label delete"},
+		{"del", "label delete"},
+		{"list", "label list"},
+		{"ls", "label list"},
+		{"update", "label update"},
+	},
+		first:   [32]uint64{1: 0x1, 4: 0xa, 12: 0x30, 18: 0x4, 21: 0x40},
+		last:    [32]uint64{4: 0x1, 5: 0x42, 12: 0x8, 13: 0x4, 19: 0x20, 20: 0x10},
+		lengths: [32]uint64{1: 0x24, 2: 0x2d, 3: 0x3d, 4: 0x19, 5: 0x52, 6: 0x42, 7: 0x42},
+	},
+}
+
+var suggestionGroup9 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"accept", "notification accept"},
+		{"list", "notification list"},
+		{"ls", "notification list"},
+		{"read", "notification read"},
+		{"reject", "notification reject"},
+		{"unread", "notification unread"},
+		{"view", "notification view"},
+	},
+		first:   [32]uint64{1: 0x1, 12: 0x6, 18: 0x18, 21: 0x20, 22: 0x40},
+		last:    [32]uint64{4: 0x28, 19: 0x4, 20: 0x13, 23: 0x40},
+		lengths: [32]uint64{1: 0x4, 2: 0x4, 3: 0x4e, 4: 0x4a, 5: 0x7b, 6: 0x31, 7: 0x31},
+	},
+}
+
+var suggestionGroup10 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"current", "profile current"},
+		{"list", "profile list"},
+		{"remove", "profile remove"},
+		{"use", "profile use"},
+	},
+		first:   [32]uint64{3: 0x1, 12: 0x2, 18: 0x4, 21: 0x8},
+		last:    [32]uint64{5: 0xc, 20: 0x3},
+		lengths: [32]uint64{2: 0x8, 3: 0xa, 4: 0xa, 5: 0x6, 6: 0x5, 7: 0x5, 8: 0x1},
+	},
+}
+
+var suggestionGroup11 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"add", "project add"},
+		{"create", "project add"},
+		{"archive", "project archive"},
+		{"browse", "project browse"},
+		{"collaborators", "project collaborators"},
+		{"delete", "project delete"},
+		{"rm", "project delete"},
+		{"del", "project delete"},
+		{"list", "project list"},
+		{"ls", "project list"},
+		{"move", "project move"},
+		{"unarchive", "project unarchive"},
+		{"update", "project update"},
+		{"view", "project view"},
+		{"show", "project view"},
+	},
+		first:   [32]uint64{1: 0x5, 2: 0x8, 3: 0x12, 4: 0xa0, 12: 0x300, 13: 0x400, 18: 0x40, 19: 0x4000, 21: 0x1800, 22: 0x2000},
+		last:    [32]uint64{4: 0x1, 5: 0x1c2e, 12: 0x80, 13: 0x40, 19: 0x210, 20: 0x100, 23: 0x6000},
+		lengths: [32]uint64{1: 0x240, 2: 0x2c1, 3: 0x67c1, 4: 0x6581, 5: 0x752a, 6: 0x102e, 7: 0x102e, 8: 0x804, 9: 0x800, 10: 0x800, 12: 0x10, 13: 0x10, 14: 0x10},
+	},
+}
+
+var suggestionGroup12 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"add", "reminder add"},
+		{"delete", "reminder delete"},
+		{"rm", "reminder delete"},
+		{"del", "reminder delete"},
+		{"list", "reminder list"},
+		{"ls", "reminder list"},
+		{"update", "reminder update"},
+	},
+		first:   [32]uint64{1: 0x1, 4: 0xa, 12: 0x30, 18: 0x4, 21: 0x40},
+		last:    [32]uint64{4: 0x1, 5: 0x42, 12: 0x8, 13: 0x4, 19: 0x20, 20: 0x10},
+		lengths: [32]uint64{1: 0x24, 2: 0x2d, 3: 0x3d, 4: 0x19, 5: 0x52, 6: 0x42, 7: 0x42},
+	},
+}
+
+var suggestionGroup13 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"add", "section add"},
+		{"delete", "section delete"},
+		{"rm", "section delete"},
+		{"del", "section delete"},
+		{"list", "section list"},
+		{"ls", "section list"},
+		{"update", "section update"},
+	},
+		first:   [32]uint64{1: 0x1, 4: 0xa, 12: 0x30, 18: 0x4, 21: 0x40},
+		last:    [32]uint64{4: 0x1, 5: 0x42, 12: 0x8, 13: 0x4, 19: 0x20, 20: 0x10},
+		lengths: [32]uint64{1: 0x24, 2: 0x2d, 3: 0x3d, 4: 0x19, 5: 0x52, 6: 0x42, 7: 0x42},
+	},
+}
+
+var suggestionGroup14 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"themes", "settings themes"},
+		{"update", "settings update"},
+		{"view", "settings view"},
+	},
+		first:   [32]uint64{20: 0x1, 21: 0x2, 22: 0x4},
+		last:    [32]uint64{5: 0x2, 19: 0x1, 23: 0x4},
+		lengths: [32]uint64{3: 0x4, 4: 0x4, 5: 0x7, 6: 0x3, 7: 0x3},
+	},
+}
+
+var suggestionGroup15 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"install", "skill install"},
+		{"list", "skill list"},
+		{"uninstall", "skill uninstall"},
+		{"update", "skill update"},
+	},
+		first:   [32]uint64{9: 0x1, 12: 0x2, 21: 0xc},
+		last:    [32]uint64{5: 0x8, 12: 0x5, 20: 0x2},
+		lengths: [32]uint64{3: 0x2, 4: 0x2, 5: 0xa, 6: 0x9, 7: 0x9, 8: 0x5, 9: 0x4, 10: 0x4},
+	},
+}
+
+var suggestionGroup16 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"goals", "stats goals"},
+		{"vacation", "stats vacation"},
+	},
+		first:   [32]uint64{7: 0x1, 22: 0x2},
+		last:    [32]uint64{14: 0x2, 19: 0x1},
+		lengths: [32]uint64{4: 0x1, 5: 0x1, 6: 0x1, 7: 0x2, 8: 0x2, 9: 0x2},
+	},
+}
+
+var suggestionGroup17 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"add", "task add"},
+		{"complete", "task complete"},
+		{"delete", "task delete"},
+		{"rm", "task delete"},
+		{"del", "task delete"},
+		{"list", "task list"},
+		{"ls", "task list"},
+		{"move", "task move"},
+		{"reopen", "task reopen"},
+		{"reschedule", "task reschedule"},
+		{"update", "task update"},
+		{"view", "task view"},
+		{"show", "task view"},
+	},
+		first:   [32]uint64{1: 0x1, 3: 0x2, 4: 0x14, 12: 0x60, 13: 0x80, 18: 0x308, 19: 0x1000, 21: 0x400, 22: 0x800},
+		last:    [32]uint64{4: 0x1, 5: 0x686, 12: 0x10, 13: 0x8, 14: 0x100, 19: 0x40, 20: 0x20, 23: 0x1800},
+		lengths: [32]uint64{1: 0x48, 2: 0x59, 3: 0x18f9, 4: 0x18b1, 5: 0x1da4, 6: 0x504, 7: 0x506, 8: 0x2, 9: 0x202, 10: 0x200, 11: 0x200},
+	},
+}
+
+var suggestionGroup18 = [...]suggestionBatch{
+	{words: []suggestionCandidate{
+		{"list", "workspace list"},
+		{"ls", "workspace list"},
+	},
+		first:   [32]uint64{12: 0x3},
+		last:    [32]uint64{19: 0x2, 20: 0x1},
+		lengths: [32]uint64{1: 0x2, 2: 0x2, 3: 0x3, 4: 0x1, 5: 0x1},
+	},
+}

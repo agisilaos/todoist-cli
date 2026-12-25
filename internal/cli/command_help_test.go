@@ -310,19 +310,18 @@ func TestTypoAndHelpErrorPrecedence(t *testing.T) {
 }
 
 func TestCommandSuggestionAmbiguity(t *testing.T) {
-	original := commandHelpCatalog
-	t.Cleanup(func() { commandHelpCatalog = original })
-	commandHelpCatalog = map[string]commandHelp{
-		"cat": {aliases: "cats"}, "cap": {}, "can": {}, "cab": {},
+	// Same ordering as the generated groups, with aliases next to their path.
+	group := []suggestionCandidate{
+		{"cab", "cab"}, {"can", "can"}, {"cap", "cap"}, {"cat", "cat"}, {"cats", "cat"},
 	}
-	if got := commandSuggestions("", "car"); len(got) != 0 {
+	if got := suggestionsFor(indexSuggestions(group), "car"); len(got) != 0 {
 		t.Errorf("four tied matches should be suppressed: %v", got)
 	}
-	delete(commandHelpCatalog, "cab")
-	if got := commandSuggestions("", "car"); !reflect.DeepEqual(got, []string{"can", "cap", "cat"}) {
+	group = group[1:]
+	if got := suggestionsFor(indexSuggestions(group), "car"); !reflect.DeepEqual(got, []string{"can", "cap", "cat"}) {
 		t.Errorf("ties should be sorted: %v", got)
 	}
-	if got := commandSuggestions("", "cats"); !reflect.DeepEqual(got, []string{"cat"}) {
+	if got := suggestionsFor(indexSuggestions(group), "cats"); !reflect.DeepEqual(got, []string{"cat"}) {
 		t.Errorf("aliases should collapse to canonical command: %v", got)
 	}
 }
