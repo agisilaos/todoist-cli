@@ -114,10 +114,13 @@ When adding or changing a command:
    examples, and regenerate snapshots with `scripts/update-help.sh`.
 4. Keep shell-specific flags, value/file completion, and traversal in
    `completion_scripts.go` and `completion_powershell.go`. A new group may need a
-   shell context with a `{{commands:parent}}` slot; adding a child to an existing
-   context does not require copying its name into each shell. PowerShell derives
-   group and alias tables directly. This does not promise equal completion depth
-   or flag support across shells.
+   shell context. Run `go generate ./internal/cli` after changing the command
+   catalog, aliases, or skill targets. Commit `completion_inventory_generated.go`
+   with the change. For a new group, generate its constant before referencing
+   it in a shell template (for example, `completionWordsTask`). Go combines the
+   inventories and templates at compile time. The test suite checks freshness
+   and the PowerShell tables include groups and aliases. Shells can still have
+   different completion depths and flag support.
 5. For a new routing function, extend the explicit router inventory in
    `dispatchedCommandInventory` in `command_metadata_test.go`. This independent
    source check compares executable canonical commands and aliases against discovery,

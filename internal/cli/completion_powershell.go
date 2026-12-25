@@ -2,11 +2,9 @@ package cli
 
 const powerShellCompletionMarker = "# todoist completion (powershell)"
 
-var powerShellCompletion = renderPowerShellInventory(powerShellCompletionTemplate)
-
-const powerShellCompletionTemplate = powerShellCompletionMarker + `
-{{powershell-commands}}
-$todoistSkillTargets = {{powershell-skill-targets}}
+const powerShellCompletion = powerShellCompletionMarker + `
+` + powerShellInventory + `
+$todoistSkillTargets = ` + powerShellSkillTargets + `
 $todoistGlobalFlags = @(
     '-h', '--help', '--version', '-q', '--quiet', '--quiet-json', '-v', '--verbose',
     '--accessible', '--json', '--plain', '--ndjson', '--ids-only', '--task-output-version', '--no-color',

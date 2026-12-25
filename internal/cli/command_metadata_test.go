@@ -242,15 +242,37 @@ func TestCompletionInventoryRendering(t *testing.T) {
 			t.Errorf("%s omits review", shell)
 		}
 	}
-	// Check each shell context, not just whether a name appears somewhere among
-	// flags or examples. Shells keep their existing depth and traversal behavior.
-	for _, parent := range []string{"auth", "profile", "task", "filter", "project", "workspace", "section", "label", "comment", "reminder", "notification", "stats", "settings", "inbox", "agent"} {
-		names := strings.Join(commandNames(parent), " ")
-		for shell, template := range map[string]string{"bash": bashCompletionTemplate, "zsh": zshCompletionTemplate, "fish": fishCompletionTemplate} {
-			if !strings.Contains(template, "{{commands:"+parent+"}}") {
-				t.Errorf("%s missing %s inventory slot", shell, parent)
-			}
-			if !strings.Contains(renderCommandInventory(template), names) {
+	// Several groups share identical commands. Check each template references
+	// its own inventory constant even when the rendered words happen to match.
+	file, err := parser.ParseFile(token.NewFileSet(), "completion_scripts.go", nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	references := map[string]map[string]bool{}
+	for _, decl := range file.Decls {
+		group, ok := decl.(*ast.GenDecl)
+		if !ok || group.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range group.Specs {
+			value := spec.(*ast.ValueSpec)
+			used := map[string]bool{}
+			ast.Inspect(value, func(n ast.Node) bool {
+				if id, ok := n.(*ast.Ident); ok {
+					used[id.Name] = true
+				}
+				return true
+			})
+			references[value.Names[0].Name] = used
+		}
+	}
+	for shell, script := range map[string]string{"bash": bashCompletion, "zsh": zshCompletion, "fish": fishCompletion} {
+		used := references[shell+"Completion"]
+		if !used["completionWordsRoot"] || !used["completionSkillTargets"] {
+			t.Errorf("%s missing root or skill target inventory", shell)
+		}
+		for _, parent := range []string{"auth", "profile", "task", "filter", "project", "workspace", "section", "label", "comment", "reminder", "notification", "stats", "settings", "inbox", "agent", "skill"} {
+			if !used[inventoryConstant(parent)] || !strings.Contains(script, strings.Join(commandNames(parent), " ")) {
 				t.Errorf("%s missing %s inventory", shell, parent)
 			}
 		}
