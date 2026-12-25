@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/agisilaos/todoist-cli/internal/api"
@@ -241,36 +242,42 @@ func filterDelete(ctx *Context, args []string) error {
 }
 
 func resolveFilterRef(ctx *Context, ref string) (api.Filter, error) {
-	filters, reqID, err := listAllFilters(ctx)
+	filters, reqID, err := filterSnapshot(ctx)
 	if err != nil {
 		return api.Filter{}, err
 	}
 	setRequestID(ctx, reqID)
-	references := make([]appfilters.Reference, 0, len(filters))
-	filterByID := make(map[string]api.Filter, len(filters))
-	for _, filter := range filters {
-		references = append(references, appfilters.Reference{ID: filter.ID, Name: filter.Name})
-		filterByID[filter.ID] = filter
+	lookup := &ctx.cache().filterLookup
+	fuzzy := useFuzzy(ctx)
+	if i, ok := lookup.lookup(ref, fuzzy); ok {
+		return filters[i], nil
+	}
+	if lookup.references == nil {
+		lookup.references = make([]appfilters.Reference, len(filters))
+		for i := range filters {
+			lookup.references[i] = appfilters.Reference{ID: filters[i].ID, Name: filters[i].Name}
+		}
 	}
 	result, err := appfilters.ResolveReference(appfilters.ResolveReferenceInput{
 		Ref:         ref,
-		References:  references,
-		EnableFuzzy: useFuzzy(ctx),
+		References:  lookup.references,
+		EnableFuzzy: fuzzy,
 	})
 	if err != nil {
 		return api.Filter{}, &CodeError{Code: exitUsage, Err: err}
 	}
 	if result.ResolvedID != "" {
-		if filter, ok := filterByID[result.ResolvedID]; ok {
-			return filter, nil
+		if i := lastFilterIndex(filters, result.ResolvedID); i >= 0 {
+			lookup.remember(ref, fuzzy, i)
+			return filters[i], nil
 		}
 	}
 	if len(result.Ambiguous) > 1 {
 		if chosen, ok, err := promptAmbiguousChoice(ctx, "filter", result.Normalized, result.Ambiguous); err != nil {
 			return api.Filter{}, err
 		} else if ok {
-			if filter, ok := filterByID[chosen]; ok {
-				return filter, nil
+			if i := lastFilterIndex(filters, chosen); i >= 0 {
+				return filters[i], nil
 			}
 		}
 		return api.Filter{}, ambiguousMatchCodeError("filter", result.Normalized, result.Ambiguous)
@@ -278,9 +285,29 @@ func resolveFilterRef(ctx *Context, ref string) (api.Filter, error) {
 	return api.Filter{}, &CodeError{Code: exitNotFound, Err: fmt.Errorf("filter %q not found", result.Normalized)}
 }
 
+// Preserve the last-record-wins behavior of the original ID map.
+func lastFilterIndex(filters []api.Filter, id string) int {
+	for i := len(filters) - 1; i >= 0; i-- {
+		if filters[i].ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
 func listAllFilters(ctx *Context) ([]api.Filter, string, error) {
+	filters, reqID, err := filterSnapshot(ctx)
+	return slices.Clone(filters), reqID, err
+}
+
+// filterSnapshot borrows the read-only list behind the cached indices.
+func filterSnapshot(ctx *Context) ([]api.Filter, string, error) {
 	if cache := ctx.cache(); cache != nil && cache.filtersLoaded {
-		return cloneSlice(cache.filters), ctx.RequestID, nil
+		// Cached empty lists historically serialize as null, fresh ones as [].
+		if len(cache.filters) == 0 {
+			return nil, ctx.RequestID, nil
+		}
+		return cache.filters, ctx.RequestID, nil
 	}
 	reqCtx, cancel := requestContext(ctx)
 	filters, reqID, err := ctx.Client.FetchFilters(reqCtx)
@@ -289,7 +316,8 @@ func listAllFilters(ctx *Context) ([]api.Filter, string, error) {
 		return nil, reqID, err
 	}
 	if cache := ctx.cache(); cache != nil {
-		cache.filters = cloneSlice(filters)
+		cache.filters = filters
+		cache.filterLookup = filterLookup{}
 		cache.filtersLoaded = true
 	}
 	return filters, reqID, nil

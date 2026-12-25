@@ -5,6 +5,7 @@ import (
 
 	"github.com/agisilaos/todoist-cli/internal/api"
 	appassignees "github.com/agisilaos/todoist-cli/internal/app/assignees"
+	appfilters "github.com/agisilaos/todoist-cli/internal/app/filters"
 )
 
 type lookupCache struct {
@@ -21,6 +22,7 @@ type lookupCache struct {
 	activeTasksLoaded bool
 	activeTasks       []api.Task
 
+	filterLookup  filterLookup
 	filtersLoaded bool
 	filters       []api.Filter
 
@@ -126,4 +128,45 @@ func (cache *lookupCache) rememberAssignee(key assigneeRefKey, id string) {
 	key.project = strings.Clone(key.project)
 	key.ref = strings.Clone(key.ref)
 	cache.assigneeIDs[key] = id
+}
+
+// Most commands resolve one filter. Only allocate a map for additional hits.
+type filterLookup struct {
+	references []appfilters.Reference
+	firstRef   string
+	first      filterHit
+	more       map[string]filterHit
+}
+
+type filterHit struct {
+	index int
+	fuzzy bool
+}
+
+const (
+	maxFilterRefs     = 64
+	maxFilterRefBytes = 256
+)
+
+func (l *filterLookup) lookup(ref string, fuzzy bool) (int, bool) {
+	if ref != "" && ref == l.firstRef {
+		return l.first.index, l.first.fuzzy == fuzzy
+	}
+	hit, ok := l.more[ref]
+	return hit.index, ok && hit.fuzzy == fuzzy
+}
+
+func (l *filterLookup) remember(ref string, fuzzy bool, index int) {
+	if len(ref) > maxFilterRefBytes || len(l.more) >= maxFilterRefs-1 {
+		return
+	}
+	hit := filterHit{index: index, fuzzy: fuzzy}
+	if l.firstRef == "" || ref == l.firstRef {
+		l.firstRef, l.first = strings.Clone(ref), hit
+		return
+	}
+	if l.more == nil {
+		l.more = make(map[string]filterHit)
+	}
+	l.more[strings.Clone(ref)] = hit
 }
