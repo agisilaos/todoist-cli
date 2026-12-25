@@ -175,25 +175,50 @@ func RescheduleDue(task api.Task, date, instant, local string) (map[string]any, 
 	return due, nil
 }
 
-// Enumerate actual zone offsets around the target, then validate each candidate.
-// This detects folds and gaps instead of accepting time.Date's normalization.
+var errWallTime = errors.New("target local clock is in a DST gap or fold; use an explicit RFC3339 instant")
+
+// wall carries the requested local clock fields in UTC. An offset is a
+// solution exactly when subtracting it lands in a period using that offset.
 func uniqueWallInstant(wall time.Time, zone *time.Location) (time.Time, error) {
-	offsets := map[int]bool{}
-	for h := -72; h <= 72; h++ {
-		_, offset := wall.Add(time.Duration(h) * time.Hour).In(zone).Zone()
-		offsets[offset] = true
+	if zone == time.UTC {
+		return wall, nil
 	}
-	var matches []time.Time
-	for offset := range offsets {
+	// Preserve the hourly samples in the original ±72 hour window. Zone
+	// transitions have whole-second precision, even for fractional wall times.
+	const hour = 3600
+	const window = 72 * hour
+	first, last := wall.Unix()-window, wall.Unix()+window
+	var match time.Time
+	found := false
+	for sec := first; sec <= last; {
+		sample := time.Unix(sec, 0).In(zone)
+		_, end := sample.ZoneBounds()
+		_, offset := sample.Zone()
 		instant := wall.Add(-time.Duration(offset) * time.Second)
-		if instant.In(zone).Format("2006-01-02T15:04:05.999999999") == wall.Format("2006-01-02T15:04:05.999999999") {
-			matches = append(matches, instant)
+		final := end.IsZero() || end.Unix() > last
+		if sec == first && final && offset >= -window && offset <= window {
+			// The entire window, including the candidate, uses a single offset.
+			return instant, nil
 		}
+		if _, actual := instant.In(zone).Zone(); actual == offset {
+			if found && !instant.Equal(match) {
+				// Two distinct offsets yield the same clock reading (a fold).
+				return time.Time{}, errWallTime
+			}
+			match, found = instant, true
+		}
+		if final {
+			break
+		}
+		// Skip to the first hourly sample in or after the next period.
+		// Always advance, even if a zone reports a non-advancing bound.
+		steps := (end.Unix() - sec + hour - 1) / hour
+		sec += max(steps, 1) * hour
 	}
-	if len(matches) != 1 {
-		return time.Time{}, errors.New("target local clock is in a DST gap or fold; use an explicit RFC3339 instant")
+	if !found {
+		return time.Time{}, errWallTime
 	}
-	return matches[0], nil
+	return match, nil
 }
 
 func ParseLocalDatetime(value string) (time.Time, error) {
