@@ -144,19 +144,25 @@ func writeTaskList(ctx *Context, tasks []api.Task, cursor string, wide bool) err
 		if name, ok := sectionNames[task.SectionID]; ok {
 			section = name
 		}
-		labels := cleanCell(strings.Join(task.Labels, ","))
-		content := cleanCell(task.Content)
-		id := cleanCell(task.ID)
+		labels := strings.Join(task.Labels, ",")
+		content := task.Content
+		id := task.ID
 		due := formatDue(task.Due)
 		due = accessibleDueValue(ctx, due)
 		priority := accessiblePriorityValue(ctx, task.Priority)
 		if ctx.Mode == output.ModeHuman {
-			content = truncateString(content, cfg.Content)
-			project = truncateString(cleanCell(project), cfg.Project)
-			section = truncateString(cleanCell(section), cfg.Section)
-			labels = truncateString(labels, cfg.Labels)
-			id = shortID(id, cfg.ID, wide)
+			content = taskCell(content, cfg.Content)
+			project = taskCell(project, cfg.Project)
+			section = taskCell(section, cfg.Section)
+			labels = taskCell(labels, cfg.Labels)
+			if wide {
+				id = cleanCell(id)
+			} else {
+				id = taskCell(id, cfg.ID)
+			}
 			due = truncateString(due, cfg.Due)
+		} else {
+			id, content, labels = cleanCell(id), cleanCell(content), cleanCell(labels)
 		}
 		rows = append(rows, []string{
 			id,

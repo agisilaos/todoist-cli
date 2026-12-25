@@ -8,6 +8,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/agisilaos/todoist-cli/internal/api"
 	apprefs "github.com/agisilaos/todoist-cli/internal/app/refs"
@@ -317,30 +318,50 @@ func tableWidth(ctx *Context) int {
 	return terminalWidth(ctx)
 }
 
+var cellControls = strings.NewReplacer("\n", " ", "\r", " ", "\t", " ")
+
 func cleanCell(value string) string {
-	replacer := strings.NewReplacer("\n", " ", "\r", " ", "\t", " ")
-	return strings.TrimSpace(replacer.Replace(value))
+	return cellControls.Replace(strings.TrimSpace(value))
+}
+
+// Replacing tabs and line breaks with spaces preserves rune count and
+// whitespace boundaries. Trim first so trailing whitespace cannot cause
+// an ellipsis, then replace controls only in the visible text.
+func taskCell(value string, width int) string {
+	return cellControls.Replace(truncateString(strings.TrimSpace(value), width))
 }
 
 func truncateString(value string, max int) string {
 	if max <= 0 {
 		return ""
 	}
-	runes := []rune(value)
-	if len(runes) <= max {
+	if len(value) <= max {
 		return value
 	}
-	if max <= 3 {
-		return string(runes[:max])
+	keep, suffix := max, ""
+	if max > 3 {
+		keep, suffix = max-3, "..."
 	}
-	return string(runes[:max-3]) + "..."
-}
-
-func shortID(value string, max int, wide bool) string {
-	if wide || value == "" {
-		return value
+	count, end := 0, 0
+	var hasRuneError bool
+	for i, r := range value {
+		if count == keep {
+			end = i
+		}
+		if count == max {
+			prefix := value[:end]
+			// The original rune conversion repaired invalid bytes only on truncation.
+			if hasRuneError {
+				prefix = string([]rune(prefix))
+			}
+			return prefix + suffix
+		}
+		if r == utf8.RuneError {
+			hasRuneError = true
+		}
+		count++
 	}
-	return truncateString(value, max)
+	return value
 }
 
 func useFuzzy(ctx *Context) bool {

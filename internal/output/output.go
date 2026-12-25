@@ -112,12 +112,10 @@ func tableColumns(headers []string, rows [][]string) int {
 }
 
 func updateWidths(widths []int, row []string) {
-	for i := 0; i < len(widths); i++ {
-		cell := ""
-		if i < len(row) {
-			cell = sanitizeCell(row[i])
-		}
-		if size := utf8.RuneCountInString(cell); size > widths[i] {
+	// Each control character sanitized on write becomes one space.
+	// Only trimming changes the measured width.
+	for i, cell := range row {
+		if size := utf8.RuneCountInString(strings.TrimSpace(cell)); size > widths[i] {
 			widths[i] = size
 		}
 	}
@@ -156,7 +154,8 @@ func writeTableSeparator(out io.Writer, widths []int) error {
 	return err
 }
 
+var cellControls = strings.NewReplacer("\n", " ", "\r", " ", "\t", " ")
+
 func sanitizeCell(value string) string {
-	replacer := strings.NewReplacer("\n", " ", "\r", " ", "\t", " ")
-	return strings.TrimSpace(replacer.Replace(value))
+	return cellControls.Replace(strings.TrimSpace(value))
 }

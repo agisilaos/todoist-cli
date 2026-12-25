@@ -194,3 +194,15 @@ func TestWriteNDJSONPropagatesWriterError(t *testing.T) {
 		t.Fatalf("expected writer error")
 	}
 }
+
+func TestWriteTableUsesTrimmedRuneWidths(t *testing.T) {
+	var out bytes.Buffer
+	rows := [][]string{{"\u2002界\tA\n", "1"}, {"\tB\r\nC\u00a0", "2"}, {"🙂", "3"}, {"  ", "4"}}
+	if err := WriteTable(&out, nil, rows); err != nil {
+		t.Fatal(err)
+	}
+	const want = "界 A   1\nB  C  2\n🙂     3\n      4\n"
+	if out.String() != want {
+		t.Fatalf("got %q, want %q", out.String(), want)
+	}
+}
