@@ -2,13 +2,16 @@ package cli
 
 import "fmt"
 
-func printRootHelp(out interface{ Write([]byte) (int, error) }) {
-	fmt.Fprint(out, `todoist - A terminal companion for Todoist
+//go:generate go test -count=1 -run=^TestRootHelpGenerated -args -update-root-help
+
+// The compiler joins the catalog listing and the hand-written help text.
+// Writers must leave the shared bytes unchanged under the io.Writer contract.
+var rootHelpText = []byte(`todoist - A terminal companion for Todoist
 
 Usage:
   todoist [global flags] <command> [args]
 
-`+rootCommandListing()+`
+` + rootCommandListing + `
 Global flags:
   -h, --help            Show help
   --version             Show version
@@ -54,6 +57,9 @@ Machine clients:
   Output contracts: todoist schema --name task_list
   ID output and supported commands: todoist schema --name ids_only
 `)
+
+func printRootHelp(out interface{ Write([]byte) (int, error) }) {
+	_, _ = out.Write(rootHelpText)
 }
 
 func helpCommand(ctx *Context, args []string) error {

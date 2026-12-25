@@ -1,10 +1,6 @@
 package cli
 
-import (
-	"fmt"
-	"sort"
-	"strings"
-)
+import "strings"
 
 // commandMetadata owns discovery only. Execution switches and flag parsers remain
 // authoritative and are checked independently by the dispatch contract test.
@@ -159,26 +155,3 @@ func buildCommandHelpCatalog() map[string]commandHelp {
 }
 
 var commandHelpCatalog = buildCommandHelpCatalog()
-
-func rootCommandListing() string {
-	var roots []commandMetadata
-	for _, command := range commandCatalog {
-		if parent, _ := commandParentAndName(command.path); parent == "" {
-			roots = append(roots, command)
-		}
-	}
-	sort.Slice(roots, func(i, j int) bool { return roots[i].rootHelpOrder < roots[j].rootHelpOrder })
-	var out strings.Builder
-	section := ""
-	for _, command := range roots {
-		if command.section != section {
-			if section != "" {
-				out.WriteByte('\n')
-			}
-			section = command.section
-			fmt.Fprintf(&out, "%s:\n", section)
-		}
-		fmt.Fprintf(&out, "  %-14s%s\n", command.path, command.summary)
-	}
-	return out.String()
-}
