@@ -146,3 +146,11 @@ retain their existing separate inventory. Changes must preserve value skipping,
 space-separated and `=` values, aliases, and the `--` boundary; exercise them with
 the PowerShell smoke test. Public help and other shells retain their own flag
 presentation and behavior.
+
+## Schema JSON generation
+
+After changing a schema definition or its registration in `internal/cli/schema.go`,
+run `go generate ./internal/cli` and commit `schema_json_generated.go` with the
+change. The compiler assembles the complete catalog and named responses from
+the same entries. Tests check freshness and compare every response byte for
+byte with the JSON encoder. Help lists names in registration order.

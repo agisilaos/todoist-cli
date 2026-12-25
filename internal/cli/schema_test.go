@@ -11,7 +11,7 @@ import (
 
 func TestTaskListSchemaIsArrayContract(t *testing.T) {
 	var taskListSchema map[string]any
-	for _, s := range schemas {
+	for _, s := range schemaDefinitions() {
 		if s.Name == "task_list" {
 			var ok bool
 			taskListSchema, ok = s.Schema.(map[string]any)
