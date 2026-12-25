@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -12,6 +13,13 @@ import (
 )
 
 func resolveProjectID(ctx *Context, value string) (string, error) {
+	// Only raw references that previously passed normalization and matched
+	// exactly can bypass URL, ID and fuzzy handling.
+	if ctx != nil && ctx.lookupCache != nil && ctx.lookupCache.projectsLoaded {
+		if id, ok := ctx.lookupCache.exactProjectIDs[value]; ok {
+			return id, nil
+		}
+	}
 	normalized, directID, err := apprefs.NormalizeEntityRef(value, "project")
 	if err != nil {
 		return "", &CodeError{Code: exitUsage, Err: err}
@@ -22,12 +30,14 @@ func resolveProjectID(ctx *Context, value string) (string, error) {
 	if directID {
 		return normalized, nil
 	}
-	projects, err := listAllProjects(ctx)
+	projects, err := projectSnapshot(ctx)
 	if err != nil {
 		return "", err
 	}
-	for _, p := range projects {
+	for i := range projects {
+		p := &projects[i]
 		if strings.EqualFold(p.Name, normalized) {
+			ctx.cache().rememberProjectID(value, p.ID)
 			return p.ID, nil
 		}
 	}
@@ -172,8 +182,14 @@ func resolveFuzzy[T any](value string, items []T, nameFn func(T) string, idFn fu
 }
 
 func listAllProjects(ctx *Context) ([]api.Project, error) {
+	projects, err := projectSnapshot(ctx)
+	return slices.Clone(projects), err
+}
+
+// projectSnapshot returns the invocation's read-only list in API order.
+func projectSnapshot(ctx *Context) ([]api.Project, error) {
 	if cache := ctx.cache(); cache != nil && cache.projectsLoaded {
-		return cloneSlice(cache.projects), nil
+		return cache.projects, nil
 	}
 	if err := ensureClient(ctx); err != nil {
 		return nil, err
@@ -185,7 +201,8 @@ func listAllProjects(ctx *Context) ([]api.Project, error) {
 		return nil, err
 	}
 	if cache := ctx.cache(); cache != nil {
-		cache.projects = cloneSlice(all)
+		cache.projects = all
+		cache.exactProjectIDs = nil
 		cache.projectsLoaded = true
 	}
 	return all, nil

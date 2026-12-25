@@ -1,10 +1,15 @@
 package cli
 
-import "github.com/agisilaos/todoist-cli/internal/api"
+import (
+	"strings"
+
+	"github.com/agisilaos/todoist-cli/internal/api"
+)
 
 type lookupCache struct {
-	projectsLoaded bool
-	projects       []api.Project
+	projectsLoaded  bool
+	exactProjectIDs map[string]string
+	projects        []api.Project
 
 	sectionsByProject map[string][]api.Section
 
@@ -34,6 +39,23 @@ func (ctx *Context) cache() *lookupCache {
 		}
 	}
 	return ctx.lookupCache
+}
+
+// Bound retained input even when a batch uses many spellings of one name.
+const (
+	maxProjectRefs     = 64
+	maxProjectRefBytes = 256
+)
+
+func (cache *lookupCache) rememberProjectID(ref, id string) {
+	if cache == nil || len(cache.exactProjectIDs) >= maxProjectRefs || len(ref) > maxProjectRefBytes {
+		return
+	}
+	if cache.exactProjectIDs == nil {
+		cache.exactProjectIDs = make(map[string]string)
+	}
+	// Avoid retaining a larger input buffer through a substring.
+	cache.exactProjectIDs[strings.Clone(ref)] = id
 }
 
 func cloneSlice[T any](in []T) []T {
