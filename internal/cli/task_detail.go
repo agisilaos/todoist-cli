@@ -1,11 +1,12 @@
 package cli
 
 import (
-	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/agisilaos/todoist-cli/internal/api"
 )
@@ -13,14 +14,22 @@ import (
 func writeTaskDetail(ctx *Context, task api.Task, full bool) error {
 	var b strings.Builder
 	width := tableWidth(ctx)
+	// Reserve room for the usual metadata alongside the variable-length text.
+	metadata := 512
+	if full {
+		metadata = 1024
+	}
+	b.Grow(metadata + len(task.Content) + len(task.Description))
 	field := func(label, value string) {
-		writeDetailText(&b, captureText(value), label+": ", "  ", width, false)
+		// Field labels are fixed ASCII strings.
+		prefix := label + ": "
+		writeDetailLine(&b, value, prefix, "  ", max(1, width-len(prefix)), false, nil)
 	}
 	priority := task.Priority >= 1 && task.Priority <= 4
 	ids := []string{task.ID, task.ProjectID, task.SectionID, task.ParentID}
 	prefix := ""
 	if priority {
-		prefix = fmt.Sprintf("P%d  ", 5-task.Priority)
+		prefix = [...]string{"P4  ", "P3  ", "P2  ", "P1  "}[task.Priority-1]
 	}
 	writeDetailText(&b, returnedText(task.Content), prefix, "    ", width, true, ids...)
 	b.WriteByte('\n')
@@ -83,7 +92,7 @@ func writeTaskDetail(ctx *Context, task api.Task, full bool) error {
 			field("Due expression", task.Due.String)
 		}
 	}
-	_, err := fmt.Fprint(ctx.Stdout, b.String())
+	_, err := io.WriteString(ctx.Stdout, b.String())
 	return err
 }
 
@@ -217,82 +226,140 @@ func writeDetailDue(task api.Task, field func(string, string)) {
 	}
 }
 
-// Preserve hard line breaks and indentation, escaping controls within each line.
-// Reuse the overview's terminal-cell convention without its title truncation.
+// Hard breaks in titles and descriptions start a new indented line.
+// Field values instead go directly to writeDetailLine so embedded newlines
+// are escaped like other terminal controls.
 func writeDetailText(b *strings.Builder, text, first, continuation string, width int, splitWords bool, ids ...string) {
-	contentWidth := width - max(overviewTextWidth(first), overviewTextWidth(continuation))
-	if contentWidth < 1 {
-		contentWidth = 1
+	cells := max(1, width-max(overviewTextWidth(first), overviewTextWidth(continuation)))
+	if b.Len() == 0 {
+		b.Grow(len(first) + len(text) + 1 + len(text)/cells*(len(continuation)+1))
 	}
 	prefix := first
-	for _, hardLine := range strings.Split(text, "\n") {
-		for _, line := range wrapDetailLine(captureText(hardLine), contentWidth, splitWords, ids...) {
-			b.WriteString(prefix)
-			b.WriteString(line)
-			b.WriteByte('\n')
-			prefix = continuation
-		}
+	for line := range strings.SplitSeq(text, "\n") {
+		writeDetailLine(b, line, prefix, continuation, cells, splitWords, ids)
+		prefix = continuation
 	}
 }
 
-func wrapDetailLine(text string, width int, splitWords bool, ids ...string) []string {
-	if width < 1 {
-		width = 1
-	}
-	var lines []string
-	line := ""
-	runes := []rune(text)
-	for start := 0; start < len(runes); {
-		space := unicode.IsSpace(runes[start])
-		end := start + 1
-		for end < len(runes) && unicode.IsSpace(runes[end]) == space {
-			end++
+func writeDetailLine(b *strings.Builder, text, prefix, continuation string, width int, splitWords bool, ids []string) {
+	// Plain text uses one byte per cell. Preserve authored whitespace by
+	// leaving indented lines and repeated spaces to the general wrapper.
+	plain := true
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		if c < ' ' || c > '~' || c == ' ' && (i == 0 || i == len(text)-1 || text[i-1] == ' ') {
+			plain = false
+			break
 		}
-		word := string(runes[start:end])
-		// A normal word separator becomes the soft line break. Do not carry it
-		// into the hanging indent; authored repeated spaces remain literal.
-		if space && word == " " && end < len(runes) && line != "" && overviewTextWidth(line) >= width {
-			lines = append(lines, line)
-			line = ""
+	}
+	if plain {
+		for len(text) > width {
+			cut := strings.LastIndexByte(text[:width+1], ' ')
+			if cut < 0 {
+				break
+			}
+			b.WriteString(prefix)
+			b.WriteString(text[:cut])
+			b.WriteByte('\n')
+			prefix = continuation
+			text = text[cut+1:]
+		}
+	} else {
+		for _, r := range text {
+			if r >= ' ' && r <= '~' {
+				continue
+			}
+			if r == utf8.RuneError || captureControl(r) {
+				text = captureText(text)
+				break
+			}
+		}
+	}
+	// UTF-8 byte length bounds the terminal width even for wide runes.
+	if len(text) <= width {
+		b.WriteString(prefix)
+		b.WriteString(text)
+		b.WriteByte('\n')
+		return
+	}
+	for _, line := range wrapDetailLine(text, width, splitWords, ids...) {
+		b.WriteString(prefix)
+		b.WriteString(line)
+		b.WriteByte('\n')
+		prefix = continuation
+	}
+}
+
+// Track a contiguous span of the escaped input. Only a single separator
+// at a soft break may be discarded, never an authored indentation run.
+func wrapDetailLine(text string, width int, splitWords bool, ids ...string) []string {
+	width = max(width, 1)
+	var lines []string
+	lineStart, cells := 0, 0
+	hasWord := false
+	for start := 0; start < len(text); {
+		r, n := utf8.DecodeRuneInString(text[start:])
+		space := unicode.IsSpace(r)
+		end := start + n
+		wordWidth := overviewRuneWidth(r)
+		for end < len(text) {
+			r, n = utf8.DecodeRuneInString(text[end:])
+			if unicode.IsSpace(r) != space {
+				break
+			}
+			end += n
+			wordWidth += overviewRuneWidth(r)
+		}
+		word := text[start:end]
+		if space && word == " " && end < len(text) && cells >= width {
+			lines = append(lines, text[lineStart:start])
+			lineStart, cells, hasWord = end, 0, false
 			start = end
 			continue
 		}
-		// Whitespace-only fragments are authored indentation, including the
-		// remainder of a repeated-space run that crossed a wrap boundary.
-		if !space && strings.TrimSpace(line) != "" && overviewTextWidth(line)+overviewTextWidth(word) > width {
-			if strings.HasSuffix(line, " ") && !strings.HasSuffix(line, "  ") {
+		if !space && hasWord && cells+wordWidth > width {
+			line := text[lineStart:start]
+			if !strings.HasSuffix(line, "  ") {
 				line = strings.TrimSuffix(line, " ")
 			}
 			lines = append(lines, line)
-			line = ""
+			lineStart, cells = start, 0
 		}
-		atomic := detailAtomicWord(word, ids)
-		if !space && (!splitWords || atomic) {
-			line += word
+		if cells+wordWidth <= width || !space && (!splitWords || detailAtomicWord(word, ids)) {
+			cells += wordWidth
 		} else {
-			for _, r := range runes[start:end] {
-				if line != "" && overviewTextWidth(line)+overviewRuneWidth(r) > width {
-					lines = append(lines, line)
-					line = ""
+			for i, r := range word {
+				size := overviewRuneWidth(r)
+				if start+i > lineStart && cells+size > width {
+					lines = append(lines, text[lineStart:start+i])
+					lineStart, cells, hasWord = start+i, 0, false
 				}
-				line += string(r)
+				cells += size
 			}
+		}
+		if !space {
+			hasWord = true
 		}
 		start = end
 	}
-	return append(lines, line)
+	return append(lines, text[lineStart:])
 }
 
 func detailAtomicWord(word string, ids []string) bool {
-	lower := strings.ToLower(word)
-	if strings.Contains(lower, "https://") || strings.Contains(lower, "http://") {
-		return true
+	if strings.Contains(word, "://") {
+		lower := strings.ToLower(word)
+		if strings.Contains(lower, "https://") || strings.Contains(lower, "http://") {
+			return true
+		}
 	}
 	value := strings.Trim(word, "\"'()[]{}.,;!?")
 	for _, id := range ids {
 		if id != "" && (value == id || value == "id:"+id) {
 			return true
 		}
+	}
+	if len(value) < 18 || value[10] != 'T' {
+		return false
 	}
 	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05"} {
 		if _, err := time.Parse(layout, value); err == nil {
