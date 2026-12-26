@@ -40,16 +40,20 @@ unset TODOIST_TOKEN
 todoist profile list
 ```
 
-- If any row reports an error, stop the walkthrough and [inspect that profile](#errors-and-recovery). For pending recovery, follow the printed profile-specific `auth repair` command and list profiles again before login.
-- Reuse only an entry with `configured=true`, no error and no pending recovery. For a new login, choose a name absent from the list.
+- If listing exits 3, [inspect the complete report](#errors-and-recovery). An error on another entry does not prevent using a healthy profile. Stop if the report is missing or unreadable.
+- Reuse only a profile with `configured=true`, no error and no pending recovery. Verify it independently with `profile current` below. For an affected entry, follow its recovery instructions before using it. For a new login, choose a name absent from the complete list.
 
-The human list quotes and escapes profile names. For example, `"team\\west"` represents `team\west`. To see the decoded names with `jq`, use the following after a successful listing.
+The human list quotes and escapes profile names. For example, `"team\\west"` represents `team\west`. If needed, use `jq` to decode names after checking the report. The following accepts both a successful listing and a complete report with per-profile errors.
 
 ```sh
-profiles=$(todoist profile list --json) &&
+(
+  code=0
+  profiles=$(todoist profile list --json) || code=$?
+  case "$code" in 0|3) ;; *) exit "$code" ;; esac
   printf '%s\n' "$profiles" | jq -r '
     .profiles | map(.profile) |
     if any(.[]; test("[[:cntrl:]]")) then error("Inspect the quoted profile list") else .[] end'
+)
 ```
 
 If decoding fails, stop and inspect the quoted names. Replace `personal` with the literal name, keeping the single quotes. For an apostrophe use `'\''` inside the single-quoted value. Check the selection before login.
@@ -1820,7 +1824,14 @@ See [release recovery](docs/release-recovery.md) after an interrupted publicatio
 
 Ask an agent to run `make changelog-context VERSION=vX.Y.Z` and use the evidence to draft the new top section of [CHANGELOG.md](CHANGELOG.md). Have a human review the section, then commit it.
 
-From a clean macOS checkout of the default branch, run the [disposable-Keychain test](SECURITY.md#isolated-native-tests) and cross-compile the portable builds for macOS, Linux and Windows. Follow the [release guide](RELEASING.md#native-credential-adapter) and check the exact candidate even if an earlier commit passed CI.
+From a clean macOS checkout of the default branch, run the [disposable-Keychain test](SECURITY.md#isolated-native-tests) with cgo enabled.
+
+```sh
+CGO_ENABLED=1 TODOIST_TEST_KEYCHAIN=1 go test -v -tags credentialintegration \
+  ./internal/credentials -run '^TestIsolatedKeychain$' -count=1 -timeout 30s
+```
+
+Before publication, confirm the command succeeds and its output includes `--- PASS: TestIsolatedKeychain`. Stop if the test is skipped or missing. Cross-compile the portable builds for macOS, Linux and Windows. Follow the [release guide](RELEASING.md#native-credential-adapter) and check the exact candidate even if an earlier commit passed CI.
 
 ```sh
 make release-check VERSION=vX.Y.Z
