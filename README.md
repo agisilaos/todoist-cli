@@ -11,18 +11,18 @@ Install `todoist-cli` and run it as `todoist`. For the macOS walkthrough, have y
 ### Homebrew
 
 ```sh
-brew install agisilaos/tap/todoist-cli
-todoist --version
+brew install agisilaos/tap/todoist-cli &&
+  todoist --version
 ```
 
 <details>
 <summary>Build from source with Go 1.27.1</summary>
 
 ```sh
-git clone https://github.com/agisilaos/todoist-cli.git
-cd todoist-cli
-go build -o ./todoist ./cmd/todoist
-./todoist --help
+git clone https://github.com/agisilaos/todoist-cli.git &&
+  cd ./todoist-cli &&
+  go build -o ./todoist ./cmd/todoist &&
+  ./todoist --help
 ```
 
 Run the checkout binary with `./todoist` from this directory. The examples below use the installed command.
@@ -40,7 +40,7 @@ unset TODOIST_TOKEN
 todoist profile list
 ```
 
-- If any row reports an error, stop and inspect that profile. For pending recovery, follow the printed profile-specific `auth repair` command and list profiles again before login.
+- If any row reports an error, stop the walkthrough and [inspect that profile](#errors-and-recovery). For pending recovery, follow the printed profile-specific `auth repair` command and list profiles again before login.
 - Reuse only an entry with `configured=true`, no error and no pending recovery. For a new login, choose a name absent from the list.
 
 The human list quotes and escapes profile names. For example, `"team\\west"` represents `team\west`. To see the decoded names with `jq`, use the following after a successful listing.
@@ -1589,13 +1589,30 @@ todoist auth status --no-input
 
 Status does not verify token validity. If profile inspection failed, identify the affected entry before replacing a credential. For pending cleanup, follow the repair instruction for that profile first. A failed inspection of one profile does not mean the default profile needs a new token.
 
-For a deliberate noninteractive replacement, clear `TODOIST_TOKEN` in this shell. Use the [profile list and decoding instructions](#quickstart) to identify the affected entry. Set `AFFECTED_PROFILE` to its literal name. Keep the original configuration paths and check the selection before replacing anything.
+For noninteractive login, keep the same configuration and base URL on every command. Clear `TODOIST_TOKEN` in this shell. Inspect the complete profile report even when a row fails inspection (exit 3). The following uses `jq` to show each decoded name next to its error and recovery state.
+
+```bash
+(
+  code=0
+  report=$(todoist profile list --json) || code=$?
+  case "$code" in 0|3) ;; *) exit "$code" ;; esac
+  printf '%s\n' "$report" | jq -er '
+    .profiles | length, (.[] | [.profile, (.error.code // "OK"), (.recovery // "")] | join("  "))'
+)
+```
+
+The first line is the profile count. Stop if the report is missing or unreadable. Set `AFFECTED_PROFILE` to the literal name you intend to use. Check it against the complete quoted name from `todoist profile list` before replacing a stored credential.
 
 ```bash
 todoist profile current --profile "${AFFECTED_PROFILE:?Name the affected profile}"
 ```
 
-Compare the complete quoted name against `todoist profile list`. Stop on a mismatch, a missing profile, an inspection error or pending recovery. For a new profile follow [Quickstart](#quickstart). The next command **overwrites the selected credential** on success. Supply a private file containing only the token.
+Stop on a name mismatch, corrupt or inaccessible storage, or pending recovery. Proceed only in one of these cases.
+
+- **New profile** — the exact name is absent from the complete list and `profile current` reports `PROFILE_NOT_FOUND` (exit 4).
+- **Replacement** — you confirmed the existing profile and intend to replace its token. A targeted login can also repair `AUTH_METADATA_INVALID` or `AUTH_METADATA_UNSUPPORTED` (exit 3) on that entry if the credential file is structurally readable. Stop on any other inspection error.
+
+For either case, provide a private file containing only the token. This command **creates or overwrites the selected credential** on success. Manual login replaces any OAuth scope metadata with unknown scopes, so a prior read-only guard no longer applies.
 
 ```bash
 todoist auth login --profile "${AFFECTED_PROFILE:?Name the affected profile}" --no-input --token-stdin < token.txt
