@@ -1628,14 +1628,15 @@ Stop on a name mismatch, corrupt or inaccessible storage, or pending recovery. P
 
 Stop on any other inspection error.
 
-For these cases, provide a private file containing only the token. This command **creates or overwrites the selected credential** on success. Manual login replaces any OAuth scope metadata with unknown scopes, so a prior read-only guard no longer applies.
+Protect `token.txt` as a secret and include only the token. This command **creates or overwrites the selected credential** on success. Manual login replaces any OAuth scope metadata with unknown scopes, so a prior read-only guard no longer applies.
+
+**Choose storage before running the command.** Keep `--credential-store=native` for Keychain, including a moved directory, even if the copied configuration defaults to file storage. For an existing file-backed profile or a new profile where you explicitly want portable plaintext storage, replace it with `--credential-store=file`.
 
 ```bash
-todoist auth login --profile "${AFFECTED_PROFILE:?Name the affected profile}" --no-input --token-stdin < token.txt
+todoist auth login --profile "${AFFECTED_PROFILE:?Name the affected profile}" --credential-store=native --no-input --token-stdin < token.txt
 ```
 
-Protect `token.txt` as a secret. For a **new or file-backed profile** requiring
-portable plaintext storage, add `--credential-store=file`. An existing native
+An existing native
 profile needs a supported native build; the login flag does not migrate it and
 migration requires access to the original credential. See [credential storage
 and recovery](#credential-storage-and-recovery). Rejected manual login leaves
