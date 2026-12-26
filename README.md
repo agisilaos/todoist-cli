@@ -33,15 +33,22 @@ Run the checkout binary with `./todoist` from this directory. The examples below
 
 ### Quickstart
 
-Already signed in? Run `todoist profile current` to check the selected credential profile. To choose another, add `--profile NAME` before the command. `TODOIST_TOKEN` overrides profile selection. Skip login if the intended credential is active.
+Run `todoist profile list` to see saved credential profiles. Choose an existing name to reuse, or an unused name for a new login. If the list reports errors, [resolve them](#errors-and-recovery) first.
 
-For a new profile, copy your personal API token from Todoist settings and paste it into the hidden prompt. Login verifies the token before saving it. Supported macOS builds default to Keychain. A user setting of `credential_store=file` selects plaintext storage. On other platforms or builds without cgo, see [credential storage and recovery](#credential-storage-and-recovery) first.
+In a fresh terminal, replace `personal` below with your chosen name. These settings apply to the rest of this shell session. `TODOIST_TOKEN` overrides saved credentials even with `--profile`, so clear it before verifying or using a saved profile.
 
 ```sh
-todoist auth login
+unset TODOIST_TOKEN
+export TODOIST_PROFILE=personal
 ```
 
-Check the storage backend reported by `todoist auth status` before continuing.
+**Skip login for an existing profile.** Login can replace its saved credential. For a new name, paste your personal API token from Todoist settings into the hidden prompt. Login verifies the token before saving it. Supported macOS builds default to Keychain. A user setting of `credential_store=file` selects plaintext storage. For other platforms or builds without cgo, see [credential storage and recovery](#credential-storage-and-recovery).
+
+```sh
+todoist --profile "$TODOIST_PROFILE" auth login
+```
+
+Continue in the same terminal. Check the selection with `todoist profile current` and the storage backend with `todoist auth status`. Stop if the profile or credential source differs from what you intended.
 
 Read your Inbox, including tasks without due dates.
 
