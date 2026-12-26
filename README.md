@@ -33,7 +33,7 @@ Run the checkout binary with `./todoist` from this directory. The examples below
 
 ### Quickstart
 
-Start in a fresh terminal with your intended configuration. Keep the same shell, directory and configuration paths throughout this walkthrough. `TODOIST_TOKEN` overrides saved credentials even with `--profile`, so clear it in this shell before listing profiles.
+Start in a fresh terminal with your intended configuration. Coordinate with other sessions and scripts so only one changes this profile from the initial check through the final save. Checking an unused name does not reserve it. A concurrent login can overwrite a newly saved token and its authorization metadata. Keep the same shell, directory and configuration paths throughout this walkthrough. `TODOIST_TOKEN` overrides saved credentials even with `--profile`, so clear it in this shell before listing profiles.
 
 ```sh
 unset TODOIST_TOKEN
@@ -304,7 +304,13 @@ todoist auth login --profile "${TODOIST_PROFILE:?Choose a profile first}" --cred
 todoist auth migrate --profile "${TODOIST_PROFILE:?Verify the profile first}" --credential-store=native
 ```
 
-**Pending recovery only.** If the CLI reports pending cleanup or an interrupted operation, check the affected profile and configuration directory. Set `AFFECTED_PROFILE` to that exact name and run the requested repair.
+**Pending recovery only.** A first login can be interrupted before its profile appears in `profile list`. If a save reports `CREDENTIAL_RECOVERY_REQUIRED`, check the original interrupted operation. Use its configuration directory, clear `TODOIST_TOKEN` and set `AFFECTED_PROFILE` to its exact profile name, even if a different profile triggered the error. Stop if you cannot identify the original profile.
+
+```bash
+todoist profile current --profile "${AFFECTED_PROFILE:?Name the interrupted profile}"
+```
+
+Check the quoted name and recovery state. A pending rollback can appear alongside `PROFILE_NOT_FOUND`. Only for a confirmed rollback or cleanup, run the repair below. If repair fails or the state is unclear, stop and preserve the files. After success, repeat the profile checks before login.
 
 ```bash
 todoist auth repair --profile "${AFFECTED_PROFILE:?Name the affected profile}"
@@ -1628,7 +1634,7 @@ The first line is the profile count. Stop if the report is missing or unreadable
 todoist profile current --profile "${AFFECTED_PROFILE:?Name the affected profile}"
 ```
 
-Stop on a name mismatch or corrupt or inaccessible storage. If any profile in the directory has pending cleanup or rollback, repair that profile and repeat the checks before login. Proceed only in one of these cases.
+Stop on a name mismatch or corrupt or inaccessible storage. Coordinate all changes to this profile from inspection through save. A name check cannot prevent another login from overwriting the same credential. If any profile in the directory has pending cleanup or rollback, [repair the original interrupted profile](#credential-storage-and-recovery) even if it is absent from the list, then repeat the checks before login. Proceed only in one of these cases.
 
 - **New profile** — the exact name is absent from the complete list and `profile current` reports `PROFILE_NOT_FOUND` (exit 4).
 - **Replacement** — you confirmed the existing profile and intend to replace its token. A targeted login can also repair `AUTH_METADATA_INVALID` or `AUTH_METADATA_UNSUPPORTED` (exit 3) on that entry if the credential file is structurally readable.
@@ -1835,7 +1841,7 @@ CGO_ENABLED=1 TODOIST_TEST_KEYCHAIN=1 go test -v -tags credentialintegration \
   ./internal/credentials -run '^TestIsolatedKeychain$' -count=1 -timeout 30s
 ```
 
-Before publication, confirm the command succeeds and its output includes `--- PASS: TestIsolatedKeychain`. Stop if the test is skipped or missing. Cross-compile the portable builds for macOS, Linux and Windows. Follow the [release guide](RELEASING.md#native-credential-adapter) and check the exact candidate even if an earlier commit passed CI.
+Before publication, confirm the command succeeds and its output includes `--- PASS: TestIsolatedKeychain`. Stop if the test is skipped or missing. Build all six portable targets with `CGO_ENABLED=0`. Use both `amd64` and `arm64` for each of `darwin`, `linux` and `windows`. Also build both native macOS architectures with `CGO_ENABLED=1`. The Keychain test verifies runtime behavior only on the host architecture. Follow the [release guide](RELEASING.md#native-credential-adapter) and check the exact candidate even if an earlier commit passed CI.
 
 ```sh
 make release-check VERSION=vX.Y.Z
