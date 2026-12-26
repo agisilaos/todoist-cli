@@ -1,72 +1,172 @@
 # todoist-cli
 
-A terminal companion for Todoist: capture ideas and see what needs doing without leaving the terminal. Scripts and agents get stable structured output and explicit commands; see [agent skill installation](#agent-skills), [machine output](#output), and [planner integration](#agent-planner-integration).
+Check what’s due, capture tasks and review your Todoist Inbox from the terminal.
 
-## Why this CLI
+Install `todoist-cli` and run it as `todoist`. For the macOS walkthrough, have your personal API token ready.
 
-- Fast capture and triage without leaving the terminal.
-- Scriptable output (`--json`/`--plain`/`--ndjson`/`--ids-only`) for automation and integrations.
-- Agent workflows for bulk plans with safe previews and confirmations.
-
-See `docs/SPEC.md` for the CLI contract and `docs/ROADMAP.md` for planned features.
-
-## Quickstart
-
-```bash
-brew install agisilaos/tap/todoist-cli
-todoist --version
-todoist auth login                 # prompts for token (or use --token-stdin)
-todoist add "Review PR 42 today"
-todoist inbox                     # see the captured task in Inbox
-todoist review                    # guided review; confirm before changes
-```
-
-Choose what to view:
-
-```bash
-todoist inbox                           # Inbox, including undated tasks
-todoist today                           # due today + overdue, across projects
-todoist upcoming                        # today + next 6 days; excludes overdue
-todoist task list --all-projects --all   # active tasks, including undated tasks
-```
-
-Bare `todoist task list` is **Inbox-only**, with one page by default.
-`--all-projects` changes the scope; `--all` fetches every page. `inbox`, `today`,
-and `upcoming` already fetch every page. Upcoming uses UTC dates.
-If Inbox cannot be resolved, `inbox` and bare `task list` stop with an error
-instead of returning tasks from other projects.
-
-Human lists show titles with due information, project, priority, and a full copyable ID. See the [everyday overview](#everyday-overview) for examples and page coverage.
-
-If a command fails, follow [errors and recovery](#errors-and-recovery) for credential setup and safe review inspection.
-
-For a machine client with credentials configured:
-
-```bash
-todoist task list --all-projects --all --no-input --json
-```
-
-In a terminal, successful capture prints a receipt with the saved task content,
-destination, due date, recurrence, priority, labels, and a command to view the task.
-For example, `todoist add "Review report #Home tomorrow p2 @work"` shows the
-returned Home project, absolute due date, and `Priority: 2`. Check these values
-after capture; Todoist interprets the natural-language text.
+[Install](#install) · [Quickstart](#quickstart) · [Commands](#commands) · [Automation](#output) · [Docs](#docs)
 
 ## Install
 
-```bash
-go build ./cmd/todoist
+### Homebrew
+
+```sh
+brew install agisilaos/tap/todoist-cli
+todoist --version
+```
+
+<details>
+<summary>Build from source with Go 1.27.1</summary>
+
+```sh
+git clone https://github.com/agisilaos/todoist-cli.git
+cd todoist-cli
+go build -o ./todoist ./cmd/todoist
 ./todoist --help
 ```
 
-Homebrew (recommended):
+Run the checkout binary with `./todoist` from this directory. The examples below use the installed command.
 
-```bash
-brew tap agisilaos/tap
-brew install todoist-cli
+</details>
+
+## Usage
+
+### Quickstart
+
+If you already have a working profile, skip login. Otherwise copy your personal API token from Todoist settings and paste it into the hidden prompt. Login verifies it with Todoist and saves it in Keychain for a new macOS profile. On other platforms, see [credential storage and recovery](#credential-storage-and-recovery) first.
+
+```sh
+todoist auth login
 ```
 
+Read your Inbox, including tasks without due dates.
+
+```sh
+todoist inbox
+```
+
+Look for task titles and full IDs. An empty Inbox is valid. If login fails, check [errors and recovery](#errors-and-recovery).
+
+### Choose a view
+
+| What you need | Command |
+|---|---|
+| All Inbox tasks | `todoist inbox` |
+| Due today and overdue across projects | `todoist today` |
+| Today and the next six days in UTC, excluding overdue tasks | `todoist upcoming` |
+| All active tasks across projects | `todoist task list --all-projects --all` |
+
+`todoist task list` defaults to one page of the Inbox. `--all-projects` changes the scope and `--all` fetches every page. The three shortcuts fetch every page. If the Inbox cannot be resolved, `inbox` and the default `task list` stop with an error. See the [everyday overview](#everyday-overview) for sample results.
+
+### Capture a task
+
+This creates a real task in Todoist. Check the receipt for the destination and the due date Todoist inferred from your text.
+
+```sh
+todoist add "Review PR 42 today"
+```
+
+Run `todoist inbox` again to find the task. Use `todoist review` for a guided review with confirmation before changes.
+
+### Read tasks from a script
+
+With credentials configured, fetch all active tasks as JSON without prompting.
+
+```sh
+todoist task list --all-projects --all --no-input --json
+```
+
+See [machine output](#output), [agent skills](#agent-skills) and [planner integration](#agent-planner-integration).
+
+<details>
+<summary>Command syntax and global flags</summary>
+
+```
+todoist [global flags] <command> [args]
+```
+
+Global flags can appear before or after commands; command-option values stay literal even when they look like flags. `--ids-only` is restricted to supported lists:
+
+```
+-h, --help           Show help
+--version            Show version
+-q, --quiet          Suppress non-essential output
+--quiet-json         Compact single-line JSON errors (for scripts/agents)
+-v, --verbose        Enable verbose output
+--accessible         Add text markers for screen-reader-friendly task output
+--json               JSON output
+--plain              Plain text output
+--ndjson             NDJSON output
+--ids-only           One raw ID per line (supported lists only)
+--task-output-version <1|2>  Task JSON/NDJSON: legacy (1, default) or faithful (2)
+--no-color           Disable color
+--no-input           Disable prompts
+--timeout <seconds>  Request timeout (default 10)
+--config <path>      Config file path
+--profile <name>     Profile name (default "default")
+-n, --dry-run         Preview changes without applying
+-f, --force           Skip confirmation prompts
+--fuzzy               Enable fuzzy name resolution
+--no-fuzzy            Disable fuzzy name resolution
+--progress-jsonl      Emit progress events as JSONL to stderr or file
+--base-url <url>      Override API base URL
+```
+
+Flag parsing notes:
+
+- Global flags can appear before or after commands/subcommands.
+- Subcommand flags can be mixed with positional refs/content (for example `todoist add "Buy milk" --project Home --dry-run`).
+- After a command's `--` delimiter, operands remain literal, including names such as `--priority` or `--help`.
+- Common aliases: `ls`=`list`, `rm`/`del`=`delete` (`task`, `project`, `section`, `label`, `comment`), and `show`=`view` (`task`).
+- Prefer `--json` or `--ndjson` for scripts/agents.
+
+</details>
+
+### Command help and typo recovery
+
+<details>
+<summary>Find help and correct a misspelled command</summary>
+
+Start with `todoist --help` for the command overview and global flags. Group help
+such as `todoist task --help` lists related commands; a leaf page describes just
+one operation:
+
+```bash
+todoist task complete --help
+todoist help task complete
+todoist task help complete
+todoist task show --help           # same page as task view
+todoist agent schedule print --help
+```
+
+`-h` and `--help` work before or after the command path. Global flags retain their
+normal placement rules. A flag value that happens to be `--help` stays literal;
+for example, `--content "--help"` supplies task content. Help is available before
+authentication, with broken configuration, and without required mutation
+arguments. It does not run the command or write local files.
+
+To complete a task, run `todoist task list`, copy its ID, and run
+`todoist task complete id:123456`, replacing `123456` with that ID. Use
+`todoist task complete --help` to discover bulk completion and preview options.
+
+Misspellings such as `todoist todai` or `todoist task complet` return usage exit 2,
+with nearby command suggestions and a pointer to the relevant help page. No
+suggestion is executed. Unknown help targets also return exit 2. Suggestions
+apply to command names, not task references or option values. Explicit machine
+flags retain their existing error behavior without added suggestions; use
+`--json --quiet-json` for compact JSON errors (`--quiet-json` alone does not
+select JSON).
+
+</details>
+
+## Why this CLI
+
+Use short commands for daily work and the same account for scripts. Use [IDs](#finding-ids) to target specific tasks and [preview a plan](#agent-planner-integration) before bulk changes.
+
 ## Auth
+
+<details>
+<summary>Token options and OAuth onboarding</summary>
 
 Copy your personal API token from Todoist settings. Run the command below and paste only the token into the hidden prompt, without quotes or a `Bearer` prefix.
 
@@ -137,7 +237,59 @@ Existing stored tokens, manual tokens, and `TODOIST_TOKEN` remain **unknown** an
 
 See the [authorization contract](docs/authorization-design.md), [command classification](docs/authorization-command-inventory.md), and [compatibility decision](docs/adr/0003-preserve-write-capability-for-unknown-credentials.md).
 
+</details>
+
+### Credential storage and recovery
+
+<details>
+<summary>Keychain, file storage, migration and repair</summary>
+
+New profiles require native storage by default. macOS releases use Keychain; Linux,
+Windows, and macOS builds without cgo require explicit file storage for saved login:
+
+```bash
+todoist auth login --credential-store=file --token-stdin < token.txt
+todoist --profile work auth migrate --credential-store=native
+todoist --profile work auth repair
+```
+
+`--credential-store=native|file` selects storage for new profiles. Set
+`"credential_store": "file"` in the user configuration to choose the portable
+fallback by default; project `.todoist.json` cannot select credential storage.
+Existing profiles retain their backend, including existing plaintext profiles.
+A conflicting login selection requires explicit migration first. There is no
+silent fallback when native storage is unavailable, locked, or denied.
+
+Native tokens reside in Keychain. Non-secret authorization metadata and native
+references remain in `credentials.json` with `0600` permissions. `auth status`
+reads metadata without retrieving native secrets; its `configured` field does
+not verify accessibility or authentication. `doctor` reports backend health and
+attempts its existing read-only API probe. Keychain never opens an OS dialog;
+unlock or adjust access outside the CLI and retry. `TODOIST_TOKEN` still bypasses
+stored credentials and their metadata.
+
+Migration verifies the destination before selecting it and removing the current
+plaintext token. It preserves authorization evidence and other profiles. Reads
+never migrate automatically. Interrupted operations require `auth repair`;
+cleanup failures report whether the switch completed. Logout disables the profile
+before attempting native deletion, and repeating logout retries pending cleanup.
+
+Older binaries cannot use migrated profiles. To downgrade, first explicitly run
+`todoist auth migrate --credential-store=file`. No compatibility token copy is
+retained. Avoid editing migrated files with older binaries, which may discard
+storage references. File removal is not forensic erasure of backups or snapshots.
+
+Profiles are isolated by canonical configuration directory and name. Symlink
+aliases share a directory; moving or copying it requires a new login and cannot
+delete entries in its original namespace. See the [storage design](docs/credential-store-design.md)
+and [security policy](SECURITY.md) for recovery and native-test boundaries.
+
+</details>
+
 ## Credential profiles
+
+<details>
+<summary>Choose and switch accounts</summary>
 
 A credential profile is a named grant, not a Todoist account. Multiple profiles
 can belong to the same account. Profile commands report stored metadata offline;
@@ -185,7 +337,12 @@ or run `todoist --profile NAME auth repair` to retry. Failure details provide
 targeted recovery commands retaining the configuration. `TODOIST_TOKEN` remains
 active until deliberately changed or unset.
 
+</details>
+
 ## Config
+
+<details>
+<summary>Configuration files, environment and precedence</summary>
 
 User config (non-secrets):
 
@@ -240,7 +397,12 @@ Environment variables:
 - `TODOIST_TABLE_WIDTH` (override table width for human output)
 - `TODOIST_PLANNER_CMD` (external planner command)
 
+</details>
+
 ## Agent skills
+
+<details>
+<summary>Install and update agent skills</summary>
 
 Install maintained Todoist guidance for **Codex** or **Claude Code**. The skill
 teaches command discovery, machine output, exact IDs, credential profiles,
@@ -308,80 +470,14 @@ check every entry's `status`. Schemas are available as `skill_result` and
 `list` to inspect state. A recovery-required error means preserve its reported
 paths and reconcile them before retrying; see [failure recovery](docs/agent-skill.md#failure-recovery).
 
-## Usage
-
-```
-todoist [global flags] <command> [args]
-```
-
-Global flags can appear before or after commands; command-option values stay literal even when they look like flags. `--ids-only` is restricted to supported lists:
-
-```
--h, --help           Show help
---version            Show version
--q, --quiet          Suppress non-essential output
---quiet-json         Compact single-line JSON errors (for scripts/agents)
--v, --verbose        Enable verbose output
---accessible         Add text markers for screen-reader-friendly task output
---json               JSON output
---plain              Plain text output
---ndjson             NDJSON output
---ids-only           One raw ID per line (supported lists only)
---task-output-version <1|2>  Task JSON/NDJSON: legacy (1, default) or faithful (2)
---no-color           Disable color
---no-input           Disable prompts
---timeout <seconds>  Request timeout (default 10)
---config <path>      Config file path
---profile <name>     Profile name (default "default")
--n, --dry-run         Preview changes without applying
--f, --force           Skip confirmation prompts
---fuzzy               Enable fuzzy name resolution
---no-fuzzy            Disable fuzzy name resolution
---progress-jsonl      Emit progress events as JSONL to stderr or file
---base-url <url>      Override API base URL
-```
-
-Flag parsing notes:
-
-- Global flags can appear before or after commands/subcommands.
-- Subcommand flags can be mixed with positional refs/content (for example `todoist add "Buy milk" --project Home --dry-run`).
-- After a command's `--` delimiter, operands remain literal, including names such as `--priority` or `--help`.
-- Common aliases: `ls`=`list`, `rm`/`del`=`delete` (`task`, `project`, `section`, `label`, `comment`), and `show`=`view` (`task`).
-- Prefer `--json` or `--ndjson` for scripts/agents.
-
-### Command help and typo recovery
-
-Start with `todoist --help` for the command overview and global flags. Group help
-such as `todoist task --help` lists related commands; a leaf page describes just
-one operation:
-
-```bash
-todoist task complete --help
-todoist help task complete
-todoist task help complete
-todoist task show --help           # same page as task view
-todoist agent schedule print --help
-```
-
-`-h` and `--help` work before or after the command path. Global flags retain their
-normal placement rules. A flag value that happens to be `--help` stays literal;
-for example, `--content "--help"` supplies task content. Help is available before
-authentication, with broken configuration, and without required mutation
-arguments. It does not run the command or write local files.
-
-To complete a task, run `todoist task list`, copy its ID, and run
-`todoist task complete id:123456`, replacing `123456` with that ID. Use
-`todoist task complete --help` to discover bulk completion and preview options.
-
-Misspellings such as `todoist todai` or `todoist task complet` return usage exit 2,
-with nearby command suggestions and a pointer to the relevant help page. No
-suggestion is executed. Unknown help targets also return exit 2. Suggestions
-apply to command names, not task references or option values. Explicit machine
-flags retain their existing error behavior without added suggestions; use
-`--json --quiet-json` for compact JSON errors (`--quiet-json` alone does not
-select JSON).
+</details>
 
 ## Commands
+
+Run `todoist --help` to list commands or `todoist task list --help` for one operation. The reference includes live writes. Replace example IDs with [your own IDs](#finding-ids) and review [prompts and safety](#prompts--safety) before making changes.
+
+<details>
+<summary>Sign in and manage credentials</summary>
 
 ### Auth
 
@@ -408,6 +504,11 @@ todoist auth repair
 - `auth migrate --credential-store=native|file` explicitly changes the selected profile’s backend after verifying the destination.
 - `auth repair` reconciles interrupted credential transactions or retries pending cleanup.
 - Use `--print-env` to emit `TODOIST_TOKEN=...` for piping into other tools (`--json`/`--ndjson` return structured output with the export string).
+
+</details>
+
+<details>
+<summary>List, add and edit tasks</summary>
 
 ### Tasks
 
@@ -487,7 +588,7 @@ Examples:
 - `todoist task view id:123456 --full`
 - `todoist task complete "Pay rent"`
 
-##### Editing tasks and preserving recurrence
+#### Editing tasks and preserving recurrence
 
 ```bash
 todoist task update id:123456 --clear-labels --clear-assignee --clear-deadline
@@ -545,7 +646,12 @@ and stop at uncertainty. `task_batch` reports every target and dispatch count.
 See [task editing contracts](docs/task-editing-design.md), focused help, and
 `todoist schema` for output variants and recovery.
 
-## Task detail
+</details>
+
+<details>
+<summary>Inspect a task and its metadata</summary>
+
+### Task detail
 
 Copy a full ID from an overview and inspect that exact task:
 
@@ -640,6 +746,11 @@ explicit null, false, zero, and empty values stay intact. It never substitutes
 mutation inputs for missing returned facts. See the [task-data contract](docs/task-data-fidelity.md)
 for field types, reference-item derivation, supported commands, and malformed-data recovery.
 
+</details>
+
+<details>
+<summary>Workspaces and filters</summary>
+
 ### Workspaces
 
 ```
@@ -661,6 +772,11 @@ todoist filter add --name <name> --query <query> [--color <color>] [--favorite]
 todoist filter update <id|name> [--name <name>] [--query <query>] [--color <color>] [--favorite|--unfavorite]
 todoist filter delete <id|name> --yes
 ```
+
+</details>
+
+<details>
+<summary>Inbox, capture and corrections</summary>
 
 ### Inbox
 
@@ -786,6 +902,11 @@ Full text and IDs are retained; terminal controls are escaped and lines wrap
 naturally. Quiet, JSON, NDJSON, explicit plain and redirected output keep their
 existing acknowledgements and previews. Bulk output remains unchanged.
 
+</details>
+
+<details>
+<summary>Today, daily review, completed and upcoming tasks</summary>
+
 ### Today
 
 Quick list of tasks due today and overdue across projects, including Inbox. Uses the selected credential profile in every output mode and reports an authentication error when no credential is available. Accepts task sorting and global flags; use `task list` for custom filters or limits.
@@ -864,6 +985,11 @@ List tasks due across projects during N days including today (default 7: today a
 todoist upcoming [days] [--project <id|name>] [--label <name>] [--sort <key>] [--sort-order asc|desc] [--wide]
 ```
 
+</details>
+
+<details>
+<summary>Projects, sections, labels and comments</summary>
+
 ### Projects
 
 Create and manage projects.
@@ -934,6 +1060,11 @@ Examples:
 - `todoist comment list --task 123 --json`
 - `todoist comment add --task 123 --content "Need QA sign-off"`
 
+</details>
+
+<details>
+<summary>Reminders, notifications, activity and stats</summary>
+
 ### Reminders
 
 Manage task reminders (Todoist Sync API).
@@ -983,6 +1114,11 @@ todoist stats goals [--daily <n>] [--weekly <n>]
 todoist stats vacation (--on | --off)
 ```
 
+</details>
+
+<details>
+<summary>Settings and saved views</summary>
+
 ### Settings
 
 Manage account settings and notification preferences.
@@ -1013,6 +1149,11 @@ Examples:
 - `todoist view https://app.todoist.com/app/settings`
 
 For project URLs with deprecated legacy IDs, `view` attempts a slug/name fallback before using the URL ID directly.
+
+</details>
+
+<details>
+<summary>Agent plans, previews and execution</summary>
 
 ### Agent
 
@@ -1092,6 +1233,11 @@ Context scoping preview:
 todoist agent run --instruction "Pick 3 articles for today" --context-project "Learning" --context-label article --context-completed 7d --force --dry-run
 ```
 
+</details>
+
+<details>
+<summary>Doctor and schema</summary>
+
 ### Doctor
 
 Run environment and auth checks:
@@ -1115,7 +1261,12 @@ Task schemas: `task_item` and `task_item_ndjson` describe legacy objects;
 `task_list` describes legacy arrays. With `--task-output-version 2`, use
 `task_item_v2` for ordinary JSON views and NDJSON records, and `task_list_v2` for JSON arrays. Expanded views use `task_expanded_view` or `task_expanded_view_v2`; add/update/reschedule result unions also admit `task_write_ack` when optional returned task data is unavailable.
 
+</details>
+
 ## Shell Completions
+
+<details>
+<summary>Set up shell completion</summary>
 
 Shell completions suggest command names and aliases, including `notification ls`.
 Flag and value completion remain shell-specific. Regenerate
@@ -1148,7 +1299,12 @@ PowerShell completion supports PowerShell 7 on macOS and Linux. Its default path
 
 When no shell is given, installation checks for an active PowerShell environment before falling back to `$SHELL`. If neither can be identified, pass the shell explicitly. Use `--path <file>` to override any default installation or removal path.
 
+</details>
+
 ## Finding IDs
+
+<details>
+<summary>Find an ID and resolve ambiguous task names</summary>
 
 Some operations require IDs (for example, project archive/delete and comment update/delete). Use list commands in `--plain` or `--json` mode to locate IDs:
 
@@ -1200,6 +1356,8 @@ or fuzzy rank alone does not establish the intended mutation target. This
 recovery uses existing output contracts; adding structured ambiguity IDs or
 context would require a separate compatibility decision.
 
+</details>
+
 ## Prompts & Safety
 
 - Ambiguous task references offer the existing numbered choice when stdin is a
@@ -1222,6 +1380,9 @@ context would require a separate compatibility decision.
   Null devices (such as `/dev/null`), pipes, and regular files are noninteractive.
 
 ## Output
+
+<details>
+<summary>Human views, machine formats, pagination and IDs</summary>
 
 - TTY active-task lists use the [everyday overview](#everyday-overview). Other resource lists, completed history, and saved `filter show` retain their tables. Task creation uses the [capture receipt](#capture-feedback-and-corrections), except with `--quiet`.
 - Non-TTY defaults to `--plain` (tab-separated, no headers), with the existing
@@ -1364,7 +1525,12 @@ Explicit help and implicit root/command help may print normal help with this fla
 `todoist schema --name ids_only` describes the wire format; it is not a JSON payload
 schema, and existing JSON schemas remain unchanged.
 
+</details>
+
 ## Errors and recovery
+
+<details>
+<summary>Recover from credential, request and review errors</summary>
 
 Human errors include next steps for missing credentials, rejected manual tokens or
 API 401 responses, unavailable requested credential storage, and command usage
@@ -1426,6 +1592,8 @@ can inspect tasks but cannot start an interactive review.
 
 See the [diagnostic boundaries and failure inventory](docs/error-recovery.md).
 
+</details>
+
 ## Exit Codes
 
 - `0` success
@@ -1437,6 +1605,9 @@ See the [diagnostic boundaries and failure inventory](docs/error-recovery.md).
 - Errors return human-readable messages; `--json` and `--ids-only` errors include `{"error": "...", "meta": {"request_id": "..."}}`.
 
 ## Agent Planner Integration
+
+<details>
+<summary>Configure an external planner and review its plan</summary>
 
 ### Why agents
 
@@ -1490,7 +1661,43 @@ Action field notes:
 - Task/section/comment actions accept explicit IDs (`project_id`, `section_id`) or reference fields (`project`, `section`) where applicable.
 - `comment_add` must include `content` and one target: `task_id` or `project`/`project_id`.
 
+</details>
+
+## Examples
+
+List completed tasks since Monday in JSON.
+
+```sh
+todoist task list --completed --since "monday" --json
+```
+
+Each command below changes Todoist. Run only the operation you intend. Replace `TASK_ID` with a [task ID](#finding-ids) and use your own project and section names.
+
+| Action | Command |
+|---|---|
+| Add a task from standard input | `echo "Write release notes" \| todoist task add --content -` |
+| Move a task | `todoist task move --id TASK_ID --project "Side Projects" --section "Backlog"` |
+| Create a favorite label | `todoist label add --name focus --favorite` |
+| Add a comment | `todoist comment add --task TASK_ID --content "Need QA sign-off"` |
+
+## Limits (from Todoist docs)
+
+- POST body size limit: 1 MiB
+- Header size limit: 65 KiB
+- Processing timeout: 15 seconds for standard requests
+
+## Notes
+
+- This CLI uses Todoist REST API v1 endpoints under `https://api.todoist.com/api/v1`.
+- Native credential storage currently supports macOS Keychain. Other platforms use explicitly selected file storage; see [credential storage and recovery](#credential-storage-and-recovery).
+
+- Todoist is a trademark of Doist; this project is an independent, unofficial CLI.
+- Shell completions are bundled via `todoist completion`.
+
 ## Test the capture/review workflow
+
+<details>
+<summary>Run the offline fixture with a temporary API</summary>
 
 From a clean checkout on macOS or Linux with Go, Python 3, and Make installed:
 
@@ -1509,111 +1716,36 @@ workflow contract, not live Todoist compatibility. See the
 [contributor checks](CONTRIBUTING.md#capture-review-and-replay) for diagnostics and
 coverage boundaries. The same check runs through `make check` in Linux/macOS CI.
 
+</details>
+
 ## Release
 
 Run `make verify` (the `make check` alias) while developing. Release settings are
 kept in `scripts/release-config.sh`; copied helpers are pinned and checked locally.
 See [release recovery](docs/release-recovery.md) after an interrupted publication.
 
-Ask an agent to prepare the changelog from commit and PR evidence, review and commit it, then run:
+Run `make changelog-context VERSION=vX.Y.Z` to gather commit and pull request evidence. Review and commit the new changelog section. Check the exact release candidate even if an earlier commit passed CI.
 
-```bash
-make changelog-context VERSION=vX.Y.Z
+```sh
 make release-check VERSION=vX.Y.Z
 make release-dry-run VERSION=vX.Y.Z
-make release VERSION=vX.Y.Z
 ```
+
+After reviewing the artifacts and approving publication, run `make release VERSION=vX.Y.Z`.
 
 Every new changelog bullet links to its pull request or direct commit. The approved changelog section becomes the GitHub Release notes. The dry run builds both macOS archives and checksums and renders the Homebrew formula without remote writes.
 
-See `RELEASING.md` for the full runbook. Release scripts are `scripts/changelog-context.sh`, `scripts/release-check.sh`, and `scripts/release.sh`.
+See [the release guide](RELEASING.md) for the full procedure. Release scripts are `scripts/changelog-context.sh`, `scripts/release-check.sh`, and `scripts/release.sh`.
 
 ## Docs
 
-- Documentation index and maintenance checks: [docs/README.md](docs/README.md)
-- CLI specification: [docs/SPEC.md](docs/SPEC.md)
-- Roadmap: `docs/ROADMAP.md`
-- Release runbook: `RELEASING.md`
-- Release history: `CHANGELOG.md`
-
-## Limits (from Todoist docs)
-
-- POST body size limit: 1 MiB
-- Header size limit: 65 KiB
-- Processing timeout: 15 seconds for standard requests
-
-## Notes
-
-- This CLI uses Todoist REST API v1 endpoints under `https://api.todoist.com/api/v1`.
-- Native credential storage currently supports macOS Keychain. Other platforms use explicitly selected file storage; see [credential storage and recovery](#credential-storage-and-recovery).
-- Some Todoist surfaces (for example skill/update) are not implemented yet.
-- Todoist is a trademark of Doist; this project is an independent, unofficial CLI.
-- Shell completions are bundled via `todoist completion`.
-
-## Examples
-
-```bash
-# List Inbox tasks with defaults
-todoist task list
-
-# List completed tasks finished this week in JSON
-todoist task list --completed --since "monday" --json
-
-# Add a task from stdin content
-echo "Write release notes" | todoist task add --content -
-
-# Move a task to a project/section by name
-todoist task move --id 123456 --project "Side Projects" --section "Backlog"
-
-# Add a label and favorite it
-todoist label add --name focus --favorite
-
-# Add a comment to a task
-todoist comment add --task 123456 --content "Need QA sign-off"
-
-# Generate a plan with an external planner and apply it
-todoist agent plan "Clean up overdue tasks" --out plan.json
-todoist agent apply --plan plan.json --confirm "$(jq -r .confirm_token plan.json)"
-```
-
-### Credential storage and recovery
-
-New profiles require native storage by default. macOS releases use Keychain; Linux,
-Windows, and macOS builds without cgo require explicit file storage for saved login:
-
-```bash
-todoist auth login --credential-store=file --token-stdin < token.txt
-todoist --profile work auth migrate --credential-store=native
-todoist --profile work auth repair
-```
-
-`--credential-store=native|file` selects storage for new profiles. Set
-`"credential_store": "file"` in the user configuration to choose the portable
-fallback by default; project `.todoist.json` cannot select credential storage.
-Existing profiles retain their backend, including existing plaintext profiles.
-A conflicting login selection requires explicit migration first. There is no
-silent fallback when native storage is unavailable, locked, or denied.
-
-Native tokens reside in Keychain. Non-secret authorization metadata and native
-references remain in `credentials.json` with `0600` permissions. `auth status`
-reads metadata without retrieving native secrets; its `configured` field does
-not verify accessibility or authentication. `doctor` reports backend health and
-attempts its existing read-only API probe. Keychain never opens an OS dialog;
-unlock or adjust access outside the CLI and retry. `TODOIST_TOKEN` still bypasses
-stored credentials and their metadata.
-
-Migration verifies the destination before selecting it and removing the current
-plaintext token. It preserves authorization evidence and other profiles. Reads
-never migrate automatically. Interrupted operations require `auth repair`;
-cleanup failures report whether the switch completed. Logout disables the profile
-before attempting native deletion, and repeating logout retries pending cleanup.
-
-Older binaries cannot use migrated profiles. To downgrade, first explicitly run
-`todoist auth migrate --credential-store=file`. No compatibility token copy is
-retained. Avoid editing migrated files with older binaries, which may discard
-storage references. File removal is not forensic erasure of backups or snapshots.
-
-Profiles are isolated by canonical configuration directory and name. Symlink
-aliases share a directory; moving or copying it requires a new login and cannot
-delete entries in its original namespace. See the [storage design](docs/credential-store-design.md)
-and [security policy](SECURITY.md) for recovery and native-test boundaries.
+| Guide | What you’ll find |
+|---|---|
+| [Documentation index](docs/README.md) | Browse guides and maintenance checks |
+| [CLI specification](docs/SPEC.md) | Look up commands and output formats |
+| [Task data](docs/task-data-fidelity.md) | Check how edits preserve task fields |
+| [Recovery](docs/error-recovery.md) | Troubleshoot failures |
+| [Agent skill](docs/agent-skill.md) | Set up an agent |
+| [Roadmap](docs/ROADMAP.md) | See planned features |
+| [Release guide](RELEASING.md) | Prepare a release |
+| [Changelog](CHANGELOG.md) | Review published changes |
