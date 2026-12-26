@@ -304,16 +304,16 @@ todoist auth login --profile "${TODOIST_PROFILE:?Choose a profile first}" --cred
 todoist auth migrate --profile "${TODOIST_PROFILE:?Verify the profile first}" --credential-store=native
 ```
 
-**Pending recovery only.** A first login can be interrupted before its profile appears in `profile list`. If a save reports `CREDENTIAL_RECOVERY_REQUIRED`, check the original interrupted operation. Use its configuration directory, clear `TODOIST_TOKEN` and set `AFFECTED_PROFILE` to its exact profile name, even if a different profile triggered the error. Stop if you cannot identify the original profile.
+**Pending recovery only.** A first login can be interrupted before its profile appears in `profile list`. If a save reports `CREDENTIAL_RECOVERY_REQUIRED`, check the original interrupted operation. Use its configuration directory, clear `TODOIST_TOKEN` and set `RECOVERY_PROFILE` to its exact profile name, even if a different profile triggered the error. Stop if you cannot identify the original profile.
 
 ```bash
-todoist profile current --profile "${AFFECTED_PROFILE:?Name the interrupted profile}"
+todoist profile current --profile "${RECOVERY_PROFILE:?Name the interrupted profile}"
 ```
 
-Check the quoted name and recovery state. A pending rollback can appear alongside `PROFILE_NOT_FOUND`. Only for a confirmed rollback or cleanup, run the repair below. If repair fails or the state is unclear, stop and preserve the files. After success, repeat the profile checks before login.
+Check the quoted name and recovery state. A pending rollback can appear alongside `PROFILE_NOT_FOUND`. Only for a confirmed rollback or cleanup, run the repair below. If repair fails or the state is unclear, stop and preserve the files. Keep `TODOIST_PROFILE` and `AFFECTED_PROFILE` unchanged during repair. After success, repeat the checks for the intended login profile before supplying its token.
 
 ```bash
-todoist auth repair --profile "${AFFECTED_PROFILE:?Name the affected profile}"
+todoist auth repair --profile "${RECOVERY_PROFILE:?Name the interrupted profile}"
 ```
 
 `--credential-store=native|file` selects storage for new profiles. Set
