@@ -40,15 +40,16 @@ Coordinate changes to the same profile from inspection through save. Checking an
 Resolve the user configuration path before listing profiles. If you normally use `--config`, set `TODOIST_CONFIG` to that absolute path first. Otherwise this uses `TODOIST_CONFIG`, then `XDG_CONFIG_HOME`, then the default under your home directory.
 
 ```sh
-VERIFIED_CONFIG=${TODOIST_CONFIG:-${XDG_CONFIG_HOME:-${HOME:?}/.config}/todoist/config.json}
-printf '%s\n' "$VERIFIED_CONFIG"
+unset VERIFIED_CONFIG VERIFIED_PROFILE
+config_path=${TODOIST_CONFIG:-${XDG_CONFIG_HOME:-${HOME:?}/.config}/todoist/config.json}
+printf '%s\n' "$config_path"
 ```
 
 Confirm the printed path is absolute and points to your intended configuration. Stop if it is unexpected or relative. Keep this exact path for the script below.
 
 ```sh
 unset TODOIST_TOKEN &&
-  export TODOIST_CONFIG="${VERIFIED_CONFIG:?Check the configuration path first}" &&
+  export TODOIST_CONFIG="${config_path:?Check the configuration path first}" &&
   export TODOIST_BASE_URL='https://api.todoist.com/api/v1' &&
   todoist profile list
 ```
@@ -77,6 +78,13 @@ todoist auth login --profile "${TODOIST_PROFILE:?Choose a profile first}"
 ```
 
 Continue in the same terminal. Check the selection with `todoist profile current` and the storage backend with `todoist auth status`. Stop if the profile or credential source differs from what you intended.
+
+After both checks succeed, save this verified selection for the script below. Repeat these checks and exports if you change the configuration or profile.
+
+```sh
+export VERIFIED_CONFIG="${TODOIST_CONFIG:?Verify the config first}" &&
+  export VERIFIED_PROFILE="${TODOIST_PROFILE:?Verify the profile first}"
+```
 
 Read your Inbox, including tasks without due dates.
 
@@ -116,7 +124,7 @@ Run `todoist inbox` again to find the task. Use `todoist review` for a guided re
 
 ### Read tasks from a script
 
-The walkthrough saves the credential. The exported profile selection lasts only in that shell and its children. For an independently launched script, set `VERIFIED_CONFIG` to the exact absolute file path confirmed in [Quickstart](#quickstart) before listing profiles and `VERIFIED_PROFILE` to the literal name checked above. This example explicitly selects Todoist’s public API and ignores any environment token.
+The walkthrough saves the credential. The exported `VERIFIED_CONFIG` and `VERIFIED_PROFILE` are available in that shell and its children. For an independently launched script, set `VERIFIED_CONFIG` to the exact absolute file path confirmed in [Quickstart](#quickstart) before listing profiles and `VERIFIED_PROFILE` to the literal name checked above. This example explicitly selects Todoist’s public API and ignores any environment token.
 
 ```sh
 (
@@ -308,16 +316,16 @@ todoist auth login --profile "${TODOIST_PROFILE:?Choose a profile first}" --cred
 todoist auth migrate --profile "${TODOIST_PROFILE:?Verify the profile first}" --credential-store=native
 ```
 
-**Pending recovery only.** A first login can be interrupted before its profile appears in `profile list`. If a save reports “Credential recovery is required” (`CREDENTIAL_RECOVERY_REQUIRED` in JSON), identify the original interrupted operation. The suggested bare `todoist auth repair` targets the current selection. Skip that suggestion when another profile was interrupted and target the original profile explicitly below. Set `TODOIST_CONFIG` to the original absolute configuration path, clear `TODOIST_TOKEN` and set `RECOVERY_PROFILE` to its exact profile name, even if a different profile triggered the error. Stop if you cannot identify the original profile.
+**Pending recovery only.** A first login can be interrupted before its profile appears in `profile list`. If a save reports “Credential recovery is required” (`CREDENTIAL_RECOVERY_REQUIRED` in JSON), identify the original interrupted operation. The suggested bare `todoist auth repair` targets the current selection. Skip that suggestion when another profile was interrupted and target the original profile explicitly below. Export `TODOIST_CONFIG` with the original absolute configuration path, unset `TODOIST_TOKEN` and set `RECOVERY_PROFILE` to its exact profile name, even if a different profile triggered the error. Stop if you cannot identify the original profile.
 
 ```bash
-todoist profile current --profile "${RECOVERY_PROFILE:?Name the interrupted profile}"
+todoist profile current --config "${TODOIST_CONFIG:?Use the original config}" --profile "${RECOVERY_PROFILE:?Name the interrupted profile}"
 ```
 
 Check the quoted name and recovery state. A pending rollback can appear alongside `PROFILE_NOT_FOUND`. Run repair only for confirmed cleanup, rollback or the interrupted move described below. Keep `TODOIST_PROFILE` and `AFFECTED_PROFILE` unchanged during repair.
 
 ```bash
-todoist auth repair --profile "${RECOVERY_PROFILE:?Name the interrupted profile}"
+todoist auth repair --config "${TODOIST_CONFIG:?Use the original config}" --profile "${RECOVERY_PROFILE:?Name the interrupted profile}"
 ```
 
 **Interrupted login after moving a Keychain configuration.** A namespace mismatch can hide a pending rollback. If you confirmed the interrupted login, its exact profile and the new configuration directory, run the targeted repair above there. The final inspection can still report `CREDENTIAL_STORE_NAMESPACE_MISMATCH` because the old reference remains. With other writers stopped, verify that the previously present `.credential-transaction.json` beside the configuration file is gone and the directory is readable. Never delete or edit the journal yourself. If it remains, the path is uncertain or another error occurs, stop and preserve the files. Once rollback is confirmed, follow [moved Keychain login](#noninteractive-login).
@@ -1634,10 +1642,10 @@ Status does not verify token validity. If profile inspection failed, identify th
 
 ### Inspect stored profiles
 
-For noninteractive login, keep the same trusted configuration and verified base URL on every command. Clear `TODOIST_TOKEN` in this shell. Read the original JSON report with its quoted names, errors and recovery states together.
+For noninteractive login, export `TODOIST_CONFIG` with the original trusted absolute path and `TODOIST_BASE_URL` with the verified API endpoint. Unset `TODOIST_TOKEN` in this shell. Read the original JSON report with its quoted names, errors and recovery states together.
 
 ```bash
-todoist profile list --json
+todoist profile list --config "${TODOIST_CONFIG:?Use the original config}" --json
 ```
 
 - Require one complete report with a `profiles` array. An empty array is valid only on exit 0. Exit 3 requires at least one row with an `error` containing a code and message. Stop on any other failure, missing output or malformed data.
@@ -1649,7 +1657,7 @@ todoist profile list --json
 Use the literal profile name for `AFFECTED_PROFILE`. For example, JSON `"team\\west"` means `AFFECTED_PROFILE='team\west'`. Stop if you cannot reproduce the exact name. Check it against the complete quoted name from `todoist profile list` before replacing a stored credential.
 
 ```bash
-todoist profile current --profile "${AFFECTED_PROFILE:?Name the affected profile}"
+todoist profile current --config "${TODOIST_CONFIG:?Use the original config}" --profile "${AFFECTED_PROFILE:?Name the affected profile}"
 ```
 
 Stop on a name mismatch or corrupt or inaccessible storage. Coordinate all changes to this profile from inspection through save. A name check cannot prevent another login from overwriting the same credential. If any profile in the directory has pending cleanup or rollback, [repair the original interrupted profile](#credential-storage-and-recovery) even if it is absent from the list, then verify whether the login already committed. Skip login if the intended credential is active. Proceed only in one of these cases.
@@ -1665,7 +1673,7 @@ Protect `token.txt` as a secret and include only the token. This command **creat
 **Choose storage before running the command.** Keep `--credential-store=native` for Keychain, including a moved directory, even if the copied configuration defaults to file storage. For an existing file-backed profile or a new profile where you explicitly want portable plaintext storage, replace it with `--credential-store=file`.
 
 ```bash
-todoist auth login --profile "${AFFECTED_PROFILE:?Name the affected profile}" --credential-store=native --no-input --token-stdin < token.txt
+todoist auth login --config "${TODOIST_CONFIG:?Use the original config}" --base-url "${TODOIST_BASE_URL:?Verify the API endpoint}" --profile "${AFFECTED_PROFILE:?Name the affected profile}" --credential-store=native --no-input --token-stdin < token.txt
 ```
 
 On exit 3, [check for committed cleanup](#credential-storage-and-recovery) before any retry. An existing native profile needs a supported native build. The login flag does not migrate it and
