@@ -47,10 +47,12 @@ The human list quotes and escapes profile names. For example, `"team\\west"` rep
 
 ```sh
 profiles=$(todoist profile list --json) &&
-  printf '%s\n' "$profiles" | jq -r '.profiles[].profile'
+  printf '%s\n' "$profiles" | jq -r '
+    .profiles | map(.profile) |
+    if any(.[]; test("[[:cntrl:]]")) then error("Inspect the quoted profile list") else .[] end'
 ```
 
-Replace `personal` with the literal name, keeping the single quotes. For an apostrophe use `'\''` inside the single-quoted value. Check the selection before login.
+If decoding fails, stop and inspect the quoted names. Replace `personal` with the literal name, keeping the single quotes. For an apostrophe use `'\''` inside the single-quoted value. Check the selection before login.
 
 ```sh
 export TODOIST_PROFILE='personal'
@@ -280,13 +282,24 @@ See the [authorization contract](docs/authorization-design.md), [command classif
 <details>
 <summary>Keychain, file storage, migration and repair</summary>
 
-New profiles require native storage by default. macOS releases use Keychain; Linux,
-Windows, and macOS builds without cgo require explicit file storage for saved login:
+New profiles default to native storage. macOS releases use Keychain. On Linux, Windows and macOS builds without cgo, choose file storage explicitly. This stores the token in plaintext.
+
+**Portable login.** For a verified new profile from [Quickstart](#quickstart), use this command instead of the default login. Keep `TODOIST_PROFILE` set and supply a private file containing only the token. After success, return to the profile and status checks.
 
 ```bash
-todoist auth login --credential-store=file --token-stdin < token.txt
-todoist --profile work auth migrate --credential-store=native
-todoist --profile work auth repair
+todoist auth login --profile "${TODOIST_PROFILE:?Choose a profile first}" --credential-store=file --no-input --token-stdin < token.txt
+```
+
+**Optional migration.** Only on a Keychain-capable build, after verifying the selected file-backed profile and its configuration directory, move its credential to Keychain with the following command.
+
+```bash
+todoist auth migrate --profile "${TODOIST_PROFILE:?Verify the profile first}" --credential-store=native
+```
+
+**Pending recovery only.** If the CLI reports pending cleanup or an interrupted operation, check the affected profile and configuration directory. Set `AFFECTED_PROFILE` to that exact name and run the requested repair.
+
+```bash
+todoist auth repair --profile "${AFFECTED_PROFILE:?Name the affected profile}"
 ```
 
 `--credential-store=native|file` selects storage for new profiles. Set
@@ -1589,19 +1602,19 @@ todoist auth status --no-input
 
 Status does not verify token validity. If profile inspection failed, identify the affected entry before replacing a credential. For pending cleanup, follow the repair instruction for that profile first. A failed inspection of one profile does not mean the default profile needs a new token.
 
-For noninteractive login, keep the same configuration and base URL on every command. Clear `TODOIST_TOKEN` in this shell. Inspect the complete profile report even when a row fails inspection (exit 3). The following uses `jq` to show each decoded name next to its error and recovery state.
+For noninteractive login, keep the same configuration and base URL on every command. Clear `TODOIST_TOKEN` in this shell. Inspect the complete profile report even when a row fails inspection (exit 3). The following uses `jq` to keep each name JSON-quoted alongside its error and recovery state, including names with embedded newlines.
 
 ```bash
 (
   code=0
   report=$(todoist profile list --json) || code=$?
   case "$code" in 0|3) ;; *) exit "$code" ;; esac
-  printf '%s\n' "$report" | jq -er '
-    .profiles | length, (.[] | [.profile, (.error.code // "OK"), (.recovery // "")] | join("  "))'
+  printf '%s\n' "$report" | jq -ec '
+    .profiles | length, (.[] | {profile, error, recovery})'
 )
 ```
 
-The first line is the profile count. Stop if the report is missing or unreadable. Set `AFFECTED_PROFILE` to the literal name you intend to use. Check it against the complete quoted name from `todoist profile list` before replacing a stored credential.
+The first line is the profile count. Stop if the report is missing or unreadable. Use the literal profile name for `AFFECTED_PROFILE`. For example, JSON `"team\\west"` means `AFFECTED_PROFILE='team\west'`. Stop if you cannot reproduce the exact name. Check it against the complete quoted name from `todoist profile list` before replacing a stored credential.
 
 ```bash
 todoist profile current --profile "${AFFECTED_PROFILE:?Name the affected profile}"
@@ -1610,9 +1623,12 @@ todoist profile current --profile "${AFFECTED_PROFILE:?Name the affected profile
 Stop on a name mismatch, corrupt or inaccessible storage, or pending recovery. Proceed only in one of these cases.
 
 - **New profile** — the exact name is absent from the complete list and `profile current` reports `PROFILE_NOT_FOUND` (exit 4).
-- **Replacement** — you confirmed the existing profile and intend to replace its token. A targeted login can also repair `AUTH_METADATA_INVALID` or `AUTH_METADATA_UNSUPPORTED` (exit 3) on that entry if the credential file is structurally readable. Stop on any other inspection error.
+- **Replacement** — you confirmed the existing profile and intend to replace its token. A targeted login can also repair `AUTH_METADATA_INVALID` or `AUTH_METADATA_UNSUPPORTED` (exit 3) on that entry if the credential file is structurally readable.
+- **Moved Keychain configuration** — for `CREDENTIAL_STORE_NAMESPACE_MISMATCH`, confirm that you intentionally moved or copied the configuration directory and verify its new path and exact profile name. Log in again there on a Keychain-capable build. This leaves the original directory’s Keychain entry untouched.
 
-For either case, provide a private file containing only the token. This command **creates or overwrites the selected credential** on success. Manual login replaces any OAuth scope metadata with unknown scopes, so a prior read-only guard no longer applies.
+Stop on any other inspection error.
+
+For these cases, provide a private file containing only the token. This command **creates or overwrites the selected credential** on success. Manual login replaces any OAuth scope metadata with unknown scopes, so a prior read-only guard no longer applies.
 
 ```bash
 todoist auth login --profile "${AFFECTED_PROFILE:?Name the affected profile}" --no-input --token-stdin < token.txt
