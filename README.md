@@ -50,13 +50,15 @@ The human list quotes and escapes profile names. For example, `"team\\west"` rep
   code=0
   profiles=$(todoist profile list --json) || code=$?
   case "$code" in 0|3) ;; *) exit "$code" ;; esac
-  printf '%s\n' "$profiles" | jq -r '
-    .profiles | map(.profile) |
-    if any(.[]; test("[[:cntrl:]]")) then error("Inspect the quoted profile list") else .[] end'
+  [ -n "$profiles" ] || exit 1
+  printf '%s\n' "$profiles" | jq -ers '
+    if length != 1 or (.[0].profiles | type) != "array" then error("Missing profile report") else . end |
+    .[0].profiles | map(.profile) |
+    if any(.[]; test("[[:cntrl:]]")) then error("Inspect the quoted profile list") else length, .[] end'
 )
 ```
 
-If decoding fails, stop and inspect the quoted names. Replace `personal` with the literal name, keeping the single quotes. For an apostrophe use `'\''` inside the single-quoted value. Check the selection before login.
+The first line is the profile count. If decoding fails, stop and inspect the quoted names. Replace `personal` with the literal name, keeping the single quotes. For an apostrophe use `'\''` inside the single-quoted value. Check the selection before login.
 
 ```sh
 export TODOIST_PROFILE='personal'
@@ -65,6 +67,8 @@ todoist profile current --profile "${TODOIST_PROFILE:?Choose a profile first}"
 
 - **Existing profile** — compare the complete quoted name with the original list. If it matches and the credential is configured without errors or recovery, skip login.
 - **New profile** — proceed only if the intended name is absent from the list and `profile current` reports `PROFILE_NOT_FOUND` (exit 4) with no pending recovery. Stop on any other error or unexpected selection.
+
+**Before any login**, check all profiles in the configuration directory for pending cleanup or rollback. A pending transaction blocks saves across that directory. [Repair the affected profile](#credential-storage-and-recovery) and list profiles again before login. You can still read tasks with an independently verified healthy profile.
 
 **Login can replace an existing credential.** For a new name, paste your personal API token from Todoist settings into the hidden prompt. Login verifies the token before saving it. Supported macOS builds default to Keychain. A user setting of `credential_store=file` selects plaintext storage. For other platforms or builds without cgo, see [credential storage and recovery](#credential-storage-and-recovery).
 
@@ -1624,7 +1628,7 @@ The first line is the profile count. Stop if the report is missing or unreadable
 todoist profile current --profile "${AFFECTED_PROFILE:?Name the affected profile}"
 ```
 
-Stop on a name mismatch, corrupt or inaccessible storage, or pending recovery. Proceed only in one of these cases.
+Stop on a name mismatch or corrupt or inaccessible storage. If any profile in the directory has pending cleanup or rollback, repair that profile and repeat the checks before login. Proceed only in one of these cases.
 
 - **New profile** — the exact name is absent from the complete list and `profile current` reports `PROFILE_NOT_FOUND` (exit 4).
 - **Replacement** — you confirmed the existing profile and intend to replace its token. A targeted login can also repair `AUTH_METADATA_INVALID` or `AUTH_METADATA_UNSUPPORTED` (exit 3) on that entry if the credential file is structurally readable.
