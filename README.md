@@ -52,8 +52,9 @@ The human list quotes and escapes profile names. For example, `"team\\west"` rep
   case "$code" in 0|3) ;; *) exit "$code" ;; esac
   [ -n "$profiles" ] || exit 1
   printf '%s\n' "$profiles" | jq -ers '
-    if length != 1 or (.[0].profiles | type) != "array" then error("Missing profile report") else . end |
-    .[0].profiles | map(.profile) |
+    if length != 1 or (.[0].profiles | type) != "array" then error("Missing profile report") else .[0].profiles end |
+    if all(.[]; (.profile | type == "string" and length > 0)) then . else error("Invalid profile name") end |
+    map(.profile) |
     if any(.[]; test("[[:cntrl:]]")) then error("Inspect the quoted profile list") else length, .[] end'
 )
 ```
@@ -116,10 +117,13 @@ Run `todoist inbox` again to find the task. Use `todoist review` for a guided re
 
 ### Read tasks from a script
 
-With credentials configured, fetch all active tasks as JSON without prompting.
+The walkthrough saves the credential. The exported profile selection lasts only in that shell and its children. For an independently launched script, set `TODOIST_PROFILE` to the verified literal name in the script’s environment and use the same configuration directory. This example clears any overriding token in a subshell and requests all active tasks without prompting.
 
 ```sh
-todoist task list --all-projects --all --no-input --json
+(
+  unset TODOIST_TOKEN &&
+    todoist task list --profile "${TODOIST_PROFILE:?Set the verified profile}" --all-projects --all --no-input --json
+)
 ```
 
 See [machine output](#output), [agent skills](#agent-skills) and [planner integration](#agent-planner-integration).
@@ -304,7 +308,7 @@ todoist auth login --profile "${TODOIST_PROFILE:?Choose a profile first}" --cred
 todoist auth migrate --profile "${TODOIST_PROFILE:?Verify the profile first}" --credential-store=native
 ```
 
-**Pending recovery only.** A first login can be interrupted before its profile appears in `profile list`. If a save reports `CREDENTIAL_RECOVERY_REQUIRED`, check the original interrupted operation. Use its configuration directory, clear `TODOIST_TOKEN` and set `RECOVERY_PROFILE` to its exact profile name, even if a different profile triggered the error. Stop if you cannot identify the original profile.
+**Pending recovery only.** A first login can be interrupted before its profile appears in `profile list`. If a save reports “Credential recovery is required” (`CREDENTIAL_RECOVERY_REQUIRED` in JSON), identify the original interrupted operation. The suggested bare `todoist auth repair` targets the current selection. Skip that suggestion when another profile was interrupted and target the original profile explicitly below. Use its configuration directory, clear `TODOIST_TOKEN` and set `RECOVERY_PROFILE` to its exact profile name, even if a different profile triggered the error. Stop if you cannot identify the original profile.
 
 ```bash
 todoist profile current --profile "${RECOVERY_PROFILE:?Name the interrupted profile}"
@@ -1623,8 +1627,11 @@ For noninteractive login, keep the same configuration and base URL on every comm
   code=0
   report=$(todoist profile list --json) || code=$?
   case "$code" in 0|3) ;; *) exit "$code" ;; esac
-  printf '%s\n' "$report" | jq -ec '
-    .profiles | length, (.[] | {profile, error, recovery})'
+  [ -n "$report" ] || exit 1
+  printf '%s\n' "$report" | jq -ecs '
+    if length != 1 or (.[0].profiles | type) != "array" then error("Missing profile report") else .[0].profiles end |
+    if all(.[]; (.profile | type == "string" and length > 0)) then . else error("Invalid profile name") end |
+    length, (.[] | {profile, error, recovery})'
 )
 ```
 
