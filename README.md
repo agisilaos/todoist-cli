@@ -322,7 +322,11 @@ todoist auth migrate --profile "${TODOIST_PROFILE:?Verify the profile first}" --
 todoist profile current --config "${TODOIST_CONFIG:?Use the original config}" --profile "${RECOVERY_PROFILE:?Name the interrupted profile}"
 ```
 
-Check the quoted name and recovery state. A pending rollback can appear alongside `PROFILE_NOT_FOUND`. Run repair only for confirmed cleanup, rollback or the interrupted move described below. Keep `TODOIST_PROFILE` and `AFFECTED_PROFILE` unchanged during repair.
+**Before repair**, record the original operation, exact profile, configuration path and reported recovery state (`cleanup` or `rollback`). Keep other credential writers stopped. Successful repair clears that state. Later status checks cannot distinguish two manual tokens on the same backend.
+
+A replacement login can report `CREDENTIAL_RECOVERY_REQUIRED` after publishing the new credential, without `committed=true`. For that login, `cleanup` before repair followed by successful repair confirms the replacement. **Do not repeat the login.** If the operation or outcome is uncertain, preserve the files and stop.
+
+A pending rollback can appear alongside `PROFILE_NOT_FOUND`. Run repair only for confirmed cleanup, rollback or the interrupted move described below. Keep `TODOIST_PROFILE` and `AFFECTED_PROFILE` unchanged during repair.
 
 ```bash
 todoist auth repair --config "${TODOIST_CONFIG:?Use the original config}" --profile "${RECOVERY_PROFILE:?Name the interrupted profile}"
