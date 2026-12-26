@@ -33,33 +33,22 @@ Run the checkout binary with `./todoist` from this directory. The examples below
 
 ### Quickstart
 
-Start in a fresh terminal with your intended configuration. Coordinate with other sessions and scripts so only one changes this profile from the initial check through the final save. Checking an unused name does not reserve it. A concurrent login can overwrite a newly saved token and its authorization metadata. Keep the same shell, directory and configuration paths throughout this walkthrough. `TODOIST_TOKEN` overrides saved credentials even with `--profile`, so clear it in this shell before listing profiles.
+Start in a fresh terminal. Keep the same shell, directory and trusted configuration throughout. This walkthrough uses Todoist’s public API. The endpoint receives your credential, so verify the config path and override any test endpoint before using a saved profile. `TODOIST_TOKEN` overrides stored credentials even with `--profile`.
+
+Coordinate changes to the same profile from inspection through save. Checking an unused name does not reserve it. Another login can overwrite a newly saved token and its authorization metadata.
 
 ```sh
-unset TODOIST_TOKEN
-todoist profile list
+unset TODOIST_TOKEN &&
+  export TODOIST_BASE_URL='https://api.todoist.com/api/v1' &&
+  todoist profile list
 ```
 
-- If listing exits 3, [inspect the complete report](#errors-and-recovery). An error on another entry does not prevent using a healthy profile. Stop if the report is missing or unreadable.
-- Reuse only a profile with `configured=true`, no error and no pending recovery. Verify it independently with `profile current` below. For an affected entry, follow its recovery instructions before using it. For a new login, choose a name absent from the complete list.
+- If listing exits 3, [inspect the complete report](#inspect-stored-profiles). An error on another entry does not prevent using a healthy profile. Stop if the report is missing or unreadable.
+- Reuse only a profile with `configured=true`, no error and no pending recovery. Verify it independently with `profile current` below. For a new login choose a name absent from the complete list.
 
-The human list quotes and escapes profile names. For example, `"team\\west"` represents `team\west`. If needed, use `jq` to decode names after checking the report. The following accepts both a successful listing and a complete report with per-profile errors.
+The human list quotes and escapes profile names. For example, `"team\\west"` represents `team\west`. To decode unfamiliar escapes, use the [JSON profile report](#inspect-stored-profiles).
 
-```sh
-(
-  code=0
-  profiles=$(todoist profile list --json) || code=$?
-  case "$code" in 0|3) ;; *) exit "$code" ;; esac
-  [ -n "$profiles" ] || exit 1
-  printf '%s\n' "$profiles" | jq -ers '
-    if length != 1 or (.[0].profiles | type) != "array" then error("Missing profile report") else .[0].profiles end |
-    if all(.[]; (.profile | type == "string" and length > 0)) then . else error("Invalid profile name") end |
-    map(.profile) |
-    if any(.[]; test("[[:cntrl:]]")) then error("Inspect the quoted profile list") else length, .[] end'
-)
-```
-
-The first line is the profile count. If decoding fails, stop and inspect the quoted names. Replace `personal` with the literal name, keeping the single quotes. For an apostrophe use `'\''` inside the single-quoted value. Check the selection before login.
+Replace `personal` with the literal name, keeping the single quotes. For an apostrophe use `'\''` inside the single-quoted value. Check the selection before login.
 
 ```sh
 export TODOIST_PROFILE='personal'
@@ -117,12 +106,13 @@ Run `todoist inbox` again to find the task. Use `todoist review` for a guided re
 
 ### Read tasks from a script
 
-The walkthrough saves the credential. The exported profile selection lasts only in that shell and its children. For an independently launched script, set `TODOIST_PROFILE` to the verified literal name in the script’s environment and use the same configuration directory. This example clears any overriding token in a subshell and requests all active tasks without prompting.
+The walkthrough saves the credential. The exported profile selection lasts only in that shell and its children. For an independently launched script, set `VERIFIED_CONFIG` to the absolute path of the trusted user configuration file and `VERIFIED_PROFILE` to the literal name checked above. This example explicitly selects Todoist’s public API and ignores any environment token.
 
 ```sh
 (
-  unset TODOIST_TOKEN &&
-    todoist task list --profile "${TODOIST_PROFILE:?Set the verified profile}" --all-projects --all --no-input --json
+  unset TODOIST_TOKEN || exit 1
+  case "${VERIFIED_CONFIG:?Set the verified config path}" in /*) ;; *) exit 2 ;; esac
+  todoist task list --config "$VERIFIED_CONFIG" --profile "${VERIFIED_PROFILE:?Set the verified profile}" --base-url https://api.todoist.com/api/v1 --all-projects --all --no-input --json
 )
 ```
 
@@ -314,11 +304,14 @@ todoist auth migrate --profile "${TODOIST_PROFILE:?Verify the profile first}" --
 todoist profile current --profile "${RECOVERY_PROFILE:?Name the interrupted profile}"
 ```
 
-Check the quoted name and recovery state. A pending rollback can appear alongside `PROFILE_NOT_FOUND`. Only for a confirmed rollback or cleanup, run the repair below. If repair fails or the state is unclear, stop and preserve the files. Keep `TODOIST_PROFILE` and `AFFECTED_PROFILE` unchanged during repair. After success, repeat the checks for the intended login profile before supplying its token.
+Check the quoted name and recovery state. A pending rollback can appear alongside `PROFILE_NOT_FOUND`. Only for a confirmed rollback or cleanup, run the repair below. If repair fails or the state is unclear, stop and preserve the files. Keep `TODOIST_PROFILE` and `AFFECTED_PROFILE` unchanged during repair. After repair, check which operation committed before deciding whether to retry.
 
 ```bash
 todoist auth repair --profile "${RECOVERY_PROFILE:?Name the interrupted profile}"
 ```
+
+- **Committed login** — “The credential change completed” or `CREDENTIAL_CLEANUP_PENDING` with `committed=true` means the replacement is already active, even on exit 3. Repair cleanup, then verify the affected profile with `profile current` and `auth status`. Check its authorization before writes. Manual replacement can remove a previous read-only guard. **Do not repeat that login.**
+- **Rollback or a different blocked login** — after repair, repeat the checks for the intended profile and supply its token only if that login is still needed. If the outcome is uncertain, stop and inspect before retrying.
 
 `--credential-store=native|file` selects storage for new profiles. Set
 `"credential_store": "file"` in the user configuration to choose the portable
@@ -1620,28 +1613,27 @@ todoist auth status --no-input
 
 Status does not verify token validity. If profile inspection failed, identify the affected entry before replacing a credential. For pending cleanup, follow the repair instruction for that profile first. A failed inspection of one profile does not mean the default profile needs a new token.
 
-For noninteractive login, keep the same configuration and base URL on every command. Clear `TODOIST_TOKEN` in this shell. Inspect the complete profile report even when a row fails inspection (exit 3). The following uses `jq` to keep each name JSON-quoted alongside its error and recovery state, including names with embedded newlines.
+### Inspect stored profiles
+
+For noninteractive login, keep the same trusted configuration and verified base URL on every command. Clear `TODOIST_TOKEN` in this shell. Read the original JSON report with its quoted names, errors and recovery states together.
 
 ```bash
-(
-  code=0
-  report=$(todoist profile list --json) || code=$?
-  case "$code" in 0|3) ;; *) exit "$code" ;; esac
-  [ -n "$report" ] || exit 1
-  printf '%s\n' "$report" | jq -ecs '
-    if length != 1 or (.[0].profiles | type) != "array" then error("Missing profile report") else .[0].profiles end |
-    if all(.[]; (.profile | type == "string" and length > 0)) then . else error("Invalid profile name") end |
-    length, (.[] | {profile, error, recovery})'
-)
+todoist profile list --json
 ```
 
-The first line is the profile count. Stop if the report is missing or unreadable. Use the literal profile name for `AFFECTED_PROFILE`. For example, JSON `"team\\west"` means `AFFECTED_PROFILE='team\west'`. Stop if you cannot reproduce the exact name. Check it against the complete quoted name from `todoist profile list` before replacing a stored credential.
+- Require one complete report with a `profiles` array. An empty array is valid only on exit 0. Exit 3 requires at least one row with an `error` containing a code and message. Stop on any other failure, missing output or malformed data.
+- Each entry must have a nonempty string `profile`, a Boolean `configured` and a `recovery` string (empty, `cleanup` or `rollback`). A healthy row omits `error`. Stop if errors and exit status disagree.
+- Read the literal name with a JSON parser. For example, `jq -r '.'` decodes a single quoted JSON string on standard input. Supply just the `profile` value, including its quotes and escapes. Stop if the name contains control characters or you cannot reproduce it exactly.
+
+### Noninteractive login
+
+Use the literal profile name for `AFFECTED_PROFILE`. For example, JSON `"team\\west"` means `AFFECTED_PROFILE='team\west'`. Stop if you cannot reproduce the exact name. Check it against the complete quoted name from `todoist profile list` before replacing a stored credential.
 
 ```bash
 todoist profile current --profile "${AFFECTED_PROFILE:?Name the affected profile}"
 ```
 
-Stop on a name mismatch or corrupt or inaccessible storage. Coordinate all changes to this profile from inspection through save. A name check cannot prevent another login from overwriting the same credential. If any profile in the directory has pending cleanup or rollback, [repair the original interrupted profile](#credential-storage-and-recovery) even if it is absent from the list, then repeat the checks before login. Proceed only in one of these cases.
+Stop on a name mismatch or corrupt or inaccessible storage. Coordinate all changes to this profile from inspection through save. A name check cannot prevent another login from overwriting the same credential. If any profile in the directory has pending cleanup or rollback, [repair the original interrupted profile](#credential-storage-and-recovery) even if it is absent from the list, then verify whether the login already committed. Skip login if the intended credential is active. Proceed only in one of these cases.
 
 - **New profile** — the exact name is absent from the complete list and `profile current` reports `PROFILE_NOT_FOUND` (exit 4).
 - **Replacement** — you confirmed the existing profile and intend to replace its token. A targeted login can also repair `AUTH_METADATA_INVALID` or `AUTH_METADATA_UNSUPPORTED` (exit 3) on that entry if the credential file is structurally readable.
@@ -1657,8 +1649,7 @@ Protect `token.txt` as a secret and include only the token. This command **creat
 todoist auth login --profile "${AFFECTED_PROFILE:?Name the affected profile}" --credential-store=native --no-input --token-stdin < token.txt
 ```
 
-An existing native
-profile needs a supported native build; the login flag does not migrate it and
+On exit 3, [check for committed cleanup](#credential-storage-and-recovery) before any retry. An existing native profile needs a supported native build. The login flag does not migrate it and
 migration requires access to the original credential. See [credential storage
 and recovery](#credential-storage-and-recovery). Rejected manual login leaves
 stored credentials unchanged. An API 401 during a multi-action command does not
