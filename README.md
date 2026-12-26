@@ -33,19 +33,23 @@ Run the checkout binary with `./todoist` from this directory. The examples below
 
 ### Quickstart
 
-Run `todoist profile list` to see saved credential profiles. Choose an existing name to reuse, or an unused name for a new login. If the list reports errors, [resolve them](#errors-and-recovery) first.
-
-In a fresh terminal, replace `personal` below with your chosen name. These settings apply to the rest of this shell session. `TODOIST_TOKEN` overrides saved credentials even with `--profile`, so clear it before verifying or using a saved profile.
+Start in a fresh terminal with your intended configuration. Keep the same shell, directory and configuration paths throughout this walkthrough. `TODOIST_TOKEN` overrides saved credentials even with `--profile`, so clear it in this shell before listing profiles.
 
 ```sh
 unset TODOIST_TOKEN
-export TODOIST_PROFILE=personal
+todoist profile list
+```
+
+If the list reports errors, [resolve them](#errors-and-recovery) first. Choose an existing credential profile to reuse or an unused name for a new login. Replace `personal` with that name, keeping the single quotes around it. For names containing an apostrophe, use your shell’s literal quoting rules.
+
+```sh
+export TODOIST_PROFILE='personal'
 ```
 
 **Skip login for an existing profile.** Login can replace its saved credential. For a new name, paste your personal API token from Todoist settings into the hidden prompt. Login verifies the token before saving it. Supported macOS builds default to Keychain. A user setting of `credential_store=file` selects plaintext storage. For other platforms or builds without cgo, see [credential storage and recovery](#credential-storage-and-recovery).
 
 ```sh
-todoist --profile "$TODOIST_PROFILE" auth login
+todoist --profile "${TODOIST_PROFILE:?Choose a profile first}" auth login
 ```
 
 Continue in the same terminal. Check the selection with `todoist profile current` and the storage backend with `todoist auth status`. Stop if the profile or credential source differs from what you intended.
