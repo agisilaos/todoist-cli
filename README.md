@@ -40,7 +40,10 @@ unset TODOIST_TOKEN
 todoist profile list
 ```
 
-If the list reports errors, [resolve them](#errors-and-recovery) first. Choose an existing credential profile to reuse or an unused name for a new login. Replace `personal` with that name, keeping the single quotes around it. For names containing an apostrophe, use your shell’s literal quoting rules.
+- If any row reports an error, stop and inspect that profile. For pending recovery, follow the printed profile-specific `auth repair` command and list profiles again before login.
+- Reuse only an entry with `configured=true`, no error and no pending recovery. For a new login, choose a name absent from the list.
+
+Replace `personal` with that name, keeping the single quotes around it. For names containing an apostrophe, use your shell’s literal quoting rules.
 
 ```sh
 export TODOIST_PROFILE='personal'
@@ -82,7 +85,7 @@ todoist task list --all-projects --all
 
 ### Capture a task
 
-This creates a real task in Todoist. Check the receipt for the destination and the due date Todoist inferred from your text.
+If `todoist auth status` reports `writes blocked`, skip this step. With write access, this creates a real task in Todoist. Check the receipt for the destination and the due date Todoist inferred from your text.
 
 ```sh
 todoist add "Review PR 42 today"
@@ -1573,11 +1576,12 @@ switching back to a stored credential. Inspect selection offline with:
 todoist auth status --no-input
 ```
 
-Status does not verify token validity. For noninteractive login, provide a secret
-file containing only the token:
+Status does not verify token validity. If profile inspection failed, identify the affected entry before replacing a credential. For pending cleanup, follow the repair instruction for that profile first. A failed inspection of one profile does not mean the default profile needs a new token.
+
+For a deliberate noninteractive replacement, set `AFFECTED_PROFILE` to the exact name you reviewed and supply a private file containing only the token. This overwrites that profile’s credential on success.
 
 ```bash
-todoist auth login --no-input --token-stdin < token.txt
+todoist --profile "${AFFECTED_PROFILE:?Name the affected profile}" auth login --no-input --token-stdin < token.txt
 ```
 
 Protect `token.txt` as a secret. For a **new or file-backed profile** requiring
