@@ -33,11 +33,15 @@ Run the checkout binary with `./todoist` from this directory. The examples below
 
 ### Quickstart
 
-If you already have a working profile, skip login. Otherwise copy your personal API token from Todoist settings and paste it into the hidden prompt. Login verifies it with Todoist and saves it in Keychain for a new macOS profile. On other platforms, see [credential storage and recovery](#credential-storage-and-recovery) first.
+Already signed in? Run `todoist profile current` to check the selected credential profile. To choose another, add `--profile NAME` before the command. `TODOIST_TOKEN` overrides profile selection. Skip login if the intended credential is active.
+
+For a new profile, copy your personal API token from Todoist settings and paste it into the hidden prompt. Login verifies the token before saving it. Supported macOS builds default to Keychain. A user setting of `credential_store=file` selects plaintext storage. On other platforms or builds without cgo, see [credential storage and recovery](#credential-storage-and-recovery) first.
 
 ```sh
 todoist auth login
 ```
+
+Check the storage backend reported by `todoist auth status` before continuing.
 
 Read your Inbox, including tasks without due dates.
 
@@ -49,12 +53,19 @@ Look for task titles and full IDs. An empty Inbox is valid. If login fails, chec
 
 ### Choose a view
 
-| What you need | Command |
-|---|---|
-| All Inbox tasks | `todoist inbox` |
-| Due today and overdue across projects | `todoist today` |
-| Today and the next six days in UTC, excluding overdue tasks | `todoist upcoming` |
-| All active tasks across projects | `todoist task list --all-projects --all` |
+```bash
+# All Inbox tasks, including undated tasks
+todoist inbox
+
+# Due today and overdue across projects
+todoist today
+
+# Today and the next six days in UTC, excluding overdue tasks
+todoist upcoming
+
+# All active tasks across projects
+todoist task list --all-projects --all
+```
 
 `todoist task list` defaults to one page of the Inbox. `--all-projects` changes the scope and `--all` fetches every page. The three shortcuts fetch every page. If the Inbox cannot be resolved, `inbox` and the default `task list` stop with an error. See the [everyday overview](#everyday-overview) for sample results.
 
@@ -183,7 +194,7 @@ todoist auth login --token-stdin < token.txt
 TODOIST_TOKEN=... todoist task list
 ```
 
-New profiles use macOS Keychain by default. Explicit portable file storage uses `~/.config/todoist/credentials.json` with `0600` permissions. Set `TODOIST_TOKEN` to override stored tokens. See [credential storage and recovery](#credential-storage-and-recovery) for other platforms and migration.
+New profiles default to native storage unless you select file storage. Supported macOS builds use Keychain. Explicit portable file storage uses `~/.config/todoist/credentials.json` with `0600` permissions. Set `TODOIST_TOKEN` to override stored tokens. See [credential storage and recovery](#credential-storage-and-recovery) for other platforms and migration.
 
 For read-only OAuth access:
 
@@ -289,7 +300,7 @@ and [security policy](SECURITY.md) for recovery and native-test boundaries.
 ## Credential profiles
 
 <details>
-<summary>Choose and switch accounts</summary>
+<summary>Choose and switch credential profiles</summary>
 
 A credential profile is a named grant, not a Todoist account. Multiple profiles
 can belong to the same account. Profile commands report stored metadata offline;
@@ -1673,12 +1684,29 @@ todoist task list --completed --since "monday" --json
 
 Each command below changes Todoist. Run only the operation you intend. Replace `TASK_ID` with a [task ID](#finding-ids) and use your own project and section names.
 
-| Action | Command |
-|---|---|
-| Add a task from standard input | `echo "Write release notes" \| todoist task add --content -` |
-| Move a task | `todoist task move --id TASK_ID --project "Side Projects" --section "Backlog"` |
-| Create a favorite label | `todoist label add --name focus --favorite` |
-| Add a comment | `todoist comment add --task TASK_ID --content "Need QA sign-off"` |
+Add a task from standard input.
+
+```bash
+echo "Write release notes" | todoist task add --content -
+```
+
+Move a task.
+
+```bash
+todoist task move --id TASK_ID --project "Side Projects" --section "Backlog"
+```
+
+Create a favorite label.
+
+```bash
+todoist label add --name focus --favorite
+```
+
+Add a comment.
+
+```bash
+todoist comment add --task TASK_ID --content "Need QA sign-off"
+```
 
 ## Limits (from Todoist docs)
 
@@ -1724,7 +1752,9 @@ Run `make verify` (the `make check` alias) while developing. Release settings ar
 kept in `scripts/release-config.sh`; copied helpers are pinned and checked locally.
 See [release recovery](docs/release-recovery.md) after an interrupted publication.
 
-Run `make changelog-context VERSION=vX.Y.Z` to gather commit and pull request evidence. Review and commit the new changelog section. Check the exact release candidate even if an earlier commit passed CI.
+Ask an agent to run `make changelog-context VERSION=vX.Y.Z` and use the evidence to draft the new top section of [CHANGELOG.md](CHANGELOG.md). Have a human review the section, then commit it.
+
+From a clean macOS checkout of the default branch, run the [disposable-Keychain test](SECURITY.md#isolated-native-tests) and cross-compile the portable builds for macOS, Linux and Windows. Follow the [release guide](RELEASING.md#native-credential-adapter) and check the exact candidate even if an earlier commit passed CI.
 
 ```sh
 make release-check VERSION=vX.Y.Z
