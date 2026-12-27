@@ -1,5 +1,6 @@
 """Exercise landing and refusal paths without a network, credentials or a real review."""
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
 from pathlib import Path
 import shutil
@@ -174,7 +175,17 @@ print(args[-1])
 
     def intercept_git(self, **settings):
         wrapper = self.home / "git"
-        wrapper.write_text("""#!/usr/bin/env python3
+        # Each interception below requires one of these arguments. Let the
+        # many other Git invocations skip Python startup entirely.
+        wrapper.write_text("""#!/bin/sh
+for arg do
+    case "$arg" in
+        push|fetch|move|--cached) exec python3 "$0.py" "$@" ;;
+    esac
+done
+exec "$SESSION_TEST_REAL_GIT" "$@"
+""")
+        wrapper.with_suffix(".py").write_text("""
 import os
 from pathlib import Path
 import subprocess
@@ -803,5 +814,42 @@ os.execv(git, [git, *args])
         self.assertIn(f"{self.work}: orphan.txt", self.session("overlaps", "orphan.txt"))
 
 
+def case_names(suite):
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            yield from case_names(test)
+        else:
+            yield test.id().split(".", 1)[1]
+
+
+def run_shard(names):
+    return subprocess.run([sys.executable, __file__, *names], stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True)
+
+
+def run_parallel():
+    # Keep unittest's fixture handling and failure reporting in each child.
+    # Each test creates its own repositories, log directory and environment.
+    suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
+    names = list(case_names(suite))
+    cpu_count = getattr(os, "process_cpu_count", os.cpu_count)
+    # More than 12 concurrent Git-heavy workers added CPU time without a wall-time gain.
+    workers = min(12, cpu_count() or 1, len(names))
+    if not workers:
+        sys.exit("No session tests found")
+    shards = [names[i::workers] for i in range(workers)]
+    failed = False
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for future in as_completed([pool.submit(run_shard, shard) for shard in shards]):
+            result = future.result()
+            sys.stderr.write(result.stdout)
+            if result.returncode:
+                failed = True
+    print(f"{len(names)} session tests across {workers} workers", file=sys.stderr)
+    return int(failed)
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 1:
+        sys.exit(run_parallel())
     unittest.main()
