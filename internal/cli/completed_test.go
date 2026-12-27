@@ -16,7 +16,11 @@ import (
 func TestCompletedCommandUsesCompletionDateEndpointByDefault(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/tasks/completed/by_completion_date" {
-			t.Fatalf("unexpected path: %s", r.URL.Path)
+			t.Errorf("unexpected path: %s", r.URL.Path)
+		}
+		q := r.URL.Query()
+		if q.Get("project_id") != "p1" || q.Get("section_id") != "s1" || q.Get("parent_id") != "t2" || q.Get("filter_query") != "@work" {
+			t.Errorf("completed selection lost: %v", q)
 		}
 		_, _ = w.Write([]byte(`{"items":[{"id":"t1","content":"Done"}],"next_cursor":""}`))
 	}))
@@ -31,7 +35,8 @@ func TestCompletedCommandUsesCompletionDateEndpointByDefault(t *testing.T) {
 		Client: api.NewClient(ts.URL, "token", time.Second, authorization.Resolve(nil, "credentials", true)),
 		Config: config.Config{TimeoutSeconds: 2},
 	}
-	if err := completedCommand(ctx, nil); err != nil {
+	args := []string{"--project", "id:p1", "--section", "id:s1", "--parent", "t2", "--filter", "@work"}
+	if err := completedCommand(ctx, args); err != nil {
 		t.Fatalf("completedCommand: %v", err)
 	}
 	if out.Len() == 0 {

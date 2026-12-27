@@ -56,6 +56,7 @@ Notes:
   Inbox lookup failures stop the list; they never select all projects.
   --strict belongs to top-level "todoist add", not "todoist task add".
   Aliases: ls=list, show=view, rm/del=delete.
+  Completed lists reject --id, --label, and --preset. Use --filter to narrow results.
   Completed listing supports YYYY-MM-DD, RFC3339, today/yesterday, weekday names, and "<N> days ago".
   If --completed uses --since without --until, --until defaults to today.
   For bulk actions, plain --filter text is treated as search text when not a Todoist query.

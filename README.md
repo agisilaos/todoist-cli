@@ -666,7 +666,7 @@ List presentation and selection options:
 ```
 --wide    Detailed table (API priority numbering; broad terminal recommended)
 --all-projects    List tasks from all projects (default is Inbox)
---preset today|overdue|next7    Shortcut filters (ignored if --filter set)
+--preset today|overdue|next7    Active task shortcuts (ignored if --filter set)
 --sort due|deadline|priority|added|updated|completed|content|order|none
 --sort-order asc|desc           Direction for an explicit sort across the fetched task selection
 --truncate-width <cols>         Override human output width
@@ -1066,10 +1066,12 @@ review_report`, and the [review contract](docs/review-design.md).
 
 ### Completed
 
-Shortcut for listing completed tasks.
+Shortcut for `todoist task list --completed`. Both commands accept `--filter`,
+`--project`, `--section`, and `--parent`. They reject `--id`, `--label`, and
+`--preset`. For example, use `todoist completed --filter "@work"` for the work label.
 
 ```
-todoist completed [--completed-by completion|due] [--since <date>] [--until <date>] [--project <id|name>] [--section <id|name>] [--filter <query>]
+todoist completed [--completed-by completion|due] [--since <date>] [--until <date>] [--project <id|name>] [--section <id|name>] [--parent <id>] [--filter <query>]
 ```
 
 ### Upcoming

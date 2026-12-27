@@ -90,6 +90,10 @@ Active `task list` rejects `--filter` or `--preset` combined with project,
 section, parent, label, or task-ID selectors. Put the complete selection in the
 filter or use the separate selectors alone.
 
+Both `task list --completed` and `completed` reject `--id`, `--label`, and
+`--preset` with exit 2 before authentication or API requests. Use `--filter`,
+`--project`, `--section`, or `--parent` to narrow completed tasks.
+
 Single-task mutation commands reject positional references combined with `--id`.
 
 Human active-task lists identify the effective selection, shown count, and page

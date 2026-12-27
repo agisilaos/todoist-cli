@@ -422,7 +422,7 @@ Global flags:
 
 ```text
 Usage:
-  todoist completed [--completed-by completion|due] [--since <date>] [--until <date>] [--project <id|name>] [--section <id|name>] [--filter <query>] [--sort <key>] [--sort-order asc|desc] [--json|--plain|--ndjson|--ids-only]
+  todoist completed [--completed-by completion|due] [--since <date>] [--until <date>] [--project <id|name>] [--section <id|name>] [--parent <id>] [--filter <query>] [--sort <key>] [--sort-order asc|desc] [--json|--plain|--ndjson|--ids-only]
 ```
 
 ## todoist completion

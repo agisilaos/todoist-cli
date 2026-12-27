@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -76,6 +77,18 @@ func taskList(ctx *Context, args []string) error {
 	})
 	if err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
+	}
+	if plan.Mode == "completed" {
+		var unsupported string
+		fs.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "id", "label", "preset":
+				unsupported = f.Name
+			}
+		})
+		if unsupported != "" {
+			return &CodeError{Code: exitUsage, Err: fmt.Errorf("--%s cannot be combined with --completed. Use --filter to narrow completed tasks", unsupported)}
+		}
 	}
 	if plan.Mode == "filter" {
 		for _, selector := range []struct{ name, value string }{
