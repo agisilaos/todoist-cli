@@ -11,6 +11,7 @@ from pathlib import Path
 import pty
 import select
 import signal
+from socketserver import TCPServer
 import subprocess
 import tempfile
 import threading
@@ -112,6 +113,12 @@ class Fixture:
 @contextmanager
 def serve(fixture):
     class BoundedServer(HTTPServer):
+        def server_bind(self):
+            # HTTPServer reverse-resolves even a numeric loopback address.
+            # The fixture only needs the address and ephemeral port from bind.
+            TCPServer.server_bind(self)
+            self.server_name, self.server_port = self.server_address
+
         def get_request(self):
             connection, address = super().get_request()
             connection.settimeout(2)

@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from urllib.request import urlopen
 
 sys.dont_write_bytecode = True
@@ -43,6 +44,11 @@ class HarnessTests(unittest.TestCase):
             with self.assertRaisesRegex(workflow.CheckFailure, 'missing prompt'):
                 workflow.run([sys.executable, '-c', 'print("different prompt")'], directory,
                              os.environ, [('expected prompt', 'yes')], timeout=2)
+
+    def test_fixture_binds_without_reverse_dns(self):
+        with patch('socket.gethostbyaddr', side_effect=AssertionError('unexpected reverse DNS')):
+            with workflow.serve(workflow.Fixture()) as url:
+                self.assertRegex(url, r'^http://127[.]0[.]0[.]1:[1-9][0-9]*$')
 
     def test_fixture_closes_on_failure(self):
         fixture = workflow.Fixture()
