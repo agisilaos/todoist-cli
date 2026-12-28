@@ -7,15 +7,7 @@ func completedCommand(ctx *Context, args []string) error {
 		printCompletedHelp(ctx.Stdout)
 		return nil
 	}
-	for _, arg := range args {
-		if arg == "--completed" {
-			return taskList(ctx, args)
-		}
-	}
-	listArgs := make([]string, 0, len(args)+1)
-	listArgs = append(listArgs, "--completed")
-	listArgs = append(listArgs, args...)
-	return taskList(ctx, listArgs)
+	return taskList(ctx, append([]string{"--completed"}, args...))
 }
 
 func printCompletedHelp(out interface{ Write([]byte) (int, error) }) {

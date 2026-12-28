@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -63,5 +65,42 @@ func TestCompletedCommandSupportsByDue(t *testing.T) {
 	}
 	if err := completedCommand(ctx, []string{"--completed-by", "due"}); err != nil {
 		t.Fatalf("completedCommand: %v", err)
+	}
+}
+
+func TestCompletedShortcutParsesFlagShapedValues(t *testing.T) {
+	const history = "/tasks/completed/by_completion_date"
+	for _, tc := range []struct {
+		args               []string
+		path, cursor, want string
+	}{
+		{[]string{"--cursor", "--completed"}, history, "--completed", "done\n"},
+		{[]string{"--cursor=--completed"}, history, "--completed", "done\n"},
+		{[]string{"--", "--completed"}, history, "", "done\n"},
+		{[]string{"--completed=false", "--completed", "--completed=true"}, history, "", "done\n"},
+		{[]string{"--completed", "--completed=false", "--all-projects"}, "/tasks", "", "active\n"},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != tc.path || r.URL.Query().Get("cursor") != tc.cursor {
+					t.Errorf("got %s, want %s with cursor %q", r.URL, tc.path, tc.cursor)
+					http.NotFound(w, r)
+					return
+				}
+				if r.URL.Path == history {
+					_, _ = w.Write([]byte(`{"items":[{"id":"done"}]}`))
+				} else {
+					_, _ = w.Write([]byte(`{"results":[{"id":"active"}]}`))
+				}
+			}))
+			defer server.Close()
+			values := map[string]string{"TODOIST_TOKEN": "synthetic", "TODOIST_BASE_URL": server.URL}
+			env := Environment{Getenv: func(key string) string { return values[key] }}
+			args := append([]string{"completed", "--ids-only"}, tc.args...)
+			code, out, errOut := executeAuthorizationWithEnvironment(t, filepath.Join(t.TempDir(), "config.json"), env, args...)
+			if code != 0 || out != tc.want || errOut != "" {
+				t.Fatalf("exit=%d stdout=%q stderr=%q, want %q", code, out, errOut, tc.want)
+			}
+		})
 	}
 }

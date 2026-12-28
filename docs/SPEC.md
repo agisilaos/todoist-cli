@@ -90,6 +90,10 @@ Active `task list` rejects `--filter` or `--preset` combined with project,
 section, parent, label, or task-ID selectors. Put the complete selection in the
 filter or use the separate selectors alone.
 
+The `completed` shortcut parses its arguments as `task list --completed` does.
+For example, `--cursor --completed` and `--cursor=--completed` both pass the
+literal cursor `--completed` to completed history.
+
 Both `task list --completed` and `completed` reject `--id`, `--label`, and
 `--preset` with exit 2 before authentication or API requests. Use `--filter`,
 `--project`, `--section`, or `--parent` to narrow completed tasks.
