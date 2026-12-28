@@ -20,6 +20,7 @@ func TestResolvePlannerCmd(t *testing.T) {
 func TestAgentPlannerShowJSON(t *testing.T) {
 	var buf bytes.Buffer
 	ctx := &Context{
+		Getenv: func(string) string { return "" },
 		Stdout: &buf,
 		Mode:   output.ModeJSON,
 		Config: config.Config{PlannerCmd: "foo"},

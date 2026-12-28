@@ -105,6 +105,7 @@ func TestReadPlanFileNotFoundReturnsUsageError(t *testing.T) {
 
 func TestRunPlannerMissingPlannerGuidance(t *testing.T) {
 	ctx := &Context{
+		Getenv: func(string) string { return "" },
 		Config: config.Config{TimeoutSeconds: 10},
 		Now:    time.Now,
 	}

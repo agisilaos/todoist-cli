@@ -128,7 +128,10 @@ func TestCheckCredentialsWarnsOnInsecurePermissions(t *testing.T) {
 }
 
 func TestCheckPlannerSetupWarnsOnMissingBinary(t *testing.T) {
-	ctx := &Context{Config: config.Config{PlannerCmd: "totally-missing-planner-bin --flag"}}
+	ctx := &Context{
+		Getenv: func(string) string { return "" },
+		Config: config.Config{PlannerCmd: "totally-missing-planner-bin --flag"},
+	}
 	check := checkPlannerSetup(ctx)
 	if check.Status != "warn" {
 		t.Fatalf("expected warn status, got %#v", check)
