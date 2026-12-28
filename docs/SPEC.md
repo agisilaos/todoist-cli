@@ -236,6 +236,9 @@ todoist notification read (<id> | --id <id> | --all --yes)
 todoist notification unread (<id> | --id <id>)
 ```
 
+If `--limit` exceeds the notifications remaining after `--offset`, the list returns
+all remaining notifications without a next-page notice.
+
 ### Activity command
 
 ```

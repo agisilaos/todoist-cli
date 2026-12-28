@@ -67,10 +67,7 @@ func List(items []api.Notification, in ListInput) (ListResult, error) {
 	if offset >= total {
 		return ListResult{Items: []api.Notification{}, Total: total, Offset: offset, Limit: limit, HasMore: false}, nil
 	}
-	end := offset + limit
-	if end > total {
-		end = total
-	}
+	end := offset + min(limit, total-offset)
 	return ListResult{
 		Items:   filtered[offset:end],
 		Total:   total,
