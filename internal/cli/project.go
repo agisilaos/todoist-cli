@@ -625,7 +625,10 @@ func writeProjectCollaborators(ctx *Context, collaborators []api.Collaborator, c
 	}
 	rows := make([][]string, 0, len(collaborators))
 	for _, c := range collaborators {
-		rows = append(rows, []string{c.ID, c.Name, c.Email})
+		rows = append(rows, []string{cleanCell(c.ID), cleanCell(c.Name), cleanCell(c.Email)})
+	}
+	if ctx.Mode == output.ModePlain {
+		return output.WritePlain(ctx.Stdout, rows)
 	}
 	return output.WriteTable(ctx.Stdout, []string{"ID", "Name", "Email"}, rows)
 }

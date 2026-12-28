@@ -455,7 +455,8 @@ var leafHelpPages = map[string]commandHelp{
   --limit <n>                       Limit
   --all                             Fetch all pages`,
 		examples: `  todoist project collaborators "Home" --json`,
-		notes:    `  Quote multiword names. Use --all or the returned cursor for more collaborators.`,
+		notes: `  Quote multiword names. Use --all or the returned cursor for more collaborators.
+  Plain and redirected output use headerless TSV (user ID, name, email).`,
 		globals: `  --no-input            Disable prompts
   --ids-only            Print one raw ID per result`,
 	},
@@ -574,7 +575,8 @@ var leafHelpPages = map[string]commandHelp{
 	"workspace list": {
 		usage:    ``,
 		examples: `  todoist workspace list --json`,
-		notes:    `  Use workspace IDs with project creation or project move.`,
+		notes: `  Use workspace IDs with project creation or project move.
+  Plain and redirected output use headerless TSV (workspace ID, name, role, plan).`,
 		globals: `  --no-input            Disable prompts
   --ids-only            Print one raw ID per result`,
 	},

@@ -372,6 +372,7 @@ ID. Structured ambiguity enrichment requires a separate compatibility decision.
   devices such as `/dev/null` do not enable prompts or select
   automatic human output. Real terminals retain their interactive behavior.
 - Human default for TTY; `--plain` (tab-separated) for stable text.
+- Plain and redirected `project collaborators` output uses headerless TSV with user ID, name and email. `workspace list` uses workspace ID, name, role and plan. Both lists trim field edges and replace embedded tabs and line breaks with spaces. Empty lists emit no rows.
 - Plain and redirected filter lists emit headerless TSV: ID, name, query, color and favorite (`yes` or empty).
 - `--json` emits raw arrays/objects; empty lists are `[]`, never `null`. `--ndjson` emits one JSON object per line. Single-task views, mutation acknowledgements, dry runs, doctor reports, and agent/planner results emit one record with the same payload as `--json`. Completion script generation still emits shell source.
 - `--ids-only` is an additive machine output contract: one raw, opaque ID followed by LF per result, without headings, metadata, quoting, or empty-state text. Empty results emit zero stdout bytes.

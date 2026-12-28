@@ -1489,6 +1489,9 @@ context would require a separate compatibility decision.
 - TTY active-task lists use the [everyday overview](#everyday-overview). Other resource lists, completed history, and saved `filter show` retain their tables. Task creation uses the [capture receipt](#capture-feedback-and-corrections), except with `--quiet`.
 - Non-TTY defaults to `--plain` (tab-separated, no headers), with the existing
   [task-detail exceptions](#task-detail).
+- `project collaborators` and `workspace list` now follow this rule for
+  `--plain` and redirected output. Scripts that skipped two header lines or
+  parsed padded columns should read tab-separated fields from the first row.
 - `--json` ordinarily outputs raw resource arrays/objects. Expanded task views and accepted-write fallbacks use the separate contracts described in [task editing](#editing-tasks-and-preserving-recurrence). JSON and NDJSON lists report remaining pages on stderr with `--cursor` or `--offset` continuation hints; use `--all` where supported to fetch every page.
 - `--ndjson` outputs one JSON object per line for resource lists. Single-task views, mutation acknowledgements, dry runs, auth results, doctor reports, and agent/planner results emit one record with the same payload as `--json`. Completion script generation still emits shell source.
 - `--task-output-version 2` selects the [faithful task-resource contract](docs/task-data-fidelity.md)

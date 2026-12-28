@@ -59,7 +59,10 @@ func writeWorkspaceList(ctx *Context, workspaces []api.Workspace) error {
 	}
 	rows := make([][]string, 0, len(workspaces))
 	for _, w := range workspaces {
-		rows = append(rows, []string{w.ID, w.Name, w.Role, w.Plan})
+		rows = append(rows, []string{cleanCell(w.ID), cleanCell(w.Name), cleanCell(w.Role), cleanCell(w.Plan)})
+	}
+	if ctx.Mode == output.ModePlain {
+		return output.WritePlain(ctx.Stdout, rows)
 	}
 	return output.WriteTable(ctx.Stdout, []string{"ID", "Name", "Role", "Plan"}, rows)
 }

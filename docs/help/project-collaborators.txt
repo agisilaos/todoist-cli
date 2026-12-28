@@ -15,6 +15,7 @@ Global flags:
 
 Notes:
   Quote multiword names. Use --all or the returned cursor for more collaborators.
+  Plain and redirected output use headerless TSV (user ID, name, email).
 
 Examples:
   todoist project collaborators "Home" --json

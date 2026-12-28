@@ -14,6 +14,7 @@ Global flags:
 
 Notes:
   Use workspace IDs with project creation or project move.
+  Plain and redirected output use headerless TSV (workspace ID, name, role, plan).
 
 Examples:
   todoist workspace list --json
