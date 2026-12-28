@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -10,6 +12,8 @@ import (
 	"github.com/agisilaos/todoist-cli/internal/credentials"
 	"github.com/agisilaos/todoist-cli/internal/output"
 )
+
+var errPlannerCmdRequiresSet = errors.New("--cmd requires --set")
 
 func agentPlanner(ctx *Context, args []string) error {
 	fs := newFlagSet("agent planner")
@@ -22,11 +26,9 @@ func agentPlanner(ctx *Context, args []string) error {
 	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
-	if help || (!set && cmd != "") {
+	if help {
 		printAgentPlannerHelp(ctx.Stdout)
-		if help {
-			return nil
-		}
+		return nil
 	}
 	if set {
 		if cmd == "" {
@@ -40,6 +42,15 @@ func agentPlanner(ctx *Context, args []string) error {
 		}
 		fmt.Fprintf(ctx.Stdout, "Planner command set to: %s\n", cmd)
 		return nil
+	}
+	var hasCmd bool
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "cmd" {
+			hasCmd = true
+		}
+	})
+	if hasCmd {
+		return &CodeError{Code: exitUsage, Err: errPlannerCmdRequiresSet}
 	}
 	effective, source := resolvePlannerCmd(ctx, "", true)
 	if ctx.Mode == output.ModeJSON || ctx.Mode == output.ModeNDJSON {

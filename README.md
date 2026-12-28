@@ -1286,7 +1286,7 @@ todoist agent status
 - Human apply/run output includes a summary block (ok/failed/skipped replay), destructive-action count, per-action-type counts, and final outcome.
 - Recoverable action preparation failures are reported in `--on-error=continue` results before later actions proceed. The failed action is not dispatched.
 - `--plan-version` enforces expected plan.version (default 1). Unknown versions are rejected.
-- `agent planner` shows/sets the planner command (uses config/planner_cmd or TODOIST_PLANNER_CMD).
+- `agent planner` and `planner` show the effective planner command. To change it, pass `--set` and `--cmd` together.
 - Setting the planner changes only `planner_cmd` in the user configuration, preserving unrelated and unknown fields without saving project or environment overrides.
 - `agent run` combines plan + apply for automation (cron/launchd).
 - Planner timeouts and caller cancellation stop the owned Unix shell process group. Waiting for inherited output streams is bounded, including when the shell exits before its children.

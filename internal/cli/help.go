@@ -525,6 +525,7 @@ func printAgentPlannerHelp(out interface{ Write([]byte) (int, error) }) {
   todoist agent planner --set --cmd "<command>"  # set planner command
 
 Notes:
+  Use --set and --cmd together to change the planner command.
   Sources (priority): --planner flag > TODOIST_PLANNER_CMD env > config.planner_cmd > none.
 `)
 }

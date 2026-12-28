@@ -179,7 +179,8 @@ func writeError(ctx *Context, err error) {
 	}
 	var skillErr *skillinstall.Error
 	isSkillError := errors.As(err, &skillErr)
-	if ctx.Mode == output.ModeJSON || ctx.Mode == output.ModeIDsOnly || (ctx.Mode == output.ModeNDJSON && isSkillError) {
+	structuredNDJSON := ctx.Mode == output.ModeNDJSON && (isSkillError || errors.Is(err, errPlannerCmdRequiresSet))
+	if ctx.Mode == output.ModeJSON || ctx.Mode == output.ModeIDsOnly || structuredNDJSON {
 		details := map[string]any(nil)
 		var ambiguousErr *AmbiguousMatchError
 		if errors.As(err, &ambiguousErr) {

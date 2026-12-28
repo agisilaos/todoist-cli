@@ -913,8 +913,8 @@ var leafHelpPages = map[string]commandHelp{
   --set                             Set planner command`,
 		examples: `  todoist agent planner
   todoist agent planner --set --cmd "my-planner"`,
-		notes: `  Without --set, reports the effective planner, including TODOIST_PLANNER_CMD.
-  --set requires --cmd and saves only planner_cmd in the user configuration, preserving other fields and defaults.
+		notes: `  By default, reports the effective planner, including TODOIST_PLANNER_CMD.
+  Use --set and --cmd together to update only planner_cmd in the user configuration.
   The top-level planner command is equivalent. Planner programs are trusted and not sandboxed.`,
 		globals: `  --no-input            Disable prompts`,
 	},

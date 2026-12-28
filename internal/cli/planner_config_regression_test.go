@@ -103,3 +103,26 @@ func TestPlannerInspectionReportsEnvironmentOverride(t *testing.T) {
 		}
 	}
 }
+
+func TestPlannerCommandRequiresSet(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	path := filepath.Join(dir, "config.json")
+	env := Environment{Getenv: func(string) string { return "" }}
+	for _, command := range [][]string{{"planner"}, {"agent", "planner"}} {
+		for _, mode := range []string{"--json", "--ndjson"} {
+			for _, flags := range [][]string{{"--cmd", "test"}, {"--cmd="}} {
+				args := append([]string{mode}, command...)
+				args = append(args, flags...)
+				code, out, errOut := executeAuthorizationWithEnvironment(t, path, env, args...)
+				var failure struct{ Error string }
+				if code != exitUsage || out != "" || json.Unmarshal([]byte(errOut), &failure) != nil || failure.Error != "--cmd requires --set" {
+					t.Errorf("%v: exit=%d stdout=%q stderr=%q", args, code, out, errOut)
+				}
+			}
+		}
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("unexpected configuration changes: entries=%v err=%v", entries, err)
+	}
+}
