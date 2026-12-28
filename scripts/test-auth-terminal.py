@@ -78,21 +78,28 @@ def check_login(binary, scratch, probe_url, name, token, input_bytes):
                 break
         if process.poll() is None:
             raise AssertionError('login did not finish')
-        assert sent, 'login did not prompt'
+        if not sent:
+            raise AssertionError('login did not prompt')
         restored = termios.tcgetattr(slave)
         # macOS may set its transient pending-input flag when canonical mode resumes.
         initial[3] &= ~getattr(termios, 'PENDIN', 0)
         restored[3] &= ~getattr(termios, 'PENDIN', 0)
-        assert restored == initial, 'terminal settings were not restored'
+        if restored != initial:
+            raise AssertionError('terminal settings were not restored')
         credential_path = config.parent / 'credentials.json'
         if token:
-            assert token not in captured, 'login echoed the secret'
-            assert process.returncode == 0, 'login failed'
+            if token in captured:
+                raise AssertionError('login echoed the secret')
+            if process.returncode != 0:
+                raise AssertionError('login failed')
             credential = json.loads(credential_path.read_text())['profiles']['default']
-            assert credential['token'] == token.decode(), 'login did not store the supplied token'
+            if credential['token'] != token.decode():
+                raise AssertionError('login did not store the supplied token')
         else:
-            assert process.returncode != 0, 'empty terminal input unexpectedly succeeded'
-            assert not credential_path.exists(), 'empty input created credentials'
+            if process.returncode == 0:
+                raise AssertionError('empty terminal input unexpectedly succeeded')
+            if credential_path.exists():
+                raise AssertionError('empty input created credentials')
     finally:
         if process.poll() is None:
             process.kill()

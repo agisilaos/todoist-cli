@@ -53,8 +53,10 @@ Todoist testing or per-task consumer review is part of this gate.
 - Existing `make test`, `make vet`, `make fmt-check`, `make coverage-check`,
   `make docs-check`, and `make check-help` remain available for focused work.
   `coverage-check` runs the full Go suite and enforces the two coverage floors.
-- `make auth-terminal-check` runs the credential-free terminal smoke test;
-  `make mod-check` checks module consistency without rewriting `go.mod` or
+- `make auth-terminal-check` runs the credential-free terminal smoke test and
+  guards against assertions that `python3 -O` would remove from the authentication,
+  recovery and task-editing harnesses.
+- `make mod-check` checks module consistency without rewriting `go.mod` or
   `go.sum`. If metadata has drifted, run `go mod tidy` and review the changes.
 - For review/replay persistence changes, run
   `go test ./internal/cli -run '^(TestReview|TestReplayStore|TestApplyActions)'`.

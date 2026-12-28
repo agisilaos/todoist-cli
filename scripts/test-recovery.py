@@ -67,7 +67,8 @@ def run(binary, scratch, env, args, data=None):
     result = subprocess.run([str(binary), *args], cwd=scratch, env=env,
                             input=data, capture_output=True, text=True, timeout=15)
     record(args, result.returncode, result.stdout, result.stderr)
-    assert TOKEN not in result.stdout + result.stderr, 'credential leaked'
+    if TOKEN in result.stdout + result.stderr:
+        raise AssertionError('credential leaked')
     return result
 
 
@@ -92,23 +93,33 @@ def interrupted_review(binary, scratch, env, plan, machine, server):
                 if process.poll() is not None:
                     break
                 time.sleep(0.02)
-            assert process.poll() is not None, 'review timed out'
-            assert sent and interrupted, 'fixture did not reach interruption boundary'
+            if process.poll() is None:
+                raise AssertionError('review timed out')
+            if not (sent and interrupted):
+                raise AssertionError('fixture did not reach interruption boundary')
             stdout.seek(0)
             stderr.seek(0)
             out, err = stdout.read().decode(), stderr.read().decode()
             record(args, process.returncode, out, err)
-            assert process.returncode == 1, 'interrupted review exit changed'
-            assert TOKEN not in out + err, 'credential leaked'
-            assert server.writes == 1, 'review duplicated mutation'
+            if process.returncode != 1:
+                raise AssertionError('interrupted review exit changed')
+            if TOKEN in out + err:
+                raise AssertionError('credential leaked')
+            if server.writes != 1:
+                raise AssertionError('review duplicated mutation')
             if machine:
                 report = json.loads(out)
-                assert report['tasks'][0]['actions'][0]['remote_outcome_uncertain']
-                assert 'literal reference:' not in err, 'human advice in machine mode'
+                if not report['tasks'][0]['actions'][0]['remote_outcome_uncertain']:
+                    raise AssertionError('missing uncertain outcome in interrupted review')
+                if 'literal reference:' in err:
+                    raise AssertionError('human advice in machine mode')
             else:
-                assert 'literal reference: "id:fixture-task"' in err
-                assert 'Do not reapply this plan' in err
-                assert 'completed history/activity' in err
+                if 'literal reference: "id:fixture-task"' not in err:
+                    raise AssertionError('missing literal task reference')
+                if 'Do not reapply this plan' not in err:
+                    raise AssertionError('missing warning against reapplying plan')
+                if 'completed history/activity' not in err:
+                    raise AssertionError('missing completed history guidance')
             return json.loads(plan.read_text())
         finally:
             server.release.set()
@@ -145,36 +156,50 @@ def main():
                 # Public route: README setup and command help, then the actual failure.
                 for args in (['--help'], ['review', '--help'], ['task', 'view', '--help']):
                     result = run(binary, scratch, env, args)
-                    assert result.returncode == 0
+                    if result.returncode != 0:
+                        raise AssertionError('help failed')
                 flags = ['--json', '--quiet-json'] if machine else []
                 result = run(binary, scratch, env, ['today', '--no-input', *flags])
-                assert result.returncode == 3 and not result.stdout
+                if result.returncode != 3 or result.stdout:
+                    raise AssertionError('unauthenticated today should fail with exit 3 and empty stdout')
                 if machine:
-                    assert set(json.loads(result.stderr)) == {'error', 'meta'}
+                    if set(json.loads(result.stderr)) != {'error', 'meta'}:
+                        raise AssertionError('unexpected authentication error fields')
                 else:
-                    assert 'auth login --no-input --token-stdin' in result.stderr
+                    if 'auth login --no-input --token-stdin' not in result.stderr:
+                        raise AssertionError('missing noninteractive login guidance')
                 result = run(binary, scratch, env, ['auth', 'login', '--no-input', '--token-stdin', *flags], TOKEN)
-                assert result.returncode == 0
+                if result.returncode != 0:
+                    raise AssertionError('login failed')
                 stored = json.loads((config_dir / 'credentials.json').read_text())
-                assert stored['profiles']['work']['token'] == TOKEN
+                if stored['profiles']['work']['token'] != TOKEN:
+                    raise AssertionError('wrong token stored for work profile')
                 plan_path = config_dir / 'review-plan.json'
                 plan = interrupted_review(binary, scratch, env, plan_path, machine, server)
                 journal = config_dir / 'agent_replay.json'
                 evidence = journal.read_bytes()
-                assert any(c['pending'] for c in json.loads(evidence)['reviews'].values())
+                if not any(c['pending'] for c in json.loads(evidence)['reviews'].values()):
+                    raise AssertionError('interrupted review left no pending evidence')
                 result = run(binary, scratch, env, ['task', 'view', 'id:fixture-task', '--full', '--no-input', *flags])
-                assert result.returncode == 0 and 'Reconciled content' in result.stdout
-                assert server.writes == 1 and journal.read_bytes() == evidence
+                if result.returncode != 0 or 'Reconciled content' not in result.stdout:
+                    raise AssertionError('task inspection missed reconciled content')
+                if server.writes != 1 or journal.read_bytes() != evidence:
+                    raise AssertionError('inspection changed task or replay evidence')
                 # Deliberate negative safety check, not recommended recovery advice.
                 result = run(binary, scratch, env, ['agent', 'apply', '--plan', str(plan_path),
                              '--confirm', plan['confirm_token'], '--no-input', *flags])
-                assert result.returncode == 5 and server.writes == 1
-                assert journal.read_bytes() == evidence and json.loads(plan_path.read_text()) == plan
+                if result.returncode != 5 or server.writes != 1:
+                    raise AssertionError('replaying an uncertain action must stop without a second write')
+                if journal.read_bytes() != evidence or json.loads(plan_path.read_text()) != plan:
+                    raise AssertionError('replay changed evidence or plan')
                 if machine:
-                    assert json.loads(result.stdout)['tasks'][0]['actions'][0]['remote_outcome_uncertain']
-                    assert set(json.loads(result.stderr)) == {'error', 'meta'}
+                    if not json.loads(result.stdout)['tasks'][0]['actions'][0]['remote_outcome_uncertain']:
+                        raise AssertionError('missing uncertain outcome in replay result')
+                    if set(json.loads(result.stderr)) != {'error', 'meta'}:
+                        raise AssertionError('unexpected replay error fields')
                 result = run(binary, scratch, env, ['review', '--no-input', *flags])
-                assert result.returncode == 2 and not result.stdout and server.writes == 1
+                if result.returncode != 2 or result.stdout or server.writes != 1:
+                    raise AssertionError('noninteractive review must fail without writing')
                 print(json.dumps({'mode': 'machine' if machine else 'human', 'mutations': server.writes,
                                   'observed_content': server.task['content'], 'replay_evidence': 'unchanged'}))
         finally:

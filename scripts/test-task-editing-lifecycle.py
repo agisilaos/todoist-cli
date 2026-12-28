@@ -74,11 +74,13 @@ class Fixture:
                 path = urlsplit(self.path).path
                 raw = self.rfile.read(int(self.headers.get('Content-Length', 0)))
                 request_id = self.headers.get('X-Request-Id')
-                assert request_id, 'write missing request ID'
+                if not request_id:
+                    raise AssertionError('write missing request ID')
                 if path == '/sync':
                     form = parse_qs(raw.decode())
                     commands = json.loads(form['commands'][0])
-                    assert form['resource_types'] == ['[]'] and len(commands) == 1
+                    if not (form['resource_types'] == ['[]'] and len(commands) == 1):
+                        raise AssertionError('unexpected sync resources or command count')
                     command = commands[0]
                     fixture.writes.append({'path': path, 'command': command, 'request_id': request_id})
                     task = fixture.tasks[command['args']['id']]
@@ -154,10 +156,13 @@ def main():
             delta = len(fixture.writes) - before
             transcript.extend(['```text', '$ todoist ' + shlex.join(command[1:]), f'exit={result.returncode} writes={delta}', 'stdout:', result.stdout.rstrip(), 'stderr:', result.stderr.rstrip(), '```', ''])
             Path(args.log).write_text('\n'.join(transcript))
-            assert result.returncode == expected, (command, result.stdout, result.stderr)
-            assert delta == writes, (command, delta, writes)
+            if result.returncode != expected:
+                raise AssertionError((command, result.stdout, result.stderr))
+            if delta != writes:
+                raise AssertionError((command, delta, writes))
             if expected == 0:
-                assert not result.stderr, result.stderr
+                if result.stderr:
+                    raise AssertionError(result.stderr)
             elif machine:
                 json.loads(result.stderr)
             return json.loads(result.stdout) if machine and result.stdout else result.stdout
@@ -173,32 +178,43 @@ def main():
         grandchild = run('task', 'add', '--content', 'Consumer grandchild', '--parent', recurring, writes=1)[0]['id']
         sibling = run('task', 'add', '--content', 'Consumer sibling', '--parent', parent, '--order', '2', writes=1)[0]['id']
         task = run('task', 'view', '--id', recurring, '--task-output-version', '2')
-        assert task['description'] == 'Exact notes\n' and task['due']['is_recurring']
+        if not (task['description'] == 'Exact notes\n' and task['due']['is_recurring']):
+            raise AssertionError('description or recurrence lost')
         view = run('task', 'view', '--id', parent, '--include-children', '--sort', 'order', '--task-output-version', '2')
-        assert view['children_complete'] and [t['id'] for t in view['children']] == [recurring, sibling]
-        assert grandchild not in [t['id'] for t in view['children']]
-        assert len([q for q in fixture.reads if 'parent_id=' in q]) == 2
+        if not (view['children_complete'] and [t['id'] for t in view['children']] == [recurring, sibling]):
+            raise AssertionError('child listing incomplete or out of order')
+        if grandchild in [t['id'] for t in view['children']]:
+            raise AssertionError('grandchild appeared among direct children')
+        if len([q for q in fixture.reads if 'parent_id=' in q]) != 2:
+            raise AssertionError('expected two child pages')
         run('task', 'reschedule', '--id', recurring, '--due-date', '2026-10-15', writes=1)
         task = run('task', 'view', '--id', recurring, '--task-output-version', '2')
-        assert task['due'] == {'date': '2026-10-15', 'timezone': None, 'is_recurring': True, 'string': 'every day', 'lang': 'en'}
+        if task['due'] != {'date': '2026-10-15', 'timezone': None, 'is_recurring': True, 'string': 'every day', 'lang': 'en'}:
+            raise AssertionError('rescheduling changed recurring due details')
         run('task', 'update', '--id', recurring, '--clear-labels', '--clear-assignee', '--clear-description', '--clear-deadline', writes=1)
         run('task', 'move', '--id', recurring, '--clear-parent', '--clear-section', writes=1)
         task = run('task', 'view', '--id', recurring, '--task-output-version', '2')
-        assert task['parent_id'] is None and task['section_id'] is None and task['project_id'] == 'project'
-        assert task['description'] == '' and task['labels'] == [] and task['deadline'] is None and task['responsible_uid'] is None
+        if not (task['parent_id'] is None and task['section_id'] is None and task['project_id'] == 'project'):
+            raise AssertionError('unexpected destination after clearing parent and section')
+        if not (task['description'] == '' and task['labels'] == [] and task['deadline'] is None and task['responsible_uid'] is None):
+            raise AssertionError('update failed to clear task fields')
         run('task', 'update', '--id', recurring, '--reference=true', '--order', '0', writes=1)
         task = run('task', 'view', '--id', recurring, '--task-output-version', '2')
-        assert task['content'] == '* Consumer recurring child' and task['child_order'] == 0 and task['reference_item']['is_reference']
+        if not (task['content'] == '* Consumer recurring child' and task['child_order'] == 0 and task['reference_item']['is_reference']):
+            raise AssertionError('reference or order update lost')
         run('task', 'update', '--id', recurring, '--reference=false', writes=1)
         run('task', 'complete', '--id', recurring, '--forever', writes=1)
         run('task', 'view', '--id', recurring, expected=4)
         history = run('completed', '--since', '2026-10-01', '--all', '--task-output-version', '2')
         task = next(t for t in history if t['id'] == recurring)
-        assert task['checked'] and task['due']['is_recurring'] and fixture.tasks[grandchild]['checked']
+        if not (task['checked'] and task['due']['is_recurring'] and fixture.tasks[grandchild]['checked']):
+            raise AssertionError('completion state or recurrence lost')
         due_task = run('task', 'add', '--content', 'Separate due clearing', '--due', 'every day', writes=1)[0]['id']
         run('task', 'update', '--id', due_task, '--clear-due', writes=1)
-        assert run('task', 'view', '--id', due_task, '--task-output-version', '2')['due'] is None
-        assert len(fixture.writes) == 12
+        if run('task', 'view', '--id', due_task, '--task-output-version', '2')['due'] is not None:
+            raise AssertionError('due date was not cleared')
+        if len(fixture.writes) != 12:
+            raise AssertionError('expected 12 lifecycle writes')
         run('task', 'update', '--id', due_task, '--clear-due', '--due', 'today', expected=2)
         run('task', 'view', '--id', 'missing', expected=4)
         run('task', 'move', 'Consumer', '--clear-parent', expected=2)
@@ -207,19 +223,23 @@ def main():
         run('task', 'update', '--id', due_task, '--description', 'preview', '--dry-run')
         fixture.optional_missing = True
         ack = run('task', 'update', '--id', due_task, '--description', 'accepted', '--task-output-version', '2', writes=1)
-        assert ack == {'id': due_task, 'status': 'accepted', 'operation': 'task_update', 'result_available': False}
+        if ack != {'id': due_task, 'status': 'accepted', 'operation': 'task_update', 'result_available': False}:
+            raise AssertionError('unexpected acknowledgement without task data')
         fixture.optional_missing = False
         fixture.reject_rest = True
         partial = run('task', 'update', '--id', due_task, '--clear-due', '--description', 'rejected', expected=1, writes=2)
-        assert [step['outcome'] for step in partial['steps']] == ['accepted', 'rejected']
+        if [step['outcome'] for step in partial['steps']] != ['accepted', 'rejected']:
+            raise AssertionError('incorrect partial update outcomes')
         fixture.reject_rest = False
         fixture.uncertain_sync = True
         run('task', 'complete', '--id', sibling, '--forever', expected=1, writes=1)
         fixture.uncertain_sync = False
         run('task', 'view', '--id', sibling, expected=4)
         history = run('completed', '--since', '2026-10-01', '--all', '--task-output-version', '2')
-        assert next(t for t in history if t['id'] == sibling)['checked']
-        assert len(fixture.writes) == 16
+        if not next(t for t in history if t['id'] == sibling)['checked']:
+            raise AssertionError('completed sibling missing from history')
+        if len(fixture.writes) != 16:
+            raise AssertionError('expected 16 total writes')
         transcript.extend([f'PASS: lifecycle 12 writes; relevant recovery 4 writes; total {len(fixture.writes)}.', 'All asserted invalid/no-op/dry-run paths dispatched zero writes.', 'All success stderr streams empty; failure stderr structured and parseable.', ''])
     server.shutdown()
     Path(args.log).write_text('\n'.join(transcript))

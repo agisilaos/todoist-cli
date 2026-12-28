@@ -37,6 +37,7 @@ capture-review-check:
 	python3 scripts/test_capture_review_harness.py
 
 auth-terminal-check:
+	python3 -O scripts/test_harness_checks.py
 	python3 scripts/test-auth-terminal.py
 
 mod-check: cli-tooling-check
