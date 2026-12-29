@@ -4,6 +4,29 @@ All notable changes to this project will be documented in this file.
 
 The format is based on *Keep a Changelog*, and this project adheres to *Semantic Versioning*.
 
+## [v0.11.0] - 2026-12-29
+
+### Breaking changes
+
+- `agent schedule print` now requires either `--confirm <token>` or `--force`. Supply exactly one instruction or plan file. Scheduled runs cannot read a plan from stdin (`--plan -`). [`0693364`](https://github.com/agisilaos/todoist-cli/commit/0693364ac569dd9b4cbdbacfefd330f7115eb430), [`d8b70a0`](https://github.com/agisilaos/todoist-cli/commit/d8b70a0297709bcf857998326f2f302f84244437), [`9ef256d`](https://github.com/agisilaos/todoist-cli/commit/9ef256d9e9be9fb5bc2af581a0d48d32786b92d4)
+- Ambiguous targets, stray arguments and repeated single-value options now exit with code 2. Pass each profile and target once. For multiple tasks, use `task list --id a,b`. You can repeat `--label` with `task add`. With `task list`, supply it only once. [`18177dd`](https://github.com/agisilaos/todoist-cli/commit/18177dd27f2ac3cbf3b0dc051872ddb45372ecaa), [`b0551c8`](https://github.com/agisilaos/todoist-cli/commit/b0551c851b27f23a3a9385cb413ad970fdc2376d), [`553d099`](https://github.com/agisilaos/todoist-cli/commit/553d0996791e9af9f39ca78c2ad07793db80f655)
+- `inbox add` rejects blank content or labels, conflicting due fields and invalid priorities. Supply duration and unit together. Completion installation and removal reject `--dry-run` before changing files. [`eca5bcc`](https://github.com/agisilaos/todoist-cli/commit/eca5bcc8a93139f6e9429429ec69c1aa3b3de485)
+- If an otherwise successful command cannot write its output, it now exits with code 1. A change may already have reached Todoist. Check the result before retrying. [`bc590f7`](https://github.com/agisilaos/todoist-cli/commit/bc590f73e3c12375197d6a2574645c7d0fb74942), [`b19ba65`](https://github.com/agisilaos/todoist-cli/commit/b19ba655c838c70470d9835e592cf60ee7457399)
+
+### Added
+
+- Follow the new sign-in walkthrough to verify your profile and read your Inbox. The cookbook includes 100 tested examples for finding tasks, checking history and previewing changes. [`7e2d2c5`](https://github.com/agisilaos/todoist-cli/commit/7e2d2c566021a02cf66c864918b7ef9b4e2a3b26), [`89f6ade`](https://github.com/agisilaos/todoist-cli/commit/89f6ade8c1689d8b8d5728231d915f8441a92fcf), [`bac460e`](https://github.com/agisilaos/todoist-cli/commit/bac460e839faadd795013233d922958793a26b1b)
+
+### Changed
+
+- Bash completion suggests options and values for the current command, filters conflicting choices and handles quoted paths and pasted Todoist links. [`738c4f4`](https://github.com/agisilaos/todoist-cli/commit/738c4f4775e15cc1178c2bbdd5148750e6acdddc), [`c0cf4e4`](https://github.com/agisilaos/todoist-cli/commit/c0cf4e4328ff9fa5d8f0e787ede7542ca672174a), [`3d9971b`](https://github.com/agisilaos/todoist-cli/commit/3d9971bc591442df2af3983d038e29c548b6ff07), [`da0d000`](https://github.com/agisilaos/todoist-cli/commit/da0d00006fdc55fa9f6febae071ab96a0a8e408a)
+- Task lists, tables, agent plans and reviews use less memory. List commands skip lookups they do not need. [`059aac6`](https://github.com/agisilaos/todoist-cli/commit/059aac632c79e2720c196174e474f169e9b0299d), [`a21c07f`](https://github.com/agisilaos/todoist-cli/commit/a21c07fea44eac811ee98f7b0eed2e64ecbaff3a), [`8b06f41`](https://github.com/agisilaos/todoist-cli/commit/8b06f4173d7d2c27881c39d67219c9e28ff130c5), [`011db32`](https://github.com/agisilaos/todoist-cli/commit/011db3236d2d0b326d6fa87e736c26456ac5e392)
+
+### Fixed
+
+- Commands stop if they cannot display a confirmation prompt. Cancelling a review now shows where to find the saved plan. [`5fca632`](https://github.com/agisilaos/todoist-cli/commit/5fca632d1c744651ef1c534565acf7f092adf93b), [`2f4985b`](https://github.com/agisilaos/todoist-cli/commit/2f4985bfb3a071f78c14a970cb7438307493aa76)
+- `stats` returns empty strings for missing text fields such as `karma_trend` instead of the literal text `<nil>`. [`b19ba65`](https://github.com/agisilaos/todoist-cli/commit/b19ba655c838c70470d9835e592cf60ee7457399), [`accfe94`](https://github.com/agisilaos/todoist-cli/commit/accfe944c23441a18d73cc9ffcc7577735dbd20a)
+
 ## [v0.10.2] - 2026-12-26
 
 ### Changed
