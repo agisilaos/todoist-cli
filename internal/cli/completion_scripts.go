@@ -815,6 +815,13 @@ if (( ${leading[(I)--ids-only]} && ! help_flag && ! ids_help )); then
     *) local_help=0 ;;
   esac
 fi
+if (( versioned && ! help_flag && ! topic )); then
+  case $route in
+    today|upcoming|completed|add|inbox|'inbox add'|'filter show'|\
+    'task list'|'task view'|'task add'|'task update'|'task reschedule') ;;
+    *) local_help=0 ;;
+  esac
+fi
 # After a routing delimiter only locally registered flags remain.
 if (( ! globals && local_help )); then
   case $route in
