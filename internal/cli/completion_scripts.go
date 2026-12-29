@@ -583,7 +583,19 @@ if (( CURRENT > 1 && CURRENT < $#words )); then
     fi
   done
   if [[ ${(Q)words[CURRENT]} == -* ]] || (( start < CURRENT )); then
-    while (( stop < $#words )) && [[ ${(Q)words[stop+1]} != -- ]]; do (( ++stop )); done
+    while (( stop < $#words )); do
+      word=${(Q)words[stop+1]}
+      [[ $word != -- ]] || break
+      (( ++stop ))
+      if [[ $word == -?* ]] && (( stop < $#words )); then
+        option_name=${word#-}
+        option_name=${option_name#-}
+        case $word in
+          --profile|--config|--base-url|--timeout|--task-output-version) (( ++stop )) ;;
+          *) if (( ${value_names[(Ie)$option_name]} )); then (( ++stop )); fi ;;
+        esac
+      fi
+    done
     if (( stop > CURRENT )); then
       local -a editing=("${(@)words[start,CURRENT]}")
       words[start,stop]=("${(@)words[CURRENT+1,stop]}" "${editing[@]}")
