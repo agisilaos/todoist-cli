@@ -564,6 +564,7 @@ local -i help_flag=0 ids_help=0
 local -a value_names=(` + completionValueFlags + `)
 local option_name
 local -i separate_value=0
+local editing_flag= next_argument=
 if (( CURRENT > 1 && CURRENT < $#words )); then
   local -i start=$CURRENT stop=$CURRENT
   for (( i=2; i<CURRENT; ++i )); do
@@ -592,7 +593,9 @@ if (( CURRENT > 1 && CURRENT < $#words )); then
     case $word in
       --profile|--config|--base-url|--timeout|--task-output-version|--progress-jsonl) return 1 ;;
     esac
-    if [[ ${(Q)words[CURRENT+1]} != -* ]]; then separate_value=1; fi
+    editing_flag=$word
+    next_argument=${(Q)words[CURRENT+1]}
+    if [[ $next_argument != -* ]]; then separate_value=1; fi
   fi
   if [[ $word == -* ]] || (( start < CURRENT )); then
     while (( stop < $#words )); do
@@ -1271,7 +1274,9 @@ local -aU exclude
 for (( i=1; i<=$#specs; ++i )); do
   flag=${specs[i]%%[=\[]*}
   flag=${flag#\*}
-  if (( separate_value )) && [[ $specs[i] != *'=-'* ]]; then
+  if (( separate_value )) && [[ $flag == "$editing_flag"* && $specs[i] != *'=-'* ]]; then
+    # A partial --path must not consume a shell name or skill target.
+    if [[ $flag == --path ]] && (( ${operands[(Ie)$next_argument]} )); then specs[i]=''; continue; fi
     specs[i]=${specs[i]/=/}
   fi
   exclude=()
@@ -1281,7 +1286,7 @@ for (( i=1; i<=$#specs; ++i )); do
   exclude=("${(@)exclude:#$flag}")
   if (( $#exclude )); then specs[i]="($exclude[*])$specs[i]"; fi
 done
-_arguments -S "${specs[@]}" '*:argument:()'
+_arguments -S "${(@)specs:#}" '*:argument:()'
 `
 
 const fishCompletion = `# todoist completion
