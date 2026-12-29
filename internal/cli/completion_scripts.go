@@ -563,7 +563,12 @@ local -i help_flag=0 ids_help=0
 # Only the completion context changes, not the editor buffer.
 local -a value_names=(` + completionValueFlags + `)
 local option_name
-local -i separate_value=0
+local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0
+# A plan export can overwrite a file even in preview mode. Check both
+# sides of the cursor, including options beyond a routing delimiter.
+for word in "${(@Q)words}"; do
+  case $word in --out|-out|--out=*|-out=*) has_export=1; break ;; esac
+done
 local editing_flag= next_argument=
 if (( CURRENT > 1 && CURRENT < $#words )); then
   local -i start=$CURRENT stop=$CURRENT
@@ -666,7 +671,7 @@ for (( i=2; ; ++i )); do
       globals=0
       shift i words
       words=(todoist "${words[@]}")
-      (( CURRENT -= i - 1 ))
+      (( original_slot -= i - 1, CURRENT -= i - 1 ))
       slot=1 i=1
       continue ;;
     -h|--help|-h=*|--help=*)
@@ -710,6 +715,7 @@ for (( i=2; ; ++i )); do
     *' ls') word=list ;;
     *' rm'|*' del') word=delete ;;
   esac
+  if (( i >= original_slot )); then before_command=1; fi
   route="${route:+$route }$word"
   (( ++slot ))
 done
@@ -823,6 +829,7 @@ if [[ -n $children ]]; then
         ''|agent)
           choices=(${choices:#planner})
           if [[ $route == agent ]]; then choices=(${choices:#plan}); fi
+          if (( has_export )); then choices=(${choices:#run}); choices=(${choices:#agent}); fi
           case $following in
             login|logout|migrate|repair) choices=(${choices:#auth}) ;;
             use|remove) choices=(${choices:#profile}) ;;
@@ -883,6 +890,12 @@ if (( globals )); then
     specs+=('--task-output-version=[Task resource output version]:version:(1 2)')
   fi
 fi
+
+if (( has_export )) && [[ $route == agent || $route == 'agent run' || -z $route ]]; then
+  specs=(${specs:#--dry-run})
+  specs=(${specs:#-n})
+fi
+local -i global_count=$#specs
 
 # Keep switch and value arity separate. Only the selected leaf contributes
 # local options, so sibling commands cannot leak flags into each other.
@@ -1120,6 +1133,7 @@ done
 if (( trailing_help >= 0 )); then help_flag=$trailing_help; fi
 # Local writes have no preview. A manually entered command must not
 # invite settings or credential changes under a leading or trailing dry run.
+if (( before_command )); then switches=(); valued=(); fi
 if (( (local_write && dry_run) || ($#operands && blocked_operand && ! help_flag && ! topic) )); then
   switches=()
   valued=()
@@ -1281,7 +1295,7 @@ for (( i=1; i<=$#specs; ++i )); do
   if (( separate_value )) && [[ $flag == "$editing_flag"* && $specs[i] != *'=-'* ]]; then
     # A value-taking option can consume the target and turn a scoped
     # uninstall into an uninstall of every shell. Leave that slot alone.
-    if (( $#operands )) && [[ $specs[i] == *=* ]]; then specs[i]=''; continue; fi
+    if (( $#operands || i <= global_count )) && [[ $specs[i] == *=* ]]; then specs[i]=''; continue; fi
     specs[i]=${specs[i]/=/}
   fi
   exclude=()
