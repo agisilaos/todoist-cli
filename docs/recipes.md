@@ -63,13 +63,13 @@ todoist task list --parent t101
 todoist task list --id t101 --plain
 ```
 
-### 7. Collect every task with a label
+### 7. Collect every active task with a label
 
 ```sh
 todoist task list --label focus --all
 ```
 
-### 8. Find urgent work across projects
+### 8. Find urgent tasks due today or overdue across projects
 
 ```sh
 todoist task list --filter "p1 & (today | overdue)" --all
@@ -81,7 +81,7 @@ todoist task list --filter "p1 & (today | overdue)" --all
 todoist task list --preset overdue --all --sort priority
 ```
 
-### 10. See the next seven days in API order
+### 10. See one page of the next seven days in API order
 
 ```sh
 todoist task list --preset next7 --sort none
@@ -99,7 +99,7 @@ todoist task list --all-projects --all --sort deadline --sort-order desc
 todoist task list --project id:p200 --all --sort updated --sort-order desc
 ```
 
-### 13. Sort today’s work alphabetically
+### 13. Sort overdue tasks and tasks due today alphabetically
 
 ```sh
 todoist today --sort content

@@ -38,7 +38,7 @@ var recipeReads = map[int]string{
 
 func recipeNow() time.Time { return time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC) }
 
-func recipeAPI(w http.ResponseWriter, r *http.Request, paginate bool) {
+func recipeAPI(w http.ResponseWriter, r *http.Request, paginate bool, id int) {
 	w.Header().Set("Content-Type", "application/json")
 	switch r.URL.Path {
 	case "/projects":
@@ -60,8 +60,27 @@ func recipeAPI(w http.ResponseWriter, r *http.Request, paginate bool) {
 		} else if paginate {
 			next = "more"
 		}
-		day := recipeNow().Format(time.DateOnly)
-		row := map[string]any{"id": name, "content": name, "name": name, "event_type": name, "object_id": name, "due": map[string]string{"date": day}}
+		day := recipeNow()
+		if id == 14 && name == "Second" {
+			day = day.AddDate(0, 0, 10)
+		}
+		row := map[string]any{"id": name, "name": name, "event_type": name, "object_id": name, "content": name}
+		if strings.HasPrefix(r.URL.Path, "/tasks") {
+			row["due"] = map[string]string{"date": day.Format(time.DateOnly)}
+			// Make the second page sort before the first for each explicit sort.
+			if name == "First" {
+				row["content"], row["priority"], row["child_order"] = "Zulu First", 1, 2
+				row["deadline"] = map[string]string{"date": "2026-03-08"}
+				row["updated_at"], row["completed_at"] = "2026-03-02T00:00:00Z", "2026-03-05T00:00:00Z"
+			} else {
+				row["content"], row["priority"], row["child_order"] = "Alpha Second", 4, 1
+				row["deadline"] = map[string]string{"date": "2026-03-09"}
+				row["updated_at"], row["completed_at"] = "2026-03-05T00:00:00Z", "2026-03-02T00:00:00Z"
+			}
+			if key != "items" {
+				delete(row, "completed_at")
+			}
+		}
 		if r.URL.Path == "/sections" {
 			row["name"] = "s301"
 			row["project_id"] = "p200"
@@ -143,7 +162,7 @@ func TestDocumentationRecipes(t *testing.T) {
 						t.Error("unexpected project scope")
 					}
 				}
-				recipeAPI(w, r, all && r.URL.Path == path)
+				recipeAPI(w, r, all && r.URL.Path == path, id)
 			}))
 			defer server.Close()
 			t.Setenv("TODOIST_BASE_URL", server.URL)
@@ -155,9 +174,40 @@ func TestDocumentationRecipes(t *testing.T) {
 				marker := "First"
 				if id == 16 {
 					marker = "* Note"
+					var task struct {
+						Reference struct {
+							IsReference bool `json:"is_reference"`
+						} `json:"reference_item"`
+					}
+					if json.Unmarshal([]byte(out), &task) != nil || !task.Reference.IsReference {
+						t.Errorf("missing v2 reference evidence: %q", out)
+					}
 				}
 				if !strings.Contains(out, marker) || (all && !strings.Contains(out, "Second")) {
 					t.Errorf("missing rows: %q", out)
+				}
+				switch id {
+				case 4, 9, 11, 12, 13, 15, 20:
+					if strings.Index(out, "Second") > strings.Index(out, "First") {
+						t.Errorf("unexpected sort order: %q", out)
+					}
+				case 2:
+					if out != "First\n" {
+						t.Errorf("expected one raw ID: %q", out)
+					}
+				case 59, 68:
+					if out != "First\nSecond\n" {
+						t.Errorf("expected both raw IDs: %q", out)
+					}
+				case 1:
+					lines := strings.Split(strings.TrimSpace(out), "\n")
+					if len(lines) != 2 || !json.Valid([]byte(lines[0])) || !json.Valid([]byte(lines[1])) {
+						t.Errorf("invalid NDJSON: %q", out)
+					}
+				case 17:
+					if !json.Valid([]byte(out)) {
+						t.Errorf("invalid JSON: %q", out)
+					}
 				}
 				if !matched.Load() {
 					t.Fatalf("missing request for %s", wantRead)
