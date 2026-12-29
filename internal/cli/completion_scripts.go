@@ -357,13 +357,36 @@ _todoist() {
         if [[ "$route" == "skill "* ]]; then
           # Search using the full directory, but Readline replaces only
           # the fragment after the last word break.
-          local tail="$cur" kept
-          if [[ "$COMP_WORDBREAKS" == *":"* ]]; then tail="${tail##*:}"; fi
-          if [[ "$COMP_WORDBREAKS" == *"="* ]]; then tail="${tail##*=}"; fi
-          kept="${cur%"$tail"}"
-          if [[ -n "$kept" ]]; then prefix=""; fi
+          local tail="$cur" kept="" quote="${cur:0:1}" tick=$'\x60'
+          if [[ "$quote" == "'" || "$quote" == '"' ]]; then
+            # Readline supplies the enclosing quotes and replaces their contents.
+            cur="${cur:1}"
+            prefix=""
+          else
+            if [[ "$COMP_WORDBREAKS" == *":"* ]]; then tail="${tail##*:}"; fi
+            if [[ "$COMP_WORDBREAKS" == *"="* ]]; then tail="${tail##*=}"; fi
+            kept="${cur%"$tail"}"
+            if [[ -n "$kept" ]]; then prefix=""; fi
+          fi
           while IFS= read -r word; do
-            printf -v word '%q' "${word#"$kept"}"
+            if [[ "$quote" == "'" || "$quote" == '"' ]]; then
+              local escaped="" char j slash="\\"
+              for ((j=0; j<${#word}; j++)); do
+                char="${word:j:1}"
+                if [[ "$quote" == "'" && "$char" == "'" ]]; then
+                  escaped+="'\\''"
+                else
+                  if [[ "$quote" == '"' ]]; then
+                    case "$char" in '"'|'$'|"$slash"|"$tick") escaped+="$slash" ;; esac
+                  fi
+                  escaped+="$char"
+                fi
+              done
+              word="$escaped"
+            else
+              word="${word#"$kept"}"
+              if [[ -n "$word" ]]; then printf -v word '%q' "$word"; fi
+            fi
             COMPREPLY+=("$prefix$word")
           done < <(compgen -d -- "$cur")
         fi

@@ -449,9 +449,27 @@ COMP_WORDS=(todoist skill install --path Bob)
 COMP_CWORD=4
 _todoist
 printf '%s\n' "${COMPREPLY[@]}"
+for fragment in "'App" '"App' "'Bob" '"Bob'; do
+  COMP_WORDS=(todoist skill install --path "$fragment")
+  _todoist
+  printf '%s\n' "${COMPREPLY[@]}"
+  COMP_WORDS=(todoist skill install "--path=$fragment")
+  COMP_CWORD=3
+  _todoist
+  printf '%s\n' "${COMPREPLY[@]}"
+  COMP_CWORD=4
+done
 `, dir)
 	if got != `Application\ Support
 Bob\'s\ Files
+Application Support
+Application Support
+Application Support
+Application Support
+Bob'\''s Files
+Bob'\''s Files
+Bob's Files
+Bob's Files
 ` {
 		t.Fatalf("expected escaped directory names, got %q", got)
 	}
