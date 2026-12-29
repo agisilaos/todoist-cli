@@ -10,7 +10,7 @@ _todoist() {
   local line="${COMP_LINE-}" part prev="" i end=-1
   for ((i=0; i<=COMP_CWORD; i++)); do
     part="${COMP_WORDS[i]}"
-    if (( end >= 0 )) && [[ "$part" == "=" || "$part" == ":" || "$prev" == "=" || "$prev" == ":" ]] &&
+    if (( end >= 0 )) && [[ "$part" == "=" || "$part" == ":" || "$part" == "@" || "$prev" == "@" || "$prev" == "=" || "$prev" == ":" ]] &&
        [[ -z "${COMP_LINE-}" || ( -n "$part" && "$line" == "$part"* ) ]]; then
       tokens[end]+="$part"
     else
@@ -291,7 +291,7 @@ _todoist() {
       if [[ "$selected" == *" --completed "* ]]; then
         conflict+=" --preset --label --id --all-projects"
       else
-        exclusive=("--filter --preset")
+        exclusive=("--filter --preset" "--filter --all-projects" "--preset --all-projects")
         # History options only take effect with --completed.
         case "$selected" in
           *" --preset "*|*" --label "*|*" --id "*|*" --all-projects "*)
@@ -300,12 +300,8 @@ _todoist() {
             conflict+=" --preset --label --id --all-projects" ;;
         esac
         for option in --project --section --parent --label --id; do
-          exclusive+=("--filter $option" "--preset $option")
+          exclusive+=("--filter $option" "--preset $option" "--all-projects $option")
         done
-        case "$selected" in
-          *" --filter "*|*" --preset "*|*" --project "*|*" --section "*|*" --parent "*|*" --label "*|*" --id "*)
-            conflict+=" --all-projects" ;;
-        esac
       fi ;;
   esac
   local IFS=' '
@@ -408,6 +404,8 @@ _todoist() {
           else
             if [[ "$COMP_WORDBREAKS" == *":"* ]]; then tail="${tail##*:}"; fi
             if [[ "$COMP_WORDBREAKS" == *"="* ]]; then tail="${tail##*=}"; fi
+            # Readline replaces the @ itself, unlike : and =.
+            if [[ "$COMP_WORDBREAKS" == *"@"* && "$tail" == *@* ]]; then tail="@${tail##*@}"; fi
             kept="${cur%"$tail"}"
             if [[ -n "$kept" ]]; then prefix=""; fi
           fi

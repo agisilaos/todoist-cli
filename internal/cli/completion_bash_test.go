@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -370,6 +371,13 @@ func TestBashConflictingSelectors(t *testing.T) {
 		{[]string{"help", "task", "add", "--ids"}, "--ids-only"},
 		{[]string{"task", "list", "--label=home", "--completed-by", "d"}, ""},
 		{[]string{"task", "list", "--id", "1", "--since"}, ""},
+		{[]string{"task", "list", "--all-projects", "--pre"}, ""},
+		{[]string{"task", "list", "--all-projects", "--fil"}, ""},
+		{[]string{"task", "list", "--all-projects", "--proj"}, ""},
+		{[]string{"task", "list", "--parent=1", "--all-p"}, ""},
+		{[]string{"task", "list", "--id=1", "--all-p"}, ""},
+		{[]string{"task", "list", "--label=home", "--all-p"}, ""},
+		{[]string{"task", "list", "--section=home", "--all-p"}, ""},
 		{[]string{"task", "list", "--all-projects", "--until"}, ""},
 		{[]string{"task", "list", "--since", "today", "--preset", "n"}, ""},
 		{[]string{"task", "list", "--since", "today", "--preset=n"}, ""},
@@ -484,6 +492,36 @@ func TestBashLeadingModesAndCompletedValues(t *testing.T) {
 		if strings.Join(got, " ") != cases[i].want {
 			t.Errorf("%v got %q want %q", queries[i], got, cases[i].want)
 		}
+	}
+}
+
+func TestBashInteractivePathAtSign(t *testing.T) {
+	dir := t.TempDir()
+	if !regexp.MustCompile(`^[/a-zA-Z0-9._-]+$`).MatchString(dir) {
+		t.Skip("test needs an unquoted temporary path")
+	}
+	if err := os.Mkdir(filepath.Join(dir, "go@1.2"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "completion.bash"), []byte(bashCompletion), 0600); err != nil {
+		t.Fatal(err)
+	}
+	shell, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash unavailable")
+	}
+	if runtime.GOOS == "darwin" {
+		shell = "/bin/bash"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, shell, "--noprofile", "--norc", "-i")
+	cmd.Dir = dir
+	cmd.Env = []string{"HOME=" + dir, "HISTFILE=/dev/null", "INPUTRC=/dev/null", "TERM=dumb", "PATH=/bin:/usr/bin"}
+	cmd.Stdin = strings.NewReader("source ./completion.bash\ntodoist() { printf '%s' \"$3\"; }\ntodoist skill list --path=" + dir + "/go@1\t\nexit\n")
+	got, err := cmd.Output()
+	if err != nil || string(got) != "--path="+dir+"/go@1.2" {
+		t.Fatalf("interactive completion got %q, %v", got, err)
 	}
 }
 
