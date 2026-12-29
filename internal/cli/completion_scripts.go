@@ -5,7 +5,7 @@ package cli
 const bashCompletion = `# todoist completion
 _todoist() {
   local cur="${COMP_WORDS[COMP_CWORD]}" route="" pending="" word i
-  local children options switches operands=0 joined=0
+  local children options switches operands=0 joined=0 inbox_list=0
   local globals="--help -h --version --quiet -q --quiet-json --verbose -v --accessible --json --plain --ndjson --ids-only --task-output-version --no-color --no-input --timeout --config --profile --dry-run -n --force -f --fuzzy --no-fuzzy --progress-jsonl --base-url"
   local global_values="--timeout --config --profile --progress-jsonl --base-url --task-output-version"
   COMPREPLY=()
@@ -15,7 +15,9 @@ _todoist() {
   for ((i=1; i<=COMP_CWORD; i++)); do
     children="" options="" switches=""
     case "$route" in
-      "inbox") children="` + completionWordsInbox + `"; options="--sort --sort-order" ;;
+      "inbox")
+        if (( ! inbox_list )); then children="` + completionWordsInbox + `"; fi
+        options="--sort --sort-order" ;;
       "auth") children="` + completionWordsAuth + `" ;;
       "profile") children="` + completionWordsProfile + `" ;;
       "task") children="` + completionWordsTask + `" ;;
@@ -108,6 +110,10 @@ _todoist() {
     esac
     if (( i == COMP_CWORD )); then break; fi
     word="${COMP_WORDS[i]}"
+    # A local sort selects the listing form of inbox, which has no children.
+    if [[ "$route" == inbox && -z "$pending" ]]; then
+      case "${word%%=*}" in --sort|--sort-order|-sort|-sort-order) inbox_list=1 ;; esac
+    fi
     if [[ -n "$pending" || "$word" == --*=* ]]; then
       # Readline also splits URLs, ports and embedded assignments. Keep
       # their remaining fragments out of the command path.
@@ -130,6 +136,8 @@ _todoist() {
         continue
         ;;
       -*)
+        # Progress output defaults to stderr if the next token is an option.
+        if [[ "$word" == --progress-jsonl && "${COMP_WORDS[i+1]}" == -* ]]; then continue; fi
         # Readline normally splits --name=value into three words.
         if [[ "${COMP_WORDS[i+1]}" == "=" ]]; then
           pending="$word"
