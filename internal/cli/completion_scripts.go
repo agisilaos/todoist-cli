@@ -4,254 +4,205 @@ package cli
 
 const bashCompletion = `# todoist completion
 _todoist() {
-  local cur prev cmd
+  local cur="${COMP_WORDS[COMP_CWORD]}" route="" pending="" word i
+  local children options switches operands=0 joined=0
+  local globals="--help -h --version --quiet -q --quiet-json --verbose -v --accessible --json --plain --ndjson --ids-only --task-output-version --no-color --no-input --timeout --config --profile --dry-run -n --force -f --fuzzy --no-fuzzy --progress-jsonl --base-url"
+  local global_values="--timeout --config --profile --progress-jsonl --base-url --task-output-version"
   COMPREPLY=()
-  cur="${COMP_WORDS[COMP_CWORD]}"
-  prev="${COMP_WORDS[COMP_CWORD-1]}"
-  cmd="${COMP_WORDS[1]}"
 
-  local global_flags="--help -h --version --quiet -q --quiet-json --verbose -v --accessible --json --plain --ndjson --ids-only --task-output-version --no-color --no-input --timeout --config --profile --dry-run -n --force -f --fuzzy --no-fuzzy --progress-jsonl --base-url"
+  # Walk only words before the cursor. A flag value can itself look like
+  # a command, another flag or the end of options.
+  for ((i=1; i<=COMP_CWORD; i++)); do
+    children="" options="" switches=""
+    case "$route" in
+      "inbox") children="` + completionWordsInbox + `"; options="--sort --sort-order" ;;
+      "auth") children="` + completionWordsAuth + `" ;;
+      "profile") children="` + completionWordsProfile + `" ;;
+      "task") children="` + completionWordsTask + `" ;;
+      "filter") children="` + completionWordsFilter + `" ;;
+      "project") children="` + completionWordsProject + `" ;;
+      "workspace") children="` + completionWordsWorkspace + `" ;;
+      "section") children="` + completionWordsSection + `" ;;
+      "label") children="` + completionWordsLabel + `" ;;
+      "comment") children="` + completionWordsComment + `" ;;
+      "reminder") children="` + completionWordsReminder + `" ;;
+      "notification") children="` + completionWordsNotification + `" ;;
+      "stats") children="` + completionWordsStats + `" ;;
+      "settings") children="` + completionWordsSettings + `" ;;
+      "agent") children="` + completionWordsAgent + `" ;;
+      "agent schedule") children="` + completionWordsAgentSchedule + `" ;;
+      "skill") children="` + completionWordsSkill + `" ;;
+      "completion") children="` + completionWordsCompletion + `" ;;
+      "") children="` + completionWordsRoot + `" ;;
+      "activity") switches="--all"; options="--since --until --type --event --project --by --limit --cursor" ;;
+      "add") switches="--strict"; options="--content --project --section --label --priority --due" ;;
+      "agent apply") options="--plan --confirm --planner --policy --on-error --plan-version --context-project --context-label --context-completed" ;;
+      "agent plan") options="--out --planner --plan-version --context-project --context-label --context-completed" ;;
+      "agent planner") switches="--set"; options="--cmd" ;;
+      "agent run") options="--plan --confirm --planner --policy --instruction --out --on-error --plan-version --context-project --context-label --context-completed" ;;
+      "agent schedule print") switches="--cron"; options="--weekly --policy --planner --instruction --plan --confirm --on-error --plan-version --context-project --context-label --context-completed --bin" ;;
+      "auth login") switches="--token-stdin --print-env --oauth --oauth-device --read-only --no-browser"; options="--credential-store --client-id --oauth-authorize-url --oauth-token-url --oauth-device-url --oauth-listen --oauth-redirect-uri" ;;
+      "auth migrate") options="--credential-store" ;;
+      "comment add") options="--content --task --project" ;;
+      "comment delete") options="--id" ;;
+      "comment list") switches="--all"; options="--task --project --cursor --limit" ;;
+      "comment update") options="--id --content" ;;
+      "completed") switches="--all --wide"; options="--completed-by --since --until --project --section --filter --cursor --limit --sort --sort-order --parent --truncate-width" ;;
+      "completion install") options="--path" ;;
+      "completion uninstall") options="--path" ;;
+      "doctor") switches="--strict" ;;
+      "filter add") switches="--favorite"; options="--name --query --color" ;;
+      "filter delete") switches="--yes"; options="--id" ;;
+      "filter show") options="--sort --sort-order" ;;
+      "filter update") switches="--favorite --unfavorite"; options="--id --name --query --color" ;;
+      "inbox add") options="--content --description --section --label --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee" ;;
+      "label add") switches="--favorite"; options="--name --color --order" ;;
+      "label delete") options="--id" ;;
+      "label list") switches="--all"; options="--cursor --limit" ;;
+      "label update") switches="--favorite --unfavorite"; options="--id --name --color --order" ;;
+      "notification accept") options="--id" ;;
+      "notification list") switches="--unread --read"; options="--type --limit --offset" ;;
+      "notification read") switches="--all --yes"; options="--id" ;;
+      "notification reject") options="--id" ;;
+      "notification unread") options="--id" ;;
+      "notification view") options="--id" ;;
+      "planner") switches="--set"; options="--cmd" ;;
+      "project add") switches="--favorite"; options="--name --description --parent --color --view --workspace" ;;
+      "project archive") options="--id" ;;
+      "project browse") options="--id" ;;
+      "project collaborators") switches="--all"; options="--id --cursor --limit" ;;
+      "project delete") options="--id" ;;
+      "project list") switches="--archived --all"; options="--cursor --limit" ;;
+      "project move") switches="--to-personal --yes"; options="--id --to-workspace --visibility" ;;
+      "project unarchive") options="--id" ;;
+      "project update") switches="--favorite"; options="--id --name --description --color --view" ;;
+      "project view") options="--id" ;;
+      "reminder add") options="--task --before --at" ;;
+      "reminder delete") switches="--yes"; options="--id" ;;
+      "reminder list") options="--task" ;;
+      "reminder update") options="--id --before --at" ;;
+      "review") options="--filter --out" ;;
+      "schema") options="--name" ;;
+      "section add") options="--name --project" ;;
+      "section delete") options="--id" ;;
+      "section list") switches="--all"; options="--project --cursor --limit" ;;
+      "section update") options="--id --name" ;;
+      "settings update") options="--timezone --time-format --date-format --start-day --theme --auto-reminder --next-week --start-page --reminder-push --reminder-desktop --reminder-email --completed-sound-desktop --completed-sound-mobile" ;;
+      "skill install") options="--scope --path" ;;
+      "skill list") options="--scope --path" ;;
+      "skill uninstall") switches="--keep-modified"; options="--scope --path" ;;
+      "skill update") switches="--backup"; options="--scope --path" ;;
+      "stats goals") options="--daily --weekly" ;;
+      "stats vacation") switches="--on --off" ;;
+      "task add") switches="--quick --natural --reference"; options="--content --description --project --section --parent --label --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee --order" ;;
+      "task complete") switches="--yes --forever"; options="--id --filter" ;;
+      "task delete") switches="--yes"; options="--id" ;;
+      "task list") switches="--all --all-projects --completed --wide"; options="--filter --project --section --parent --label --id --cursor --limit --completed-by --since --until --preset --sort --truncate-width --sort-order" ;;
+      "task move") switches="--yes --clear-parent --clear-section"; options="--id --project --section --parent --filter" ;;
+      "task reopen") options="--id" ;;
+      "task reschedule") options="--id --due-date --due-datetime --due-local-datetime" ;;
+      "task update") switches="--natural --reference --clear-due --clear-deadline --clear-labels --clear-assignee --clear-description"; options="--id --content --description --label --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee --project --order" ;;
+      "task view") switches="--full --include-children"; options="--id --sort --sort-order" ;;
+      "today") options="--sort --sort-order" ;;
+      "upcoming") switches="--wide"; options="--days --project --label --sort --truncate-width --sort-order" ;;
+    esac
+    if (( i == COMP_CWORD )); then break; fi
+    word="${COMP_WORDS[i]}"
+    if [[ -n "$pending" ]]; then
+      pending=""
+      continue
+    fi
+    case "$word" in
+      --) return 0 ;;
+      --*=*) continue ;;
+      -*)
+        # Readline normally splits --name=value into three words.
+        if [[ "${COMP_WORDS[i+1]}" == "=" ]]; then
+          pending="$word"
+          if (( i+1 == COMP_CWORD )); then
+            cur=""
+          else
+            i=$((i+1))
+          fi
+          joined=1
+        elif [[ " $options $global_values " == *" $word "* ]]; then
+          pending="$word"
+        fi
+        continue
+        ;;
+    esac
+    if [[ -n "$children" ]]; then
+      case "$route $word" in
+        "task show"|"project show") word=view ;;
+        "project create") word=add ;;
+        *" ls") word=list ;;
+        *" rm"|*" del") word=delete ;;
+      esac
+      route="${route:+$route }$word"
+    else
+      operands=1
+    fi
+  done
 
-  if [[ "$prev" == "--task-output-version" ]]; then
-    COMPREPLY=( $(compgen -W "1 2" -- "$cur") )
-    return 0
+  # Some shells keep the flag and value in one word.
+  local prefix=""
+  if [[ -z "$pending" && "$cur" == --*=* ]]; then
+    pending="${cur%%=*}"
+    cur="${cur#*=}"
+    joined=1
+    if [[ "$COMP_WORDBREAKS" != *"="* ]]; then prefix="$pending="; fi
   fi
-  if [[ "$cur" == --task-output-version=* ]]; then
-    COMPREPLY=( $(compgen -W "1 2" -- "${cur#*=}") )
-    return 0
-  fi
 
-  if [[ ${COMP_CWORD} -eq 1 ]]; then
-    COMPREPLY=( $(compgen -W "` + completionWordsRoot + ` ${global_flags}" -- "$cur") )
-    return 0
+  local candidates=""
+  if [[ -n "$pending" ]]; then
+    [[ " $options $switches $global_values " == *" $pending "* ]] || return 0
+    case "$pending" in
+      --task-output-version) candidates="1 2" ;;
+      --scope) candidates="local global" ;;
+      --credential-store) candidates="native file" ;;
+      --path)
+        if [[ "$route" == "skill "* ]]; then
+          while IFS= read -r word; do COMPREPLY+=("$prefix$word"); done < <(compgen -d -- "$cur")
+        fi
+        return 0 ;;
+      --reference) if (( joined )); then candidates="true false"; fi ;;
+      --sort) candidates="due deadline priority added updated completed content order none" ;;
+      --sort-order) candidates="asc desc" ;;
+      --completed-by) candidates="completion due" ;;
+      --priority)
+        candidates="1 2 3 4"
+        if [[ "$route" != "inbox add" ]]; then candidates+=" p1 p2 p3 p4"; fi ;;
+      --duration-unit) candidates="minute day" ;;
+      --preset) candidates="today overdue next7" ;;
+      --visibility) candidates="restricted team public" ;;
+      --type) if [[ "$route" == activity ]]; then candidates="task comment project"; fi ;;
+      --time-format) candidates="12 12h 24 24h" ;;
+      --date-format) candidates="us mm-dd-yyyy mdy intl dd-mm-yyyy dmy" ;;
+      --start-day|--next-week) candidates="monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun" ;;
+      --theme) candidates="todoist dark moonstone tangerine kale blueberry lavender raspberry" ;;
+      --reminder-push|--reminder-desktop|--reminder-email|--completed-sound-desktop|--completed-sound-mobile)
+        candidates="true on yes 1 false off no 0" ;;
+      --on-error) candidates="fail continue" ;;
+      --name)
+        if [[ "$route" == schema ]]; then
+          candidates="task_write_ack task_unchanged task_partial_edit task_batch task_expanded_view task_expanded_view_v2 task_write_result task_write_result_v2 task_write_record task_write_record_v2 skill_result skill_list review_report authorization auth_status profile_list profile_current profile_use profile_remove doctor ids_only task_item task_list task_item_ndjson task_item_v2 task_list_v2 error plan plan_preview planner_request"
+        fi ;;
+    esac
+  else
+    if (( ! operands )); then
+      case "$route" in
+        "skill "*) children="` + completionSkillTargets + `" ;;
+        "completion install"|"completion uninstall") children="bash zsh fish powershell pwsh" ;;
+      esac
+    fi
+    candidates="$children $switches $options $globals"
   fi
-
-  case "$cmd" in
-    review)
-      COMPREPLY=( $(compgen -W "--filter --out ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    today)
-      COMPREPLY=( $(compgen -W "--sort --sort-order ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    upcoming)
-      local upcoming_flags="--days --project --label --wide --sort --sort-order --truncate-width"
-      COMPREPLY=( $(compgen -W "${upcoming_flags} ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    completed)
-      local completed_flags="--completed-by --since --until --project --section --filter --cursor --limit --all --wide --sort --sort-order"
-      COMPREPLY=( $(compgen -W "${completed_flags} ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    add)
-      local task_flags="--content --description --project --section --parent --label --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee --strict"
-      COMPREPLY=( $(compgen -W "${task_flags} ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    inbox)
-      if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "` + completionWordsInbox + ` --sort --sort-order ${global_flags}" -- "$cur") )
-        return 0
-      fi
-      local inbox_flags="--sort --sort-order --content --description --section --label --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee"
-      COMPREPLY=( $(compgen -W "${inbox_flags} ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    profile)
-      if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "` + completionWordsProfile + `" -- "$cur") )
-        return 0
-      fi
-      COMPREPLY=( $(compgen -W "${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    auth)
-      local subs="` + completionWordsAuth + `"
-      if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "${subs}" -- "$cur") )
-        return 0
-      fi
-      if [[ "$prev" == "--credential-store" ]]; then
-        COMPREPLY=( $(compgen -W "native file" -- "$cur") ); return 0
-      fi
-      if [[ ${COMP_WORDS[2]} == "migrate" ]]; then
-        COMPREPLY=( $(compgen -W "--credential-store ${global_flags}" -- "$cur") ); return 0
-      fi
-      if [[ ${COMP_WORDS[2]} == "login" ]]; then
-        COMPREPLY=( $(compgen -W "--credential-store --token-stdin --print-env --oauth --oauth-device --read-only --no-browser --client-id --oauth-authorize-url --oauth-token-url --oauth-device-url --oauth-listen --oauth-redirect-uri ${global_flags}" -- "$cur") )
-        return 0
-      fi
-      ;;
-    task)
-      local subs="` + completionWordsTask + `"
-      if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "${subs}" -- "$cur") )
-        return 0
-      fi
-      local task_flags="--filter --project --section --parent --label --id --cursor --limit --all --all-projects --completed --completed-by --since --until --wide --content --description --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee --quick --natural --clear-due --clear-deadline --clear-labels --clear-assignee --clear-description --clear-parent --clear-section --reference --order --include-children --forever --due-local-datetime --preset --sort --sort-order --truncate-width --yes"
-      COMPREPLY=( $(compgen -W "${task_flags} ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    filter)
-      local subs="` + completionWordsFilter + `"
-      if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "${subs}" -- "$cur") )
-        return 0
-      fi
-      local filter_flags="--sort --sort-order --id --name --query --color --favorite --unfavorite --yes"
-      COMPREPLY=( $(compgen -W "${filter_flags} ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    project)
-      local subs="` + completionWordsProject + `"
-      if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "${subs}" -- "$cur") )
-        return 0
-      fi
-      local project_flags="--archived --id --name --description --parent --color --favorite --view --cursor --limit --all --to-workspace --to-personal --visibility --yes"
-      COMPREPLY=( $(compgen -W "${project_flags} ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    workspace)
-      local subs="` + completionWordsWorkspace + `"
-      if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "${subs}" -- "$cur") )
-        return 0
-      fi
-      COMPREPLY=( $(compgen -W "${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    section)
-      local subs="` + completionWordsSection + `"
-      if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "${subs}" -- "$cur") )
-        return 0
-      fi
-      local section_flags="--project --name --id"
-      COMPREPLY=( $(compgen -W "${section_flags} ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    label)
-      local subs="` + completionWordsLabel + `"
-      if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "${subs}" -- "$cur") )
-        return 0
-      fi
-      local label_flags="--id --name --color --favorite --unfavorite"
-      COMPREPLY=( $(compgen -W "${label_flags} ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    comment)
-      local subs="` + completionWordsComment + `"
-      if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "${subs}" -- "$cur") )
-        return 0
-      fi
-      local comment_flags="--task --project --content --id"
-      COMPREPLY=( $(compgen -W "${comment_flags} ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    reminder)
-      local subs="` + completionWordsReminder + `"
-      if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "${subs}" -- "$cur") )
-        return 0
-      fi
-      local reminder_flags="--task --id --before --at --yes"
-      COMPREPLY=( $(compgen -W "${reminder_flags} ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    notification)
-      local subs="` + completionWordsNotification + `"
-      if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "${subs}" -- "$cur") )
-        return 0
-      fi
-      local notification_flags="--type --unread --read --limit --offset --id --all --yes"
-      COMPREPLY=( $(compgen -W "${notification_flags} ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    activity)
-      local activity_flags="--since --until --type --event --project --by --limit --cursor --all"
-      COMPREPLY=( $(compgen -W "${activity_flags} ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    stats)
-      if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "` + completionWordsStats + `" -- "$cur") )
-        return 0
-      fi
-      if [[ ${COMP_WORDS[2]} == "goals" ]]; then
-        COMPREPLY=( $(compgen -W "--daily --weekly ${global_flags}" -- "$cur") )
-        return 0
-      fi
-      if [[ ${COMP_WORDS[2]} == "vacation" ]]; then
-        COMPREPLY=( $(compgen -W "--on --off ${global_flags}" -- "$cur") )
-        return 0
-      fi
-      COMPREPLY=( $(compgen -W "${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    settings)
-      if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "` + completionWordsSettings + `" -- "$cur") )
-        return 0
-      fi
-      if [[ ${COMP_WORDS[2]} == "update" ]]; then
-        local settings_flags="--timezone --time-format --date-format --start-day --theme --auto-reminder --next-week --start-page --reminder-push --reminder-desktop --reminder-email --completed-sound-desktop --completed-sound-mobile"
-        COMPREPLY=( $(compgen -W "${settings_flags} ${global_flags}" -- "$cur") )
-        return 0
-      fi
-      COMPREPLY=( $(compgen -W "${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    view)
-      COMPREPLY=( $(compgen -W "${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    agent)
-      local subs="` + completionWordsAgent + `"
-      if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "${subs}" -- "$cur") )
-        return 0
-      fi
-      local agent_flags="--out --planner --policy --plan --confirm --instruction --on-error --plan-version --context-project --context-label --context-completed"
-      COMPREPLY=( $(compgen -W "${agent_flags} ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    skill)
-      if [[ ${COMP_CWORD} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "` + completionWordsSkill + `" -- "$cur") )
-      elif [[ "$prev" == "--scope" ]]; then
-        COMPREPLY=( $(compgen -W "local global" -- "$cur") )
-      elif [[ "$prev" == "--path" ]]; then
-        local skill_dir
-        while IFS= read -r skill_dir; do COMPREPLY+=("$skill_dir"); done < <(compgen -d -- "$cur")
-      else
-        local skill_flags="--scope --path"
-        [[ "${COMP_WORDS[2]}" == "update" ]] && skill_flags+=" --backup"
-        [[ "${COMP_WORDS[2]}" == "uninstall" ]] && skill_flags+=" --keep-modified"
-        COMPREPLY=( $(compgen -W "` + completionSkillTargets + ` ${skill_flags} ${global_flags}" -- "$cur") )
-      fi
-      return 0
-      ;;
-    schema)
-      local schema_flags="--name"
-      COMPREPLY=( $(compgen -W "${schema_flags} ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    planner)
-      local planner_flags="--set --cmd"
-      COMPREPLY=( $(compgen -W "${planner_flags} ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-    doctor)
-      COMPREPLY=( $(compgen -W "--strict ${global_flags}" -- "$cur") )
-      return 0
-      ;;
-  esac
+  # Only static, space-separated words are candidates. Never evaluate input.
+  local IFS=' '
+  for word in $candidates; do
+    if [[ "$word" == "$cur"* ]]; then COMPREPLY+=("$prefix$word"); fi
+  done
+  return 0
 }
 complete -F _todoist todoist
 `
