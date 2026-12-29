@@ -600,8 +600,8 @@ for (( i=2; ; ++i )); do
       continue ;;
     -h|--help|-h=*|--help=*)
       case $word in
-        *=false|*=False|*=FALSE|*=f|*=F|*=0) help_flag=0 ;;
-        *) help_flag=1 ;;
+        -h|--help|*=true|*=True|*=TRUE|*=1|*=t|*=T) help_flag=1 ;;
+        *) help_flag=0 ;;
       esac
       continue ;;
     --task-output-version=*) versioned=1; continue ;;
@@ -813,7 +813,7 @@ if (( ! globals )); then
 fi
 # Protect separate values that look like flags from _arguments, including
 # a literal --. Only adjust the completion parser's copy of earlier words.
-local -a required switch_names
+local -a required switch_names blank_selectors
 local operand=''
 for flag in "${switches[@]}"; do switch_names+=("${flag%%[=\[]*}"); done
 required=("${valued[@]}")
@@ -823,7 +823,7 @@ if (( ${leading[(I)--dry-run]} || ${leading[(I)-n]} || ${leading[(I)--ids-only]}
   blocked_operand=1
 fi
 if [[ $route == 'skill '* ]] && (( ${leading[(I)--force]} || ${leading[(I)-f]} )); then blocked_operand=1; fi
-local -i unsorted=0 direction=0 position=1 completed_mode=0 blank_filter=0 j
+local -i unsorted=0 direction=0 position=1 completed_mode=0 j
 for (( i=2; i<CURRENT; ++i )); do
   word=$words[i]
   if [[ $word == -[^-]* ]]; then
@@ -833,11 +833,16 @@ for (( i=2; i<CURRENT; ++i )); do
       words[i]=$word
     fi
   fi
-  # A blank filter does not select a mode, but still occupies its flag.
-  if [[ $route == 'task list' && ${word%%=*} == --filter ]]; then
-    local filter_value=${word#*=}
-    if [[ $word == --filter ]]; then filter_value=$words[i+1]; fi
-    if [[ $filter_value != *[^[:space:]]* ]]; then blank_filter=1; fi
+  # Empty selectors still occupy their flag. PlanList only trims filter
+  # and preset, while taskList checks direct selector values verbatim.
+  if [[ $route == 'task list' ]]; then
+    flag=${word%%=*}
+    local selector=${word#*=}
+    if [[ $word == "$flag" ]]; then selector=$words[i+1]; fi
+    case $flag in
+      --filter|--preset) if [[ $selector != *[^[:space:]]* ]]; then blank_selectors+=("$flag"); fi ;;
+      --project|--section|--parent|--label|--id) if [[ -z $selector ]]; then blank_selectors+=("$flag"); fi ;;
+    esac
   fi
   # Go boolean assignments have the same effect as a bare switch when true.
   flag=${word%%=*}
@@ -875,7 +880,11 @@ for (( i=2; i<CURRENT; ++i )); do
       fi ;;
     --dry-run|-n|--ids-only|--task-output-version|--task-output-version=*) blocked_operand=1 ;;
     --force|-f) if [[ $route == 'skill '* ]]; then blocked_operand=1; fi ;;
-    --help|-h|--help=true|-h=true) help_flag=1 ;;
+    -h|--help|-h=*|--help=*)
+      case $word in
+        -h|--help|*=true|*=True|*=TRUE|*=1|*=t|*=T) help_flag=1 ;;
+        *) help_flag=0 ;;
+      esac ;;
     --completed) completed_mode=1 ;;
     --completed=*) completed_mode=0 ;;
     -?*) ;;
@@ -985,10 +994,11 @@ groups=('--json --plain --ndjson --ids-only' '--quiet -q --verbose -v'
         '--task-output-version --plain --ids-only' '--task-output-version --dry-run -n')
 case $route in
   'task list')
-    if (( ! blank_filter )); then groups+=('--preset --filter'); fi
+    if (( ! ${blank_selectors[(I)--filter]} && ! ${blank_selectors[(I)--preset]} )); then groups+=('--preset --filter'); fi
     for flag in --project --section --parent --label --id; do
-      groups+=("--preset $flag")
-      if (( ! completed_mode && ! blank_filter )); then groups+=("--filter $flag"); fi
+      if (( ${blank_selectors[(Ie)$flag]} )); then continue; fi
+      if (( ! ${blank_selectors[(I)--preset]} )); then groups+=("--preset $flag"); fi
+      if (( ! completed_mode && ! ${blank_selectors[(I)--filter]} )); then groups+=("--filter $flag"); fi
     done
     for flag in --completed --completed-by --since --until; do
       groups+=("$flag --preset" "$flag --label" "$flag --id")
