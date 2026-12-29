@@ -1,9 +1,8 @@
 # Errors and recovery
 
-This change adds human guidance at the existing error and review-report rendering
-boundaries. It does not change credential selection, authorization policy,
-mutation ordering, replay evidence, error codes, or machine payloads. The user
-workflow and executable examples live in [README](../README.md#errors-and-recovery).
+The CLI reports failures at the error and review-report rendering boundaries.
+Recovery advice preserves credential selection, authorization policy, mutation
+ordering and replay evidence. See [examples](../README.md#errors-and-recovery).
 
 ## Bounded failure inventory
 
@@ -26,19 +25,53 @@ committed/cleanup details; the new hint does not imply a credential rollback.
 
 ## Rendering and compatibility
 
-`writeError` retains original error text and envelopes. Error identity, existing
+`writeError` retains the JSON error envelope and stderr stream. Error identity, existing
 typed credential/API errors, and `CodeError` drive guidance; no arbitrary error
 string matching is used. Usage help derives from command discovery metadata.
 `writeReviewReport` uses its existing uncertain-outcome field, after structured
 output has returned. Explicit JSON, NDJSON, plain, IDs-only, and quiet-JSON options
-receive no new hints. NDJSON error stderr remains text where it already was text.
+receive no extra human diagnostics. NDJSON errors remain text where previously text.
 Default redirected output can include human advice; select an explicit machine
 flag when depending on a stable contract. New diagnostics use stderr.
 
 Authentication examples require the original configuration/profile/endpoint and
 credential source. An active environment token keeps overriding stored credentials
 after login. `auth status` is offline metadata inspection, not authentication.
+If Todoist rejected `TODOIST_TOKEN`, inspect the stored profile with that override
+unset before considering any replacement.
+
+After a migration error, check the commit and recovery state first.
+`CREDENTIAL_CLEANUP_PENDING` means the backend change committed. Run
+`auth repair` for the affected profile in the same configuration. Verify
+its backend and cleared recovery with `auth status` before considering another
+migration. For a pending rollback, identify and repair the interrupted profile
+first. Only retry an uncommitted migration after verifying that the original
+credential remains selected and accessible.
+A missing credential must be restored or obtained before migration. When
+retrying an OAuth login, preserve the original method, client, endpoint and
+scope options, including `--read-only` if used. Changing the storage backend
+does not require changing the login method.
+
 No prompt is required for the documented inspection or stdin-login commands.
+With `configured: false`, the active backend is `"none"`. Resolve pending
+recovery across the configuration directory first. The status command and `details.profile`
+identify the selected profile. Independently identify the interrupted profile
+before repair. It may be different or absent from the profile list. If the
+interrupted profile is uncertain, stop and preserve the original files.
+Once recovery is complete, check `login_storage` and use
+[the Quickstart](../README.md#quickstart) to choose storage.
+
+Missing credentials and manual validation failures now include a stable
+[token error code](SPEC.md#errors) in JSON. Scripts should branch on `code`
+instead of matching the revised messages. A missing token and a rejected
+candidate both exit 3. For `AUTH_TOKEN_MISSING`, check `details.profile`.
+Review `details.status_command` and copy it into a POSIX shell in the same
+directory. It runs `auth status --json` offline with the invoked executable,
+selected profile and any explicit config path. Scripts should pass arguments
+directly to a trusted executable and avoid evaluating diagnostic text.
+For `AUTH_TOKEN_REJECTED`, repeat the original login with fresh input at the
+hidden prompt or on stdin, keeping the executable and flags. The recovery command
+omits the API endpoint, token and original task arguments.
 
 ## Uncertain review limits
 

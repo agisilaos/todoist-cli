@@ -50,13 +50,81 @@ func DefaultUserConfigPathWithEnv(getenv func(string) string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		xdg = filepath.Join(home, ".config")
+		xdg = home + string(os.PathSeparator) + ".config"
 	}
-	return filepath.Join(xdg, "todoist", defaultConfigFile), nil
+	// Do not clean link/.. before ResolveConfigPath can follow the link.
+	return xdg + string(os.PathSeparator) + filepath.Join("todoist", defaultConfigFile), nil
 }
 
 func DefaultProjectConfigPath(cwd string) string {
 	return filepath.Join(cwd, projectConfigFile)
+}
+
+// AnchorPath anchors a relative path to the physical working directory.
+// Resolve only the base. Cleaning a supplied link/.. can select a different file.
+func AnchorPath(path string) (string, error) {
+	if filepath.IsAbs(path) {
+		return path, nil
+	}
+	if filepath.VolumeName(path) != "" || (len(path) > 0 && os.IsPathSeparator(path[0])) {
+		return filepath.Abs(path)
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	base, err := filepath.EvalSymlinks(cwd)
+	if err != nil {
+		return "", err
+	}
+	if !os.IsPathSeparator(base[len(base)-1]) {
+		base += string(os.PathSeparator)
+	}
+	return base + path, nil
+}
+
+// ResolveConfigPath keeps config reads and credential writes in the same
+// directory. Resolve through the last parent step before filepath.Dir can
+// discard a symlink. A missing suffix can still be created on first login.
+func ResolveConfigPath(path string) (string, error) {
+	parent, file := filepath.Split(path)
+	if file == "" || file == "." || file == ".." {
+		return "", errors.New("expected a configuration filename, not a directory")
+	}
+	for parent != "" {
+		end := len(parent) - 1
+		start := end
+		for start > 0 && !os.IsPathSeparator(parent[start-1]) {
+			start--
+		}
+		if parent[start:end] == ".." {
+			prefix, err := AnchorPath(parent[:end])
+			if err != nil {
+				return "", err
+			}
+			resolved, err := filepath.EvalSymlinks(prefix)
+			if err != nil {
+				return "", err
+			}
+			// A symlink before .. can make the config reader and the
+			// credential store select different directories. Do not silently
+			// redirect commands that previously selected another profile.
+			lexical, err := CanonicalDirectory(filepath.Clean(prefix))
+			if err != nil {
+				return "", err
+			}
+			if lexical != resolved {
+				left, lerr := os.Stat(lexical)
+				right, rerr := os.Stat(resolved)
+				if lerr != nil || rerr != nil || !os.SameFile(left, right) {
+					return "", fmt.Errorf("ambiguous configuration path across a symlink: reconcile %q and %q, then specify the verified physical config path", lexical, resolved)
+				}
+			}
+			return filepath.Join(resolved, path[len(parent):]), nil
+		}
+		parent = parent[:start]
+	}
+	return path, nil
 }
 
 func CredentialsPathFromConfig(configPath string) string {
@@ -121,4 +189,25 @@ func MergeConfig(base Config, override Config) Config {
 		result.PlannerCmd = override.PlannerCmd
 	}
 	return result
+}
+
+// CanonicalDirectory resolves existing ancestors of an absolute directory,
+// keeping missing trailing components for first-use paths.
+func CanonicalDirectory(path string) (string, error) {
+	real, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		return real, nil
+	}
+	if !os.IsNotExist(err) {
+		return "", err
+	}
+	parent := filepath.Dir(path)
+	if parent == path {
+		return "", err
+	}
+	real, err = CanonicalDirectory(parent)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(real, filepath.Base(path)), nil
 }

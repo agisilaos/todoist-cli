@@ -29,7 +29,7 @@ func authCommand(ctx *Context, args []string) error {
 			return nil
 		}
 		if len(args) > 1 && args[1] == "login" {
-			printAuthLoginHelp(ctx.Stdout)
+			printLeafHelp(ctx.Stdout, leafHelpText["auth login"])
 			return nil
 		}
 		printAuthHelp(ctx.Stdout)
@@ -97,7 +97,7 @@ func authLogin(ctx *Context, args []string) error {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
-		printAuthLoginHelp(ctx.Stdout)
+		printLeafHelp(ctx.Stdout, leafHelpText["auth login"])
 		return nil
 	}
 	if len(fs.Args()) != 0 {
@@ -175,7 +175,14 @@ func authLogin(ctx *Context, args []string) error {
 		if !isTTYReader(ctx.Stdin) {
 			return &CodeError{Code: exitUsage, Err: errors.New("stdin is not a TTY; use --token-stdin")}
 		}
-		if err := writePrompt(ctx.Stderr, "Copy your API token from Todoist settings. Paste only the token, without quotes or a Bearer prefix. Input is hidden.\n"); err != nil {
+		storage := fmt.Sprintf("This login requires macOS Keychain. For portable storage options, see %s auth login --help", shellEscape(ctx.commandName()))
+		switch {
+		case printEnv:
+			storage = "The export will print your token without saving it."
+		case ctx.SavingBackend == "file":
+			storage = "This will save the token in a plaintext credential file."
+		}
+		if err := writePrompt(ctx.Stderr, "In Todoist on the web, open Settings → Integrations → Developer → Copy API token.\n"+storage+"\nPaste only the token, without quotes or a Bearer prefix. Input is hidden.\n"); err != nil {
 			return err
 		}
 		val, err := readSecret(ctx.Stdin.(*os.File), ctx.Stderr, "Todoist API token: ")
@@ -185,7 +192,7 @@ func authLogin(ctx *Context, args []string) error {
 		token = strings.TrimSpace(val)
 	}
 	if err := validateManualLoginToken(ctx, token); err != nil {
-		return err
+		return &manualLoginFailure{err, tokenStdin}
 	}
 	if printEnv {
 		return writeAuthPrintEnv(ctx, token)
@@ -215,7 +222,7 @@ func validateManualLoginToken(ctx *Context, token string) error {
 	if errors.As(err, &apiErr) && (apiErr.Status == 401 || apiErr.Status == 403) {
 		return &CodeError{Code: exitAuth, Err: errRejectedManualToken}
 	}
-	return &CodeError{Code: exitError, Err: errors.New("Could not verify the API token. Check your connection and API endpoint, then run `todoist auth login` again. Nothing was saved; existing credentials are unchanged.")}
+	return &CodeError{Code: exitError, Err: errUnverifiedManualToken}
 }
 
 func authOAuthLogin(ctx *Context, cfg oauthConfig) (oauthToken, error) {
@@ -308,10 +315,7 @@ func storeProfileCredential(ctx *Context, token string, metadata authorization.M
 	if err := req.Err(); err != nil {
 		return err
 	}
-	if err := profileStore(ctx).Save(req, ctx.Profile, config.Credential{Token: token, Authorization: raw}, ctx.SavingBackend); err != nil {
-		return err
-	}
-	info, err := profileStore(ctx).Inspect(req, ctx.Profile)
+	saved, err := profileStore(ctx).SaveWithResult(req, ctx.Profile, config.Credential{Token: token, Authorization: raw}, ctx.SavingBackend)
 	if err != nil {
 		return err
 	}
@@ -319,21 +323,23 @@ func storeProfileCredential(ctx *Context, token string, metadata authorization.M
 	payload := map[string]any{
 		"profile":                  ctx.Profile,
 		"stored":                   true,
-		"backend":                  info.Backend,
+		"replaced":                 saved.Replaced,
+		"backend":                  saved.Backend,
 		"authorization":            report,
 		"environment_token_active": ctx.getenv("TODOIST_TOKEN") != "",
 	}
-	if ctx.Mode == output.ModeJSON {
-		return output.WriteJSON(ctx.Stdout, payload)
-	}
-	if ctx.Mode == output.ModeNDJSON {
-		return output.WriteNDJSON(ctx.Stdout, []any{payload})
+	if ctx.Mode == output.ModeJSON || ctx.Mode == output.ModeNDJSON {
+		return writeStructuredValue(ctx, payload)
 	}
 	storage := "the credential file"
-	if info.Backend == "keychain" {
+	if saved.Backend == "keychain" {
 		storage = "macOS Keychain"
 	}
-	fmt.Fprintf(ctx.Stdout, "Connected to Todoist. Token saved in %s for profile %q.\n", storage, ctx.Profile)
+	if saved.Replaced {
+		fmt.Fprintf(ctx.Stdout, "Connected to Todoist. Replaced the saved token in %s for profile %q.\n", storage, ctx.Profile)
+	} else {
+		fmt.Fprintf(ctx.Stdout, "Connected to Todoist. Token saved in %s for profile %q.\n", storage, ctx.Profile)
+	}
 	fmt.Fprintf(ctx.Stdout, "Run `%s` to see your tasks.\n", credentialCommand(ctx, ctx.Profile, "today"))
 	if ctx.getenv("TODOIST_TOKEN") != "" {
 		fmt.Fprintln(ctx.Stderr, "TODOIST_TOKEN still overrides the stored profile.")
@@ -374,24 +380,38 @@ func authStatus(ctx *Context) error {
 	if source == "" && configured {
 		source = "unknown"
 	}
+	var storage *loginStorage
+	if !configured && !pendingCredentialRecovery(ctx) {
+		storage = newProfileStorage(ctx.Config.CredentialStore)
+	}
 	if ctx.Mode == output.ModeJSON || ctx.Mode == output.ModeNDJSON {
 		payload := map[string]any{"profile": ctx.Profile, "configured": configured, "source": source, "authorization": report, "backend": credentialBackend(ctx), "accessibility": "unchecked", "recovery": ctx.CredentialInfo.Recovery}
-		var err error
-		if ctx.Mode == output.ModeNDJSON {
-			err = output.WriteNDJSON(ctx.Stdout, []any{payload})
-		} else {
-			err = output.WriteJSON(ctx.Stdout, payload)
+		if ctx.CredentialInfo.OtherProfilePending {
+			payload["other_profile_pending"] = true
 		}
-		if err != nil && credentialErr == nil {
+		if storage != nil {
+			payload["login_storage"] = storage
+		}
+		if err := writeStructuredValue(ctx, payload); err != nil && credentialErr == nil {
 			return err
 		}
 	} else if configured {
 		fmt.Fprintf(ctx.Stdout, "profile %q token source: %s; backend: %s; accessibility unchecked; %s\n", ctx.Profile, source, credentialBackend(ctx), report.Summary())
 	} else {
 		fmt.Fprintf(ctx.Stdout, "profile %q has no token configured\n", ctx.Profile)
+		if storage != nil && humanCommandHints(ctx.Global) {
+			fmt.Fprintln(ctx.Stdout, storage.Hint)
+		}
+	}
+	if ctx.CredentialInfo.OtherProfilePending && humanCommandHints(ctx.Global) && ctx.Mode != output.ModeJSON && ctx.Mode != output.ModeNDJSON {
+		fmt.Fprintln(ctx.Stdout, "Credential saves are blocked by recovery for another profile in this directory.")
 	}
 	if ctx.CredentialInfo.Recovery != "" && ctx.Mode != output.ModeJSON && ctx.Mode != output.ModeNDJSON {
-		fmt.Fprintf(ctx.Stdout, "credential recovery: %s; run todoist auth repair\n", ctx.CredentialInfo.Recovery)
+		hint := ""
+		if humanCommandHints(ctx.Global) {
+			hint = "; run " + credentialCommand(ctx, ctx.Profile, "auth", "repair")
+		}
+		fmt.Fprintf(ctx.Stdout, "credential recovery: %s%s\n", ctx.CredentialInfo.Recovery, hint)
 	}
 	return credentialErr
 }

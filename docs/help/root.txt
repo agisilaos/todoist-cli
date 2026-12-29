@@ -64,10 +64,11 @@ Global flags:
   --base-url <url>      Override API base URL
 
 Examples:
+  todoist auth login --help
   todoist auth login
+  todoist today
   todoist add "Review PR 42 today"
   todoist inbox
-  todoist today
   todoist upcoming
   todoist task list --all-projects --all
   todoist help task

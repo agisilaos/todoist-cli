@@ -80,12 +80,12 @@ For this bounded OAuth feature, the supported read-only grant is `data:read`. A 
 - `metadata_version`: `1` for supported persisted metadata, the observed integer for an unsupported version, or `null` when absent or unreadable.
 - `metadata_status`: `valid`, `legacy`, `external`, `missing`, `invalid`, or `unsupported`.
 - `mode`, `origin`, `requested_scopes`, `effective_scopes`, and `scope_evidence` as defined above.
-- `write_capable`: effective boolean permission to attempt a Todoist mutation.
+- `write_capable`: whether the CLI permits a write attempt. In unknown mode, `true` preserves compatibility. Todoist write permission remains unverified.
 - `write_capability_reason`: `read-only`, `read-write`, `unknown-compatibility`, `no-credential`, `invalid-metadata`, or `unsupported-metadata`.
 
 With no credential, `configured` is false, mode and scope sets are null, and write capability is false. Invalid or unsupported metadata also yields a null reported mode rather than falsely presenting a legitimate unknown credential; its write capability is false. Known fields from invalid metadata are not echoed as trusted facts.
 
-Human output uses the same distinctions: for example, `read-only; writes blocked`, or `unknown; writes allowed for compatibility; scopes unknown`. It describes a configured credential, not remotely verified authentication.
+Human output uses the same distinctions: for example, `read-only; writes blocked`, or `unknown; CLI permits write attempts for compatibility; Todoist write permission unverified`. It describes a configured credential, not remotely verified authentication.
 
 Doctor includes the same safe authorization report in credentials-check details and a useful human summary. Read-only and unknown are valid configurations and do not alone fail strict diagnostics. Invalid metadata is a diagnostic failure, and the authenticated API probe is skipped. The existing separate read-only API probe tests acceptance, not scope discovery.
 
@@ -99,7 +99,7 @@ Add the current safe authorization report to planner requests and apply/run dry-
 
 Do not persist a write-capability snapshot in the executable plan or let a plan supply authorization. Existing plan version and replay keys remain unchanged. Authorization is resolved again for actual execution.
 
-Successful stored-login output reports the authorization of the credential just stored. If an environment token currently overrides it, report that separately rather than claiming the stored credential is active. Logout similarly reports that an environment token can remain active. Explicit `--print-env` retains its intentionally secret-bearing export contract; ordinary status and diagnostics never expose it.
+Successful stored-login output reports the authorization of the credential just stored. The `replaced` flag records whether that save replaced an active stored credential for the same profile. It says nothing about account identity, token equality or scope changes. If an environment token overrides storage, report it separately. Logout similarly reports that an environment token can remain active. Explicit `--print-env` retains its intentionally secret-bearing export contract. Ordinary status and diagnostics never expose it.
 
 ## Authorization errors
 

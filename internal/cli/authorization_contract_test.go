@@ -62,6 +62,10 @@ func TestAuthorizationLegacyStatusDoesNotInventScopesOrRewriteCredential(t *test
 	if status.Authorization.Mode != "unknown" || status.Authorization.EffectiveScopes != nil || !status.Authorization.WriteCapable || status.Authorization.Reason != "unknown-compatibility" {
 		t.Fatalf("unexpected authorization: %s", out)
 	}
+	code, out, errOut = executeAuthorization(t, path, "auth", "status")
+	if code != 0 || !strings.Contains(out, "CLI permits write attempts") || !strings.Contains(out, "Todoist write permission unverified") {
+		t.Fatalf("legacy status %d: %s %s", code, out, errOut)
+	}
 	after, _ := os.ReadFile(credentials)
 	if !bytes.Equal(before, after) {
 		t.Fatal("status rewrote legacy credentials")
@@ -373,6 +377,9 @@ func TestAuthorizationMachineSchemasPublishSafeReport(t *testing.T) {
 		code, out, errOut := executeAuthorization(t, path, "schema", "--name", name, "--json")
 		if code != 0 || !strings.Contains(out, "write_capable") || !strings.Contains(out, "scope_evidence") {
 			t.Fatalf("schema %s %d: %s %s", name, code, out, errOut)
+		}
+		if name == "auth_status" && (!strings.Contains(out, `"login_storage"`) || !strings.Contains(out, `"native_supported"`) || !strings.Contains(out, "none")) {
+			t.Fatal("auth_status schema omits the pre-login storage contract")
 		}
 	}
 	code, out, errOut := executeAuthorization(t, path, "schema", "--name", "error", "--json")

@@ -84,6 +84,7 @@ const schemaJSON_auth_status = `  {
               ]
             },
             "write_capable": {
+              "description": "True when the CLI permits write attempts. In unknown mode this preserves compatibility. Only Todoist can authorize a write.",
               "type": "boolean"
             }
           },
@@ -101,9 +102,38 @@ const schemaJSON_auth_status = `  {
           "type": "object"
         },
         "backend": {
+          "description": "Active credential backend, or none when configured is false.",
           "type": "string"
         },
         "configured": {
+          "type": "boolean"
+        },
+        "login_storage": {
+          "description": "New login defaults when unconfigured and no recovery is pending in the configuration directory.",
+          "properties": {
+            "default": {
+              "description": "Storage selector without a flag. Omitted for an invalid user setting.",
+              "enum": [
+                "native",
+                "file"
+              ]
+            },
+            "hint": {
+              "type": "string"
+            },
+            "native_supported": {
+              "description": "Build support only. No Keychain access test.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "native_supported",
+            "hint"
+          ],
+          "type": "object"
+        },
+        "other_profile_pending": {
+          "description": "Present and true when recovery for another profile blocks saves in this directory. Inspect stored profiles with TODOIST_TOKEN unset.",
           "type": "boolean"
         },
         "profile": {
@@ -205,6 +235,7 @@ const schemaJSON_authorization = `  {
           ]
         },
         "write_capable": {
+          "description": "True when the CLI permits write attempts. In unknown mode this preserves compatibility. Only Todoist can authorize a write.",
           "type": "boolean"
         }
       },
@@ -306,6 +337,7 @@ const schemaJSON_doctor = `  {
                         ]
                       },
                       "write_capable": {
+                        "description": "True when the CLI permits write attempts. In unknown mode this preserves compatibility. Only Todoist can authorize a write.",
                         "type": "boolean"
                       }
                     },
@@ -393,7 +425,7 @@ const schemaJSON_error = `  {
     "schema": {
       "properties": {
         "code": {
-          "description": "Stable authorization, profile, storage, OAuth, or SKILL_* lifecycle error code; see the specification",
+          "description": "Stable authentication (AUTH_TOKEN_*), authorization, profile, storage, OAuth or SKILL_* lifecycle error code. See the specification.",
           "type": "string"
         },
         "details": {
@@ -468,6 +500,7 @@ const schemaJSON_error = `  {
                   ]
                 },
                 "write_capable": {
+                  "description": "True when the CLI permits write attempts. In unknown mode this preserves compatibility. Only Todoist can authorize a write.",
                   "type": "boolean"
                 }
               },
@@ -500,6 +533,10 @@ const schemaJSON_error = `  {
               "type": "string"
             },
             "source": {
+              "type": "string"
+            },
+            "status_command": {
+              "description": "On AUTH_TOKEN_MISSING, a POSIX shell command to inspect the selected profile offline.",
               "type": "string"
             }
           },
@@ -862,6 +899,7 @@ const schemaJSON_plan_preview = `  {
               ]
             },
             "write_capable": {
+              "description": "True when the CLI permits write attempts. In unknown mode this preserves compatibility. Only Todoist can authorize a write.",
               "type": "boolean"
             }
           },
@@ -972,6 +1010,7 @@ const schemaJSON_planner_request = `  {
               ]
             },
             "write_capable": {
+              "description": "True when the CLI permits write attempts. In unknown mode this preserves compatibility. Only Todoist can authorize a write.",
               "type": "boolean"
             }
           },
@@ -1109,6 +1148,7 @@ const schemaJSON_profile_current = `  {
               ]
             },
             "write_capable": {
+              "description": "True when the CLI permits write attempts. In unknown mode this preserves compatibility. Only Todoist can authorize a write.",
               "type": "boolean"
             }
           },
@@ -1273,6 +1313,7 @@ const schemaJSON_profile_list = `  {
                     ]
                   },
                   "write_capable": {
+                    "description": "True when the CLI permits write attempts. In unknown mode this preserves compatibility. Only Todoist can authorize a write.",
                     "type": "boolean"
                   }
                 },

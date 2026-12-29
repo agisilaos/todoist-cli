@@ -154,7 +154,10 @@ func TestReplacementAndLogoutRemainCommittedWhenCleanupFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.deleteErr = &credentials.Error{Kind: credentials.Interaction}
-	err := s.Save(ctx, "work", config.Credential{Token: "replacement"}, "")
+	result, err := s.SaveWithResult(ctx, "work", config.Credential{Token: "replacement"}, "")
+	if result != (credentials.SaveResult{}) {
+		t.Fatal("cleanup failure returned a successful save receipt")
+	}
 	var failure *credentials.Error
 	if !errors.As(err, &failure) || failure.Kind != credentials.Cleanup || failure.Committed == nil || !*failure.Committed {
 		t.Fatal("partial replacement not explicit")
@@ -297,8 +300,12 @@ func TestCopiedDirectoryCannotUseOrDeleteOriginalNativeEntries(t *testing.T) {
 	if err := copyStore.Delete(ctx, "work"); err == nil {
 		t.Fatal("copied directory removed original entry")
 	}
-	if err := copyStore.Save(ctx, "work", config.Credential{Token: "copy-token"}, "native"); err != nil {
+	result, err := copyStore.SaveWithResult(ctx, "work", config.Credential{Token: "copy-token"}, "native")
+	if err != nil {
 		t.Fatal(err)
+	}
+	if result.Replaced || result.Backend != "keychain" {
+		t.Fatal("login in a new namespace must not report replacing the original credential")
 	}
 	if len(f.values) != 2 {
 		t.Fatal("copied login modified original entries")
@@ -568,5 +575,126 @@ func TestCorruptStatePreservesStagingForDeliberateRecovery(t *testing.T) {
 	}
 	if _, err := os.Stat(stage); err != nil {
 		t.Fatal("corrupt-state repair destroyed recovery material")
+	}
+}
+
+func TestFileDescriptorWithoutTokenAllowsNewNativeLogin(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credentials.json")
+	store := credentials.New(path, &fakeSecrets{values: map[string]string{}}, nil)
+	ctx := t.Context()
+	if err := store.Save(ctx, "work", config.Credential{Token: "fixture"}, "file"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var records config.Credentials
+	if err := json.Unmarshal(data, &records); err != nil {
+		t.Fatal(err)
+	}
+	record := records.Profiles["work"]
+	record.Token = ""
+	records.Profiles["work"] = record
+	data, err = json.Marshal(records)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := store.Inspect(ctx, "work")
+	if err != nil || info.Configured || info.Backend != "none" {
+		t.Fatalf("inspection: %v %v", info, err)
+	}
+	for _, backend := range []string{"file", "native"} {
+		var failure *credentials.Error
+		if err := store.Migrate(ctx, "work", backend); !errors.As(err, &failure) || failure.Kind != credentials.Missing {
+			t.Errorf("migration to %s without an active credential: %v", backend, err)
+		}
+	}
+	saved, err := store.SaveWithResult(ctx, "work", config.Credential{Token: "new-fixture"}, "native")
+	if err != nil || saved.Replaced || saved.Backend != "keychain" {
+		t.Fatalf("new login: %v %v", saved, err)
+	}
+}
+
+func TestRecoveryLoginVerificationMissing(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		native := &fakeSecrets{values: map[string]string{}}
+		store := credentials.New(filepath.Join(t.TempDir(), "credentials.json"), native, nil)
+		if replace {
+			if err := store.Save(t.Context(), "work", config.Credential{Token: "original"}, "native"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		native.readErr = &credentials.Error{Kind: credentials.Missing}
+		_, err := store.SaveWithResult(t.Context(), "work", config.Credential{Token: "candidate"}, "native")
+		if err == nil || !strings.Contains(err.Error(), "new credential") || strings.Contains(err.Error(), "no available credential") {
+			t.Errorf("replacement=%v: misleading staging error: %v", replace, err)
+		}
+		native.readErr = nil
+		if replace {
+			if got, err := store.Load(t.Context(), "work"); err != nil || got.Token != "original" || len(native.values) != 1 {
+				t.Fatal("original credential did not survive rollback")
+			}
+		} else if len(native.values) != 0 {
+			t.Fatal("failed first login left a staged credential")
+		}
+	}
+}
+
+// v0.11.0 derived the namespace from logical PWD but read and wrote the
+// physical parent. Reproduce that layout without consulting a real Keychain.
+func TestRecoveryLegacyLogicalParent(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "physical", "child")
+	link := filepath.Join(root, "logical")
+	if err := os.MkdirAll(real, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(real)
+	t.Setenv("PWD", link)
+	oldPath, err := filepath.Abs("../credentials.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(oldPath) != root {
+		t.Skip("working directory does not retain logical PWD")
+	}
+	native := &fakeSecrets{values: map[string]string{}}
+	disk := &failingDisk{path: oldPath}
+	old := credentials.New(oldPath, native, disk)
+	ctx := t.Context()
+	if err := old.Save(ctx, "work", config.Credential{Token: "original"}, "native"); err != nil {
+		t.Fatal(err)
+	}
+	disk.fail = true
+	if err := old.Save(ctx, "work", config.Credential{Token: "candidate"}, "native"); err == nil {
+		t.Fatal("expected interruption")
+	}
+	physical := filepath.Dir(real)
+	// Model the old writer placing its logical records in the physical parent.
+	for _, file := range []string{"credentials.json", ".credential-transaction.json"} {
+		data, err := os.ReadFile(filepath.Join(root, file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(physical, file), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current := credentials.New("../credentials.json", native, nil)
+	if err := current.Repair(ctx, "work"); err == nil || len(native.values) != 2 {
+		t.Fatal("new namespace accepted an unrelated journal")
+	}
+	if err := old.Repair(ctx, "work"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := old.Load(ctx, "work"); err != nil || got.Token != "original" || len(native.values) != 1 {
+		t.Fatal("legacy recovery lost the original login")
 	}
 }

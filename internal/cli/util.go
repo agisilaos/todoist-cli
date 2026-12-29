@@ -206,6 +206,16 @@ func writeError(ctx *Context, err error) {
 		if errors.Is(err, errStdout) {
 			payload["code"] = "OUTPUT_WRITE_FAILED"
 		}
+		if code := tokenErrorCode(err); code != "" {
+			payload["code"] = code
+			if errors.Is(err, errMissingToken) {
+				payload["error"] = missingTokenJSONMessage
+				if pendingCredentialRecovery(ctx) {
+					payload["error"] = "missing auth token. Use details.status_command to inspect the selected profile offline. " + pendingRecoveryMessage
+				}
+				details = map[string]any{"profile": ctx.Profile, "status_command": statusCommand(ctx)}
+			}
+		}
 		var authorizationErr *authorization.Error
 		if errors.As(err, &authorizationErr) {
 			payload["code"] = authorizationErr.Code
@@ -229,10 +239,14 @@ func writeError(ctx *Context, err error) {
 				}
 				details["profile"] = targetErr.Profile
 				details["operation"] = "remove"
-				if storageErr.Kind == credentials.Cleanup || storageErr.Kind == credentials.Recovery {
-					details["retry_command"] = credentialCommand(ctx, "", "profile", "remove", targetErr.Profile)
+				if !storageErr.OtherProfilePending && (storageErr.Kind == credentials.Cleanup || targetErr.verifiedRecovery) {
+					if storageErr.Kind == credentials.Cleanup {
+						details["retry_command"] = removeRetryCommand(ctx, targetErr.Profile)
+					}
 					details["repair_command"] = credentialCommand(ctx, targetErr.Profile, "auth", "repair")
 				}
+			} else if selectedRepair(ctx, storageErr) {
+				details["repair_command"] = credentialCommand(ctx, ctx.Profile, "auth", "repair")
 			}
 		}
 		var profileErr *profileCommandError
@@ -270,6 +284,9 @@ func writeError(ctx *Context, err error) {
 			payload["details"] = details
 		}
 		_ = enc.Encode(payload)
+		return
+	}
+	if humanCommandHints(ctx.Global) && writeLoginFailure(ctx, err) {
 		return
 	}
 	if requestID != "" {
@@ -496,6 +513,9 @@ func isFlagBool(v flag.Value) bool {
 }
 
 func safeErrorText(ctx *Context, err error) string {
+	if ctx != nil && errors.Is(err, errMissingToken) && pendingCredentialRecovery(ctx) {
+		return "missing auth token. " + pendingRecoveryMessage
+	}
 	text := err.Error()
 	if ctx != nil && ctx.Token != "" {
 		text = strings.ReplaceAll(text, ctx.Token, "[REDACTED]")

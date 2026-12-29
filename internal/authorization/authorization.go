@@ -151,7 +151,7 @@ func (r Report) Summary() string {
 		return "no credential; writes blocked"
 	}
 	if *r.Mode == "unknown" {
-		return "unknown; writes allowed for compatibility; scopes unknown; origin: " + r.Origin + "; evidence: none"
+		return "unknown; CLI permits write attempts for compatibility; Todoist write permission unverified; scopes unknown; origin: " + r.Origin + "; evidence: none"
 	}
 	permission := "writes blocked"
 	if r.WriteCapable {

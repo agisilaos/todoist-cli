@@ -18,18 +18,27 @@ type Store interface {
 	Inspect(context.Context, string) (Info, error)
 	List(context.Context) ([]string, error)
 	Save(context.Context, string, config.Credential, string) error
+	SaveWithResult(context.Context, string, config.Credential, string) (SaveResult, error)
 	Delete(context.Context, string) error
 	Migrate(context.Context, string, string) error
 	Repair(context.Context, string) error
 	Probe(context.Context, string) error
 }
 
+// SaveResult describes a completed save. Replaced refers to an active profile
+// record and makes no assertion about equality of the old and new secrets.
+type SaveResult struct {
+	Backend  string
+	Replaced bool
+}
+
 type Info struct {
-	Recovery      string          `json:"recovery,omitempty"`
-	Configured    bool            `json:"configured"`
-	Backend       string          `json:"backend"`
-	Accessibility string          `json:"accessibility"`
-	Authorization json.RawMessage `json:"-"`
+	OtherProfilePending bool            `json:"-"`
+	Recovery            string          `json:"recovery,omitempty"`
+	Configured          bool            `json:"configured"`
+	Backend             string          `json:"backend"`
+	Accessibility       string          `json:"accessibility"`
+	Authorization       json.RawMessage `json:"-"`
 }
 
 // Secrets is the native boundary. Errors must be classified before rendering.
@@ -81,21 +90,32 @@ func (s *ProfileStore) save(all config.Credentials) error {
 	}
 	return nil
 }
+func (d descriptor) active(c config.Credential) bool {
+	return !d.Disabled && (c.Token != "" || d.Backend == "keychain")
+}
+
 func (s *ProfileStore) Inspect(ctx context.Context, name string) (Info, error) {
 	all, err := s.read()
 	if err != nil {
 		return Info{}, err
 	}
 	c, exists := all.Profiles[name]
-	recovery, err := s.recoveryState(name, c, exists)
+	recovery, otherPending, err := s.recoveryState(name, c, exists)
 	if err != nil {
 		return Info{}, err
 	}
 	d, err := s.descriptor(c, name)
 	if err != nil {
-		return Info{}, err
+		return Info{Recovery: recovery, OtherProfilePending: otherPending}, err
 	}
-	return Info{Recovery: recovery, Configured: !d.Disabled && (c.Token != "" || d.Backend == "keychain"), Backend: d.Backend, Accessibility: "unchecked", Authorization: c.Authorization}, nil
+	// A missing descriptor also represents legacy plaintext credentials.
+	// Only report that backend when there is an active credential.
+	info := Info{Recovery: recovery, OtherProfilePending: otherPending, Backend: "none", Accessibility: "unchecked", Authorization: c.Authorization}
+	if d.active(c) {
+		info.Configured = true
+		info.Backend = d.Backend
+	}
+	return info, nil
 }
 func (s *ProfileStore) Load(ctx context.Context, name string) (config.Credential, error) {
 	return s.load(ctx, name, true)
@@ -113,7 +133,7 @@ func (s *ProfileStore) load(ctx context.Context, name string, retry bool) (confi
 	if d.Disabled {
 		return config.Credential{}, nil
 	}
-	if _, err := s.recoveryState(name, c, exists); err != nil {
+	if _, _, err := s.recoveryState(name, c, exists); err != nil {
 		return config.Credential{}, err
 	}
 	if d.Backend == "keychain" {

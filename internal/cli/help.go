@@ -38,10 +38,11 @@ Global flags:
   --base-url <url>      Override API base URL
 
 Examples:
+  todoist auth login --help
   todoist auth login
+  todoist today
   todoist add "Review PR 42 today"
   todoist inbox
-  todoist today
   todoist upcoming
   todoist task list --all-projects --all
   todoist help task
@@ -159,11 +160,21 @@ func printAuthHelp(out interface{ Write([]byte) (int, error) }) {
   todoist auth migrate --credential-store=native|file
   todoist auth repair
 
+First login:
+  From a source checkout, use ./todoist in place of todoist.
+  Copy your token in Todoist on the web under Settings → Integrations → Developer.
+  New profiles default to macOS Keychain. On Linux, Windows or a Mac without cgo,
+  use --credential-store=file only if you accept plaintext storage.
+  Without a terminal, supply a protected token on stdin. See todoist auth login --help.
+  Login checks the token online before saving. Run todoist today to verify access.
+  Before login, unset TODOIST_TOKEN and inspect auth status for the exact profile
+  and config. Stop if already configured unless you intend to replace it.
+  Replace work with the same profile name on status, login and today.
+
 Storage:
-  New profiles require native storage by default; file storage is an explicit fallback.
   Existing profiles keep their backend. Status reads metadata without retrieving secrets.
-  Keychain never prompts; unlock or adjust it externally, then retry.
-  Manual login verifies the token with Todoist before saving; network access is required.
+  With no credential, backend is none. See auth status for login storage options.
+  TODOIST_TOKEN overrides stored credentials. Keychain access never prompts.
   Manage credential profiles with 'todoist profile --help'. Profiles are grants, not accounts.
 
 OAuth setup:
@@ -173,56 +184,14 @@ OAuth setup:
 
 Examples:
   todoist auth login
-  todoist auth login --token-stdin < token.txt
+  todoist today
+  todoist --profile work auth status --no-input --json
+  todoist --profile work auth login --no-input --token-stdin --credential-store=file --json < "$TOKEN_FILE"
+  todoist --profile work today --no-input --json
   todoist auth login --oauth --client-id "$TODOIST_OAUTH_CLIENT_ID"
   todoist --profile reader auth login --oauth --read-only
   todoist auth login --oauth --no-browser
   todoist auth login --print-env
-`)
-}
-
-func printAuthLoginHelp(out interface{ Write([]byte) (int, error) }) {
-	fmt.Fprint(out, `Usage:
-  todoist auth login [--token-stdin] [--print-env] [--credential-store=native|file]
-  todoist auth login --oauth [--read-only] [--client-id <id>] [--no-browser] [--print-env]
-  todoist auth login --oauth-device [--read-only] [--client-id <id>] [--print-env]
-                    [--oauth-authorize-url <url>] [--oauth-token-url <url>]
-                    [--oauth-device-url <url>]
-                    [--oauth-listen <host:port>] [--oauth-redirect-uri <uri>]
-
-Flags:
-  --credential-store          New-profile backend: native or file (existing profiles require migration)
-  --token-stdin                Read token from stdin
-  --print-env                  Print token export instead of saving profile credentials
-  --oauth                      Authenticate using OAuth PKCE flow
-  --oauth-device               Configurable device flow (Todoist support unverified)
-  --read-only                  Request data:read; requires --oauth or --oauth-device
-  --no-browser                 Do not auto-open browser for OAuth flow
-  --client-id <id>             OAuth client ID (or TODOIST_OAUTH_CLIENT_ID)
-  --oauth-authorize-url <url>  OAuth authorize URL override
-  --oauth-token-url <url>      OAuth token URL override
-  --oauth-device-url <url>     OAuth device code URL override
-  --oauth-listen <host:port>   OAuth callback listen address (default 127.0.0.1:8765)
-  --oauth-redirect-uri <uri>   OAuth redirect URI (default http://<listen>/callback)
-
-Examples:
-  todoist auth login
-  todoist auth login --token-stdin < token.txt
-  todoist auth login --oauth --client-id "$TODOIST_OAUTH_CLIENT_ID"
-  todoist --profile reader auth login --oauth --read-only
-  todoist auth login --oauth --no-browser --print-env
-
-Notes:
-  Paste only the API token from Todoist settings, without spaces, quotes, or Bearer.
-  Manual tokens are checked with Todoist before saving or --print-env; network access is required.
-  Failed verification leaves existing credentials unchanged. Rerun login to retry.
-  OAuth defaults to read-write; --read-only blocks Todoist mutations, including agent apply/run.
-  Planning, local inspection, and dry runs remain available with read-only credentials.
-  Manual, environment, and legacy tokens have unknown scopes and permit write attempts.
-  --print-env exports only the token; later environment use has unknown authorization.
-  OAuth needs a public PKCE client with an accepted redirect; no client ID or secret is bundled.
-  Short-lived or refresh-bearing grants are rejected before changing credentials.
-  Device flow endpoint support by Todoist is unverified. Token refresh is not implemented.
 `)
 }
 

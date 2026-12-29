@@ -67,8 +67,8 @@ func schemaDefinitions() []schemaDef {
 				"type": "object",
 				"properties": map[string]any{
 					"error":   map[string]string{"type": "string"},
-					"code":    map[string]any{"type": "string", "description": "Stable authorization, profile, storage, OAuth, or SKILL_* lifecycle error code; see the specification"},
-					"details": map[string]any{"type": "object", "properties": map[string]any{"profile": map[string]any{"type": "string"}, "source": map[string]any{"type": "string"}, "authorization": authorizationReportSchema(), "operation": map[string]any{"type": "string"}, "committed": map[string]any{"type": "boolean"}, "retry_command": map[string]any{"type": "string"}, "repair_command": map[string]any{"type": "string"}}},
+					"code":    map[string]any{"type": "string", "description": "Stable authentication (AUTH_TOKEN_*), authorization, profile, storage, OAuth or SKILL_* lifecycle error code. See the specification."},
+					"details": map[string]any{"type": "object", "properties": map[string]any{"profile": map[string]any{"type": "string"}, "source": map[string]any{"type": "string"}, "authorization": authorizationReportSchema(), "operation": map[string]any{"type": "string"}, "committed": map[string]any{"type": "boolean"}, "retry_command": map[string]any{"type": "string"}, "repair_command": map[string]any{"type": "string"}, "status_command": map[string]any{"type": "string", "description": "On AUTH_TOKEN_MISSING, a POSIX shell command to inspect the selected profile offline."}}},
 					"meta": map[string]any{
 						"type": "object",
 						"properties": map[string]any{

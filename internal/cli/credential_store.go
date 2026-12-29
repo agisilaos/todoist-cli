@@ -30,6 +30,10 @@ func inspectProfile(ctx *Context) {
 		ctx.Authorization = &report
 	}
 }
+func pendingCredentialRecovery(ctx *Context) bool {
+	return ctx.CredentialInfo.Recovery != "" || ctx.CredentialInfo.OtherProfilePending
+}
+
 func configuredCredential(ctx *Context) bool { return ctx.Token != "" || ctx.CredentialInfo.Configured }
 func resolveStoredToken(ctx *Context) error {
 	if ctx.Token != "" {
@@ -52,6 +56,40 @@ func resolveStoredToken(ctx *Context) error {
 	ctx.Authorization = &report
 	return nil
 }
+
+func newProfileSelector(setting string) (string, error) {
+	switch setting {
+	case "", "native":
+		return "native", nil
+	case "file":
+		return "file", nil
+	default:
+		return "", &CodeError{Code: exitUsage, Err: errors.New("credential_store must be native or file")}
+	}
+}
+
+type loginStorage struct {
+	Default         string `json:"default,omitempty"`
+	NativeSupported bool   `json:"native_supported"`
+	Hint            string `json:"hint"`
+}
+
+func newProfileStorage(setting string) *loginStorage {
+	selector, err := newProfileSelector(setting)
+	storage := &loginStorage{Default: selector, NativeSupported: credentials.NativeSupported}
+	switch {
+	case err != nil:
+		storage.Hint = "Set credential_store to native or file in your user configuration before login."
+	case selector == "file":
+		storage.Hint = "Your configuration saves new logins in a plaintext credential file."
+	case credentials.NativeSupported:
+		storage.Hint = "New logins use macOS Keychain by default. Access has not been checked."
+	default:
+		storage.Hint = "This build cannot use Keychain. To save a login, add --credential-store=file only if you accept plaintext storage."
+	}
+	return storage
+}
+
 func loginBackend(ctx *Context, explicit string) (string, error) {
 	if explicit != "" && explicit != "native" && explicit != "file" {
 		return "", &CodeError{Code: exitUsage, Err: fmt.Errorf("--credential-store must be native or file")}
@@ -65,14 +103,19 @@ func loginBackend(ctx *Context, explicit string) (string, error) {
 	}
 	requested := explicit
 	if requested == "" && !info.Configured {
-		requested = ctx.Config.CredentialStore
-		if requested != "" && requested != "native" && requested != "file" {
-			return "", &CodeError{Code: exitUsage, Err: fmt.Errorf("credential_store must be native or file")}
+		requested, err = newProfileSelector(ctx.Config.CredentialStore)
+		if err != nil {
+			return "", err
 		}
 	}
 	selected, err := credentials.SelectBackend(info, requested)
 	if err != nil {
 		return "", err
+	}
+	// Fail before prompting or starting OAuth. The writer rechecks under lock.
+	if info.Recovery != "" || info.OtherProfilePending {
+		ctx.CredentialInfo = info
+		return "", &credentials.Error{Kind: credentials.Recovery, OtherProfilePending: info.OtherProfilePending}
 	}
 	return selected, nil
 }

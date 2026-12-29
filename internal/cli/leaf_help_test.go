@@ -139,12 +139,35 @@ var leafHelpPages = map[string]commandHelp{
   --oauth-listen <host:port>        OAuth callback address (default 127.0.0.1:8765)
   --oauth-redirect-uri <uri>        OAuth redirect URI (default http://<listen>/callback)`,
 		examples: `  todoist auth login
-  todoist auth login --token-stdin < token.txt
+  todoist today
+  todoist auth login --no-input --token-stdin --credential-store=file --json < "$TOKEN_FILE"
+  todoist today --no-input --json
+  todoist --profile work auth status --no-input --json
+  todoist --profile work auth login --no-input --token-stdin --credential-store=file --json < "$TOKEN_FILE"
+  todoist --profile work today --no-input --json
   todoist --profile reader auth login --oauth --read-only`,
-		notes: `  Paste only the API token, without spaces, quotes, or Bearer. Manual login verifies with Todoist before saving or exporting; failed verification leaves credentials unchanged. Rerun login to retry.
-  New profiles use native storage; select file explicitly for portable storage. Existing profiles retain their backend; use auth migrate to change it.
+		notes: `  In Todoist on the web, open Settings → Integrations → Developer → Copy API token.
+  Paste just the token at the hidden prompt, without spaces, quotes or a Bearer prefix.
+  New profiles default to macOS Keychain. Linux, Windows and Mac builds without cgo
+  require plaintext opt-in for new profiles. Use --credential-store=file or
+  set credential_store=file in the user configuration.
+  Existing profiles keep their backend. Use auth migrate to change it.
+  For scripts, TOKEN_FILE is the path to a protected file. To require Keychain,
+  use --credential-store=native even if the config selects file storage.
+  Check stored and environment_token_active before reading Today.
+  Before login, unset TODOIST_TOKEN and inspect auth status for the exact profile
+  and config. Stop if already configured unless you intend to replace it.
+  Replace work with the same profile name on status, login and today.
+  In a saved login receipt, replaced is true if the profile already had an
+  active saved credential. The CLI does not compare the two tokens.
+  Verification is online. Failed verification leaves saved credentials unchanged.
+  JSON code AUTH_TOKEN_REJECTED means Todoist rejected the supplied token (exit 3).
+  With --token-stdin, repeat the same command with a fresh token on stdin.
+  From a source checkout, use ./todoist in place of todoist.
   OAuth defaults to read-write. --read-only requires OAuth and blocks Todoist mutations; planning and previews remain available.
-  Manual, environment, and legacy tokens have unknown scopes and permit write attempts. --print-env exports a secret and loses local scope evidence on later environment use.
+  Manual, environment and legacy tokens have unknown scopes. In unknown mode,
+  write_capable: true lets the CLI attempt writes. Todoist still decides whether to allow them.
+  --print-env exports a secret and loses local scope evidence on later environment use.
   Supply your own public PKCE client and registered redirect; no client ID or secret is bundled.
   Short-lived or refresh-bearing grants are rejected before replacement; token refresh is not implemented.
   Device flow support by Todoist is unverified. See README OAuth onboarding for prerequisites.`,
@@ -175,7 +198,15 @@ var leafHelpPages = map[string]commandHelp{
 		usage:    ``,
 		examples: `  todoist auth status --json`,
 		notes: `  Reports the selected profile offline without retrieving native secrets.
-  Configured does not verify token accessibility or authentication; use todoist doctor for health checks.`,
+  When configured is false, backend is none. Resolve any pending recovery first.
+  login_storage appears only when configured is false and no recovery is pending
+  in the configuration directory. It shows a sign-in hint and the default storage setting if valid.
+  native_supported describes this build. It does not check Keychain access.
+  In unknown mode, write_capable: true lets the CLI attempt writes.
+  Todoist still decides whether to allow them.
+  Use --credential-store=file only if you accept plaintext storage.
+  A configured credential can still be inaccessible or rejected. Run todoist today to
+  check access or todoist doctor for health checks. TODOIST_TOKEN overrides stored profiles.`,
 		globals: `  --profile <name>      Select the credential profile
   --no-input            Disable prompts`,
 	},

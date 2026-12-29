@@ -4,6 +4,9 @@ package credentials
 
 import "context"
 
+// NativeSupported reports whether this build contains a native adapter.
+const NativeSupported = false
+
 type unavailable struct{}
 
 func NewNative() Secrets                                         { return unavailable{} }

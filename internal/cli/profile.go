@@ -32,8 +32,9 @@ type profileCommandError struct {
 func (e *profileCommandError) Error() string { return e.Message }
 
 type profileStorageError struct {
-	Profile string
-	Err     error
+	verifiedRecovery bool
+	Profile          string
+	Err              error
 }
 
 func (e *profileStorageError) Error() string { return e.Err.Error() }
@@ -278,7 +279,13 @@ func profileRemoveCommand(ctx *Context, args []string) error {
 		return err
 	}
 	if err := profileStore(ctx).Delete(operationContext(ctx), name); err != nil {
-		return &profileStorageError{Profile: name, Err: err}
+		target := &profileStorageError{Profile: name, Err: err}
+		var storage *credentials.Error
+		if errors.As(err, &storage) && storage.Kind == credentials.Recovery && !storage.OtherProfilePending {
+			info, inspectErr := profileStore(ctx).Inspect(operationContext(ctx), name)
+			target.verifiedRecovery = inspectErr == nil && info.Recovery != ""
+		}
+		return target
 	}
 	payload := map[string]any{"profile": name, "removed": true, "selected_profile": ctx.Profile, "selection_source": profileSelectionSource(ctx), "selection_retained": true, "environment_token_active": ctx.getenv("TODOIST_TOKEN") != ""}
 	if ctx.Mode == output.ModeJSON || ctx.Mode == output.ModeNDJSON {

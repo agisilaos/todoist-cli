@@ -36,8 +36,8 @@ Authentication, effective scopes, scope evidence, and write capability differ:
 - OAuth records scopes from an explicit successful token response or, when
   omitted, the successful exchange's requested scopes. Requested scopes alone
   before an exchange do not establish a grant.
-- Manual, environment, and legacy tokens have unknown scope evidence. The CLI
-  permits attempted writes for compatibility while still reporting unknown;
+- Manual, environment and legacy tokens have unknown scopes. In this mode,
+  `write_capable: true` means the CLI permits write attempts for compatibility.
   Todoist decides whether those requests succeed.
 - A read-only credential blocks every Todoist mutation, including notification
   read state, settings, goals, and invitation responses. Reads, local operations,
@@ -51,19 +51,79 @@ and authorization again; a read-only preview can succeed while application fails
 
 ## Acquire and protect credentials
 
+For an authorized manual login, the user can copy an API token in Todoist on
+the web under Settings → Integrations → Developer. Never ask for it in chat.
+Use a private stdin channel. For every login, including OAuth, first inspect
+the exact profile you intend to save. Keep the same trusted configuration,
+working directory and verified API endpoint throughout. Use a dedicated shell
+with `TODOIST_TOKEN` unset. Substitute the intended name for `work` everywhere
+(or `reader` in the OAuth example). For a source build use `./todoist`.
+
+```sh
+unset TODOIST_TOKEN
+todoist profile list --no-input --json
+todoist --profile work profile current --no-input --json
+todoist --profile work auth status --no-input --json
+```
+
+Check each result before proceeding. Stop on any unexpected selection, error
+or pending recovery anywhere in this configuration directory. Stop if
+`other_profile_pending` is true or `recovery` is nonempty, even for replacement. Coordinate
+changes through save. Inspection does not reserve a profile name.
+
+- **New profile** requires absence from the complete list, `PROFILE_NOT_FOUND`
+  (exit 4) from profile current, and status with `configured: false`, backend
+  `none` and `login_storage` present. Check its `default`, `native_supported`
+  and `hint`. A native default requires a supported build.
+- **Existing profile** requires explicit user authorization to replace that
+  specific credential. Otherwise stop. Keep the existing backend.
+
+To require Keychain on a supported Mac, pass `--credential-store=native`
+even if user configuration selects file storage. The following example assumes
+a new portable profile, explicit permission to save plaintext, and a protected
+token file outside the project. `TOKEN_FILE` holds the file path.
+
+```sh
+todoist --profile work auth login --no-input --token-stdin --credential-store=file --json < "$TOKEN_FILE"
+```
+
+**Stop unless login exited 0 and the receipt shows the intended `profile`,
+`stored: true` and `environment_token_active: false`.** A failed login can
+leave an earlier credential active. A first save returns `replaced: false`.
+An overwrite returns `replaced: true` even for the same token. Stop if the
+replacement was unexpected. Never infer login success from a later read.
+
+Only after checking that receipt, read Today with the same profile, configuration
+and API endpoint.
+
+```sh
+todoist --profile work today --no-input --json
+```
+
+JSON token errors include `code`. On `AUTH_TOKEN_MISSING`, check `details.profile`
+and inspect `details.status_command` for the offline `auth status --json` command.
+Verify the executable, profile and config before running it. Avoid `eval`.
+On `AUTH_TOKEN_REJECTED`, the saved login is unchanged. Repeat
+the same command with a fresh token on stdin, keeping the executable and flags.
+For `AUTH_TOKEN_INVALID`, correct the token format. For `AUTH_TOKEN_UNVERIFIED`,
+check the connection and endpoint. Never switch to file storage automatically.
+
 Credential acquisition changes local credential state and may involve browser or
 human authorization. Choose the flow and profile deliberately. No public-client
 configuration or accepted live redirect is bundled. OAuth requires a verified
 public PKCE client and accepted redirect; consult `auth login --help` for callback
-configuration. With that prerequisite, a read-only example is:
+configuration. First repeat the inspection above with `--profile reader` and check replacement
+permission. A read-only example is:
 
 ```sh
-todoist --profile reader auth login --oauth --read-only --client-id "$TODOIST_OAUTH_CLIENT_ID"
+todoist --profile reader auth login --oauth --read-only --client-id "$TODOIST_OAUTH_CLIENT_ID" --json
 ```
 
-New profiles default to native storage. macOS Keychain is the implemented native
-backend; unsupported builds fail instead of silently choosing plaintext. Select
-`--credential-store file` only when the user accepts portable plaintext storage.
+Require exit 0 and verify `profile: "reader"`, `stored: true`,
+`environment_token_active: false` and the expected `replaced` value before
+continuing. Confirm read-only authorization with
+`todoist --profile reader auth status --no-input --json` before using this profile.
+
 Existing profiles retain their backend; migration and interrupted storage
 transactions use documented `auth migrate` and `auth repair` commands. Refresh
 support is not implemented: refresh-bearing grants and finite expiry other than

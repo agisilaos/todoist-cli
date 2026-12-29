@@ -69,6 +69,31 @@ func TestAuthLoginOAuthStoresToken(t *testing.T) {
 	}
 }
 
+func TestLoginReceiptReflectsProfileAtSaveTime(t *testing.T) {
+	ctx := newAuthTestContext(t)
+	ctx.Profile = "work"
+	ctx.SelectionSource = "flag"
+	ctx.executable = "./todoist"
+	ctx.Mode = output.ModeHuman
+	restore := stubPerformOAuthLogin(ctx, func(_ *Context, _ oauthConfig) (oauthToken, error) {
+		// A second login completes while this login is waiting for authorization.
+		other := credentials.New(config.CredentialsPathFromConfig(ctx.ConfigPath), nil, nil)
+		if err := other.Save(context.Background(), ctx.Profile, config.Credential{Token: "fixture-earlier"}, "file"); err != nil {
+			t.Fatal(err)
+		}
+		return oauthToken{AccessToken: "fixture-current", Authorization: authorization.ManualMetadata()}, nil
+	})
+	defer restore()
+	if err := authLogin(ctx, []string{"--oauth", "--client-id", "client-1"}); err != nil {
+		t.Fatal(err)
+	}
+	out := ctx.Stdout.(*bytes.Buffer).String()
+	if !strings.Contains(out, "Replaced the saved token") || !strings.Contains(out, `profile "work"`) ||
+		!strings.Contains(out, "--profile work today") || strings.Contains(out, "fixture-") {
+		t.Fatal("expected a replacement receipt and the selected profile's next command")
+	}
+}
+
 func TestAuthLoginOAuthDeviceStoresToken(t *testing.T) {
 	t.Parallel()
 	ctx := newAuthTestContext(t)
@@ -128,6 +153,9 @@ func TestAuthLoginOAuthPrintEnvJSONMode(t *testing.T) {
 		t.Fatalf("authLogin: %v", err)
 	}
 	got := ctx.Stdout.(*bytes.Buffer).String()
+	if strings.Contains(got, `"replaced"`) || strings.Contains(got, `"stored"`) {
+		t.Fatal("export must not claim a save")
+	}
 	if !strings.Contains(got, `"env_var": "TODOIST_TOKEN"`) || !strings.Contains(got, `"export": "export TODOIST_TOKEN=oauth-token-json"`) {
 		t.Fatalf("unexpected json stdout: %q", got)
 	}
@@ -302,5 +330,21 @@ func assertUsageErrorContains(t *testing.T, err error, contains string) {
 	}
 	if !strings.Contains(err.Error(), contains) {
 		t.Fatalf("expected %q in error, got %v", contains, err)
+	}
+}
+
+func TestLoginReceiptPreservesExecutableWithQuietJSON(t *testing.T) {
+	ctx := newAuthTestContext(t)
+	ctx.executable = "./todoist"
+	ctx.defaultConfig = true
+	ctx.SelectionSource = "fallback"
+	ctx.Global.QuietJSON = true
+	ctx.Mode = output.ModeHuman
+	ctx.SavingBackend = "file"
+	if err := storeProfileToken(ctx, "fixture-secret"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(ctx.Stdout.(*bytes.Buffer).String(), "Run `./todoist today`") {
+		t.Fatal("human receipt lost source executable with --quiet-json")
 	}
 }

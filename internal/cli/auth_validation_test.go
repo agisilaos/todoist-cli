@@ -3,10 +3,12 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -80,6 +82,36 @@ func TestManualLoginValidationPreservesCredentials(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLoginReceiptReportsReplacementForSelectedProfile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	probe := newAuthTestContext(t)
+	authValidationServer(t, probe, 200, "synthetic-candidate")
+	t.Setenv("TODOIST_BASE_URL", probe.Config.BaseURL)
+	t.Setenv("TODOIST_TOKEN", "synthetic-override")
+	login := func(profile, mode string, replaced bool) {
+		t.Helper()
+		env := Environment{Stdin: strings.NewReader("synthetic-candidate\n")}
+		code, out, stderr := executeAuthorizationWithEnvironment(t, path, env, "--profile", profile,
+			"auth", "login", "--no-input", "--token-stdin", "--credential-store=file", mode)
+		var receipt map[string]any
+		if code != 0 || stderr != "" || strings.Contains(out, "synthetic-") || json.Unmarshal([]byte(out), &receipt) != nil {
+			t.Fatal("expected a successful, secret-free login receipt")
+		}
+		if receipt["stored"] != true || receipt["profile"] != profile || receipt["backend"] != "file" ||
+			receipt["environment_token_active"] != true || receipt["replaced"] != replaced {
+			t.Errorf("%s %q: replaced = %v, want %t", mode, profile, receipt["replaced"], replaced)
+		}
+	}
+	login("work", "--json", false)
+	login("other", "--ndjson", false)
+	login("work", "--ndjson", true)
+	login("work", "--json", true)
+	if code, _, _ := executeAuthorization(t, path, "--profile", "work", "auth", "logout", "--json"); code != 0 {
+		t.Fatal("logout failed")
+	}
+	login("work", "--json", false)
 }
 
 func TestManualLoginValidatesCandidateBeforeSaving(t *testing.T) {

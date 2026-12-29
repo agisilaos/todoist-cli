@@ -63,6 +63,9 @@ import (
 	"unsafe"
 )
 
+// NativeSupported describes the build, not the current user's Keychain access.
+const NativeSupported = true
+
 var nativeMu sync.Mutex
 
 type keychain struct{ path string }

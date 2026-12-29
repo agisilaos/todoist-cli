@@ -69,15 +69,28 @@ todoist profile current --profile "${TODOIST_PROFILE:?Choose a profile first}"
 - **Existing profile** — compare the complete quoted name with the original list. If it matches and the credential is configured without errors or recovery, skip login.
 - **New profile** — proceed only if the intended name is absent from the list and `profile current` reports `PROFILE_NOT_FOUND` (exit 4) with no pending recovery. Stop on any other error or unexpected selection.
 
-**Before any login**, check all profiles in the configuration directory for pending cleanup or rollback. A pending transaction blocks saves across that directory. [Repair the affected profile](#credential-storage-and-recovery) and list profiles again before login. You can still read tasks with an independently verified healthy profile.
-
-**Login can replace an existing credential.** For a new name, paste your personal API token from Todoist settings into the hidden prompt. Login verifies the token before saving it. Supported macOS builds default to Keychain. A user setting of `credential_store=file` selects plaintext storage. For other platforms or builds without cgo, see [credential storage and recovery](#credential-storage-and-recovery).
+**Before either new-profile login**, check the selected profile offline. A different profile’s interrupted first save can be missing from the list.
 
 ```sh
-todoist auth login --profile "${TODOIST_PROFILE:?Choose a profile first}"
+todoist auth status --profile "${TODOIST_PROFILE:?Choose a profile first}" --json
 ```
 
-Continue in the same terminal. Check the selection with `todoist profile current` and the storage backend with `todoist auth status`. Stop if the profile or credential source differs from what you intended.
+Require exit 0, the intended `profile`, `configured: false`, `backend: "none"`, empty `recovery` and a `login_storage` object. Read its storage hint. Stop if any check fails or `login_storage` is absent. A pending transaction blocks saves across that directory. [Repair the affected profile](#credential-storage-and-recovery) and list profiles again before login. You can still read tasks with an independently verified healthy profile.
+
+**Login can replace an existing credential.** For a new name, open Settings → Integrations → Developer → Copy API token in Todoist on the web. Paste just the token, without quotes or a Bearer prefix, into the hidden prompt. Login verifies the token before saving it. The command below requires Keychain on a supported Mac. Without that flag a user setting of `credential_store=file` selects plaintext storage. For other platforms or builds without cgo, see [credential storage and recovery](#credential-storage-and-recovery).
+
+```sh
+todoist auth login --profile "${TODOIST_PROFILE:?Choose a profile first}" --credential-store=native
+```
+
+Check the receipt before continuing. A replacement means a saved credential already existed. Stop if that was unexpected. In the same terminal, run the suggested `todoist today` command to verify access. An empty list is valid. Login verifies authentication but cannot establish a manual token’s write permissions.
+
+Check the selection and storage backend. Stop if the profile or credential source differs from what you intended.
+
+```sh
+todoist profile current
+todoist auth status
+```
 
 After both checks succeed, save this verified selection for the script below. Repeat these checks and exports if you change the configuration or profile.
 
@@ -307,11 +320,13 @@ See the [authorization contract](docs/authorization-design.md), [command classif
 
 New profiles default to native storage. macOS releases use Keychain. On Linux, Windows and macOS builds without cgo, choose file storage explicitly. This stores the token in plaintext.
 
-**Portable login.** For a verified new profile from [Quickstart](#quickstart), use this command instead of the default login. Keep `TODOIST_PROFILE` set and supply a private file containing only the token. After success, return to the profile and status checks.
+**Portable login.** After the [Quickstart](#quickstart) status check confirms `login_storage` for the intended new profile, use this command instead of the default login. Keep `TODOIST_PROFILE` set. Set `TOKEN_FILE` to the absolute path of a protected file outside the project containing only the token. After success, return to the profile and status checks.
 
 ```bash
-todoist auth login --profile "${TODOIST_PROFILE:?Choose a profile first}" --credential-store=file --no-input --token-stdin < token.txt
+todoist auth login --profile "${TODOIST_PROFILE:?Choose a profile first}" --credential-store=file --no-input --token-stdin --json < "${TOKEN_FILE:?Set the protected token file}"
 ```
+
+Check exit 0, the selected `profile`, `stored: true` and `environment_token_active: false` before verifying the stored credential in a new process. A first save or a save after logout reports `replaced: false`. Saving over an active credential reports `replaced: true`, even with the same token. Exports with `--print-env` do not save credentials.
 
 **Optional migration.** Only on a Keychain-capable build, after verifying the selected file-backed profile and its configuration directory, move its credential to Keychain with the following command.
 
@@ -319,7 +334,7 @@ todoist auth login --profile "${TODOIST_PROFILE:?Choose a profile first}" --cred
 todoist auth migrate --profile "${TODOIST_PROFILE:?Verify the profile first}" --credential-store=native
 ```
 
-**Pending recovery only.** A first login can be interrupted before its profile appears in `profile list`. If a save reports “Credential recovery is required” (`CREDENTIAL_RECOVERY_REQUIRED` in JSON), identify the original interrupted operation. The suggested bare `todoist auth repair` targets the current selection. Skip that suggestion when another profile was interrupted and target the original profile explicitly below. Export `TODOIST_CONFIG` with the original absolute configuration path, unset `TODOIST_TOKEN` and set `RECOVERY_PROFILE` to its exact profile name, even if a different profile triggered the error. Stop if you cannot identify the original profile.
+**Pending recovery only.** A first login can be interrupted before its profile appears in `profile list`. If a save reports “Credential recovery is required” (`CREDENTIAL_RECOVERY_REQUIRED` in JSON), identify the original interrupted operation. Check any suggested repair command against the original profile and configuration. If another profile was interrupted, target it explicitly below. Export `TODOIST_CONFIG` with the original absolute configuration path, unset `TODOIST_TOKEN` and set `RECOVERY_PROFILE` to its exact profile name, even if a different profile triggered the error. Stop if you cannot identify the original profile.
 
 ```bash
 todoist profile current --config "${TODOIST_CONFIG:?Use the original config}" --profile "${RECOVERY_PROFILE:?Name the interrupted profile}"
@@ -334,6 +349,12 @@ A pending rollback can appear alongside `PROFILE_NOT_FOUND`. Run repair only for
 ```bash
 todoist auth repair --config "${TODOIST_CONFIG:?Use the original config}" --profile "${RECOVERY_PROFILE:?Name the interrupted profile}"
 ```
+
+**Upgrading from v0.11.0 with symlinked paths.** Earlier versions could use a different credential directory or Keychain namespace when a path crossed a symlink followed by `..`, including a relative `../config.json` from a symlinked working directory. Before upgrading or retrying a failed repair, stop other writers, unset `TODOIST_TOKEN` and preserve the original files. Use the trusted previous binary in the original shell directory with the original logical `PWD`, config argument and profile. Confirm the original credential location and inspect `profile current`. Use that version’s `auth repair` for the confirmed interrupted profile. Verify the journal is gone. Never move a journal or copy native references between directories.
+
+If the CLI reports an ambiguous configuration path, stop and compare both directories. Verify the intended configuration, profile and credential location before using an explicit physical config path. Reconcile `agent_policy.json`, `agent_replay.json`, `last_plan.json` and `review-plans` first. Preserve restrictions and check actual task state for uncertain writes. Do not retry an old plan or discard a journal to clear a warning. A new absolute path alone cannot identify earlier state.
+
+If the old namespace differs, make sure you can sign in again before retiring the old login. Only with approval, use the previous binary’s `auth logout` on that exact profile to clean up its old entry. Use the new binary with the verified physical absolute config path, inspect the profile again and follow the login steps above. If the original location or your ability to sign in again is uncertain, stop and preserve both directories.
 
 **Interrupted login after moving a Keychain configuration.** A namespace mismatch can hide a pending rollback. If you confirmed the interrupted login, its exact profile and the new configuration directory, run the targeted repair above there. The final inspection can still report `CREDENTIAL_STORE_NAMESPACE_MISMATCH` because the old reference remains. With other writers stopped, verify that the previously present `.credential-transaction.json` beside the configuration file is gone and the directory is readable. Never delete or edit the journal yourself. If it remains, the path is uncertain or another error occurs, stop and preserve the files. Once rollback is confirmed, follow [moved Keychain login](#noninteractive-login).
 
@@ -418,8 +439,8 @@ Native accessibility remains unchecked.
 `current` reports `source: env` and external/unknown authorization in that case;
 the selected profile is inactive context and its stored metadata is not read.
 Without the environment override, missing/disabled selection produces a report
-and exit 4; invalid metadata fails closed. `auth status` keeps its existing
-compatibility contract.
+and exit 4; invalid metadata fails closed. With no credential, `auth status` returns exit 0 with
+`configured: false` and `backend: "none"`.
 
 `remove NAME` targets the explicit name and succeeds idempotently for absent
 names. Removing a selected/default profile **retains its selection**, so the
@@ -519,16 +540,24 @@ absolute `--path` of its skill directory. Quote paths containing spaces.
 | `codex` | `/path/project/.agents/skills/todoist-cli` | `/home/user/.agents/skills/todoist-cli` |
 | `claude-code` | `/path/project/.claude/skills/todoist-cli` | `/home/user/.claude/skills/todoist-cli` |
 
-Replace the sample project or home with your chosen absolute path:
+Run the pair for your agent from the project root. With a source build, use `./todoist`.
+
+**Codex**
 
 ```bash
-todoist skill install codex --scope local --path "/work/My Project/.agents/skills/todoist-cli" --no-input --json
-todoist skill list codex --scope local --path "/work/My Project/.agents/skills/todoist-cli" --json
-todoist skill update codex --scope local --path "/work/My Project/.agents/skills/todoist-cli" --json
-todoist skill uninstall codex --scope local --path "/work/My Project/.agents/skills/todoist-cli" --json
-
-todoist skill install claude-code --scope global --path /home/user/.claude/skills/todoist-cli --json
+todoist skill install codex --scope local --path "$PWD/.agents/skills/todoist-cli" --no-input --json &&
+  todoist skill list codex --scope local --path "$PWD/.agents/skills/todoist-cli" --json
 ```
+
+**Claude Code**
+
+```bash
+todoist skill install claude-code --scope local --path "$PWD/.claude/skills/todoist-cli" --no-input --json &&
+  todoist skill list claude-code --scope local --path "$PWD/.claude/skills/todoist-cli" --json
+```
+
+Check for `installed: true`, matching `package_digest` and `available_digest`, and empty `missing` and `modified` lists.
+To update or remove the skill, replace `install` with `update` or `uninstall`, keeping the target, scope and path.
 
 `list` without `--path` checks conventional locations in the current directory
 and user home. It does not search ancestor projects; use their explicit paths
@@ -1641,6 +1670,19 @@ Human errors include next steps for missing credentials, rejected manual tokens 
 API 401 responses, unavailable requested credential storage, and command usage
 errors. `--no-input` alone still permits human diagnostics. With explicit machine
 flags, existing command errors take precedence over report delivery failures.
+
+For JSON token errors, check the code on stderr before retrying.
+
+| Code | Exit | Next step |
+| --- | --- | --- |
+| `AUTH_TOKEN_MISSING` | 3 | Check `details.profile` and review `details.status_command` before running it in a POSIX shell. |
+| `AUTH_TOKEN_INVALID` | 2 | Supply the token without quotes, spaces or a Bearer prefix. |
+| `AUTH_TOKEN_REJECTED` | 3 | Retry the same login with a fresh token using the original input method. |
+| `AUTH_TOKEN_UNVERIFIED` | 1 | Check the API endpoint and connection. |
+
+With `TODOIST_TOKEN` unset, `auth status --json` reports `other_profile_pending: true` if another profile in the directory needs recovery. Stop before any login, including replacement, if this flag is true or `recovery` is nonempty. Resolve the interrupted operation first.
+
+With no active credential and no pending recovery anywhere in the configuration directory, offline `auth status --json` includes `login_storage`. Its `default` is the new profile’s storage selector unless the setting is invalid. Read `hint` before saving. `native_supported` describes build support only. If it is false, saving a new profile requires opting into plaintext storage. Existing native profiles require a supported build.
 
 If stdout fails after a successful command, the CLI exits 1. This includes
 Unix pipes when a reader such as `head` closes early. The generic JSON error

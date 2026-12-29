@@ -4,7 +4,9 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import select
+import shlex
 import subprocess
 import tempfile
 import termios
@@ -45,6 +47,50 @@ def check_delete_prompt(binary, scratch, probe_url, closed):
         os.close(slave)
 
 
+def check_next_command(scratch, probe_url, server):
+    """Run both printed setup commands in fresh processes with the same PATH."""
+    empty_path = str(scratch / 'empty')
+    custom = ['--config', str(scratch / "Robin's config" / 'config.json'),
+              '--profile', "Robin's tasks", '--base-url', probe_url]
+    for name, program, path, selection in [
+        ('source', './todoist', empty_path, []),
+        ('installed', 'todoist', str(scratch), []),
+        ('custom', './todoist', empty_path, custom),
+    ]:
+        env = dict(HOME=str(scratch / name), PATH=path, TODOIST_BASE_URL=probe_url)
+        before = len(server.requests)
+        missing = subprocess.run([program, *selection, 'today', '--json', '--no-input'],
+                                 text=True, capture_output=True, cwd=scratch, env=env, timeout=10)
+        if missing.returncode != 3 or missing.stdout:
+            raise AssertionError('expected missing credential with empty stdout')
+        details = json.loads(missing.stderr)['details']
+        command = shlex.split(details['status_command'])
+        target = selection[:-2] if selection else ['--profile', 'default']
+        if not (command == [program, *target, 'auth', 'status', '--json']):
+            raise AssertionError('status command changed the executable or selection')
+        status = subprocess.run(command, text=True, capture_output=True,
+                                cwd=scratch, env=env, timeout=10, check=True)
+        info = json.loads(status.stdout)
+        if not (info['profile'] == details['profile'] == target[-1] and info['configured'] is False):
+            raise AssertionError('offline status selected the wrong profile or reported a credential')
+        if len(server.requests) != before:
+            raise AssertionError('offline status made an API request')
+        result = subprocess.run(
+            [program, *selection, 'auth', 'login', '--token-stdin', '--credential-store=file', '--no-input'],
+            input='fixture-first-login\n', text=True, capture_output=True,
+            cwd=scratch, env=env, timeout=10, check=True,
+        )
+        if server.requests[before:] != [('GET', '/projects?limit=1')]:
+            raise AssertionError('login should verify the token exactly once')
+        hint = re.search(r'Run `([^`]+)`', result.stdout)
+        if not (hint and shlex.split(hint[1]) == [program, *selection, 'today']):
+            raise AssertionError('Today hint changed the executable or selection')
+        today = subprocess.run(shlex.split(hint[1]), text=True, capture_output=True,
+                               cwd=scratch, env=env, timeout=10, check=True)
+        if 'Notebook' not in today.stdout:
+            raise AssertionError('Today did not return the fixture task')
+
+
 def check_login(binary, scratch, probe_url, name, token, input_bytes):
     config = scratch / name / 'config.json'
     config.parent.mkdir()
@@ -80,6 +126,11 @@ def check_login(binary, scratch, probe_url, name, token, input_bytes):
             raise AssertionError('login did not finish')
         if not sent:
             raise AssertionError('login did not prompt')
+        before_prompt = captured.split(b'Todoist API token:', 1)[0]
+        if not (b'Integrations' in before_prompt and b'Developer' in before_prompt):
+            raise AssertionError('missing token location before prompt')
+        if b'plaintext' not in before_prompt:
+            raise AssertionError('missing plaintext warning before prompt')
         restored = termios.tcgetattr(slave)
         # macOS may set its transient pending-input flag when canonical mode resumes.
         initial[3] &= ~getattr(termios, 'PENDIN', 0)
@@ -100,6 +151,9 @@ def check_login(binary, scratch, probe_url, name, token, input_bytes):
                 raise AssertionError('empty terminal input unexpectedly succeeded')
             if credential_path.exists():
                 raise AssertionError('empty input created credentials')
+            if name == 'spaces':
+                if not (b'hidden prompt' in captured and b'--token-stdin' not in captured):
+                    raise AssertionError('retry guidance changed the input method')
     finally:
         if process.poll() is None:
             process.kill()
@@ -116,6 +170,12 @@ with tempfile.TemporaryDirectory(prefix='todoist-terminal-test-') as directory:
     class AuthProbe(BaseHTTPRequestHandler):
         deletes = []
 
+        def parse_request(self):
+            if not super().parse_request():
+                return False
+            self.server.requests.append((self.command, self.path))
+            return True
+
         def do_DELETE(self):
             self.deletes.append(self.path)
             self.send_response(204)
@@ -125,19 +185,25 @@ with tempfile.TemporaryDirectory(prefix='todoist-terminal-test-') as directory:
             pass
 
         def do_GET(self):
-            if self.path != '/projects?limit=1':
+            if self.path == '/projects?limit=1':
+                body = b'{"results":[],"next_cursor":null}'
+            elif self.path.startswith('/tasks/filter?') and self.headers.get('Authorization') == 'Bearer fixture-first-login':
+                body = b'{"results":[{"id":"42","content":"Notebook"}],"next_cursor":null}'
+            else:
                 self.send_error(404)
                 return
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(b'{"results":[],"next_cursor":null}')
+            self.wfile.write(body)
 
     server = ThreadingHTTPServer(('127.0.0.1', 0), AuthProbe)
+    server.requests = []
     threading.Thread(target=server.serve_forever, daemon=True).start()
     probe_url = f'http://127.0.0.1:{server.server_port}'
     try:
         check_delete_prompt(binary, scratch, probe_url, closed=True)
         check_delete_prompt(binary, scratch, probe_url, closed=False)
+        check_next_command(scratch, probe_url, server)
         check_login(binary, scratch, probe_url, 'success', b'synthetic-terminal-test-token', b'synthetic-terminal-test-token\r')
         check_login(binary, scratch, probe_url, 'paste', b'synthetic-pasted-token', b'\x1b[200~synthetic-pasted-token\x1b[201~\r')
         check_login(binary, scratch, probe_url, 'spaces', b'', b'not a valid token\r')

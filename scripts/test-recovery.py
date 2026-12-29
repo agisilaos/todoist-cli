@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import shlex
 import signal
 import subprocess
 import tempfile
@@ -163,11 +164,27 @@ def main():
                 if result.returncode != 3 or result.stdout:
                     raise AssertionError('unauthenticated today should fail with exit 3 and empty stdout')
                 if machine:
-                    if set(json.loads(result.stderr)) != {'error', 'meta'}:
-                        raise AssertionError('unexpected authentication error fields')
-                else:
-                    if 'auth login --no-input --token-stdin' not in result.stderr:
-                        raise AssertionError('missing noninteractive login guidance')
+                    error = json.loads(result.stderr)
+                    if set(error) != {'error', 'meta', 'code', 'details'} or error['code'] != 'AUTH_TOKEN_MISSING':
+                        raise AssertionError('missing token error envelope changed')
+                    guidance = error['error']
+                    expected = ('auth status --json', 'details.status_command', '--token-stdin', 'login_storage.hint')
+                    if error['details']['profile'] != 'work' or any(item not in guidance for item in expected):
+                        raise AssertionError('missing profile or storage guidance')
+                    if 'todoist auth login' in guidance or 'auth login --no-input' in guidance:
+                        raise AssertionError('unexpected generic login command')
+                    command = shlex.split(error['details']['status_command'])
+                    if command != [str(binary), '--config', env['TODOIST_CONFIG'], '--profile', 'work', 'auth', 'status', '--json']:
+                        raise AssertionError('status command changed the selection')
+                    status = run(binary, scratch, env, command[1:])
+                    info = json.loads(status.stdout)
+                    if status.returncode != 0 or info['profile'] != 'work' or info['backend'] != 'none':
+                        raise AssertionError('unexpected offline status for missing credential')
+                    storage = info['login_storage']
+                    if storage['default'] != 'file' or 'plaintext' not in storage['hint']:
+                        raise AssertionError('missing plaintext storage warning')
+                elif 'details.status_command' in result.stderr or 'auth login --no-input --token-stdin' not in result.stderr:
+                    raise AssertionError('missing noninteractive login guidance')
                 result = run(binary, scratch, env, ['auth', 'login', '--no-input', '--token-stdin', *flags], TOKEN)
                 if result.returncode != 0:
                     raise AssertionError('login failed')

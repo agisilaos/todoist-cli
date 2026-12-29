@@ -12,7 +12,15 @@ Global flags:
 
 Notes:
   Reports the selected profile offline without retrieving native secrets.
-  Configured does not verify token accessibility or authentication; use todoist doctor for health checks.
+  When configured is false, backend is none. Resolve any pending recovery first.
+  login_storage appears only when configured is false and no recovery is pending
+  in the configuration directory. It shows a sign-in hint and the default storage setting if valid.
+  native_supported describes this build. It does not check Keychain access.
+  In unknown mode, write_capable: true lets the CLI attempt writes.
+  Todoist still decides whether to allow them.
+  Use --credential-store=file only if you accept plaintext storage.
+  A configured credential can still be inaccessible or rejected. Run todoist today to
+  check access or todoist doctor for health checks. TODOIST_TOKEN overrides stored profiles.
 
 Examples:
   todoist auth status --json

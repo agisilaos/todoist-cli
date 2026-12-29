@@ -21,16 +21,21 @@ const (
 )
 
 type Error struct {
-	Kind      Kind
-	Committed *bool
+	OtherProfilePending bool
+	Kind                Kind
+	Committed           *bool
+	Staging             bool
 }
 
 func (e *Error) Error() string {
 	switch e.Kind {
 	case Missing:
-		return "The selected profile's native credential is missing; log in again."
+		if e.Staging {
+			return "The destination store could not provide the new credential. The previous profile state is unchanged."
+		}
+		return "The selected profile has no available credential."
 	case Unavailable:
-		return "Native credential storage is unavailable; explicitly select file storage or use a supported build."
+		return "Native credential storage is unavailable. Use a supported build with Keychain access. For a new profile, add --credential-store=file only if you accept plaintext storage."
 	case Denied:
 		return "Credential store access was denied; adjust access outside the CLI and retry."
 	case Interaction:
@@ -46,9 +51,12 @@ func (e *Error) Error() string {
 	case Busy:
 		return "Credential storage is busy; retry after the other writer finishes."
 	case Cleanup:
-		return "The credential change completed, but native cleanup is pending; run 'todoist auth repair'."
+		return "The credential change completed, but native cleanup is pending. Repair the affected profile."
 	case Recovery:
-		return "Credential recovery is required; run 'todoist auth repair' before changing this profile."
+		if e.OtherProfilePending {
+			return "Credential recovery is required for another profile in this directory. Identify and repair the interrupted profile before retrying."
+		}
+		return "Credential recovery is required. First preserve the files and identify the interrupted profile and configuration before repair."
 	case Selection:
 		return "The selected profile uses a different backend; run 'todoist auth migrate' first."
 	default:

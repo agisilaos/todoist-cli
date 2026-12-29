@@ -62,6 +62,7 @@ type GlobalOptions struct {
 // Environment supplies invocation inputs. Nil fields use process defaults.
 type Environment struct {
 	local            localDependencies
+	Executable       string // Invocation name for human guidance. Defaults to "todoist".
 	OperationContext context.Context
 	Now              func() time.Time
 	Stdin            io.Reader
@@ -70,6 +71,8 @@ type Environment struct {
 
 type Context struct {
 	local            localDependencies
+	executable       string
+	defaultConfig    bool
 	OperationContext context.Context
 	Stdout           io.Writer
 	Stderr           io.Writer
@@ -107,7 +110,7 @@ type Context struct {
 }
 
 func Execute(args []string, stdout, stderr io.Writer) int {
-	return ExecuteWithEnvironment(args, stdout, stderr, Environment{})
+	return ExecuteWithEnvironment(args, stdout, stderr, Environment{Executable: os.Args[0]})
 }
 
 // ExecuteWithEnvironment runs a command with invocation-local inputs, allowing
@@ -168,6 +171,7 @@ func ExecuteWithEnvironment(args []string, stdout, stderr io.Writer, env Environ
 
 	ctx := &Context{
 		local:            env.local,
+		executable:       env.Executable,
 		OperationContext: env.OperationContext,
 		Stdout:           out,
 		Stderr:           stderr,
@@ -429,7 +433,13 @@ func loadConfig(ctx *Context) error {
 			return err
 		}
 		configPath = path
+		ctx.defaultConfig = true
 	}
+	resolved, err := config.ResolveConfigPath(configPath)
+	if err != nil {
+		return fmt.Errorf("resolve config directory %s: %w", configPath, err)
+	}
+	configPath = resolved
 	ctx.ConfigPath = configPath
 	cwd, err := os.Getwd()
 	if err != nil {

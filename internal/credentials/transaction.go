@@ -39,33 +39,15 @@ type transaction struct {
 
 func digest(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
 func (s *ProfileStore) namespace() (string, error) {
-	path, err := filepath.Abs(filepath.Dir(s.path))
+	path, err := config.AnchorPath(filepath.Dir(s.path))
 	if err != nil {
 		return "", failure(IO)
 	}
-	canonical, err := canonicalPath(path)
+	canonical, err := config.CanonicalDirectory(filepath.Clean(path))
 	if err != nil {
 		return "", failure(IO)
 	}
 	return digest(canonical), nil
-}
-func canonicalPath(path string) (string, error) {
-	real, err := filepath.EvalSymlinks(path)
-	if err == nil {
-		return real, nil
-	}
-	if !os.IsNotExist(err) {
-		return "", err
-	}
-	parent := filepath.Dir(path)
-	if parent == path {
-		return "", err
-	}
-	real, err = canonicalPath(parent)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(real, filepath.Base(path)), nil
 }
 func validHex(s string, n int) bool {
 	b, err := hex.DecodeString(s)
@@ -204,22 +186,26 @@ func committed(tx *transaction, c config.Credential, exists bool) bool {
 	_ = json.Unmarshal(c.Storage, &d)
 	return (d == tx.After && (d.Backend != "keychain" || c.Token == "")) || (tx.Logout && !exists)
 }
-func (s *ProfileStore) recoveryState(name string, c config.Credential, exists bool) (string, error) {
+
+// A pending transaction blocks saves across the directory. Only its own
+// profile can report a recovery state or be targeted for repair.
+func (s *ProfileStore) recoveryState(name string, c config.Credential, exists bool) (state string, otherProfilePending bool, err error) {
 	tx, err := s.pending()
-	if err != nil {
-		return "", err
+	if err != nil || tx == nil {
+		return "", false, err
 	}
-	if tx == nil || tx.Profile != name {
-		return "", nil
+	if tx.Profile != name {
+		return "", true, nil
 	}
 	if committed(tx, c, exists) {
-		return "cleanup", nil
+		return "cleanup", false, nil
 	}
 	if sameJSON(c.Storage, tx.Before) {
-		return "rollback", nil
+		return "rollback", false, nil
 	}
-	return "", failure(Recovery)
+	return "", false, failure(Recovery)
 }
+
 func newRevision() (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
@@ -257,23 +243,30 @@ func SelectBackend(info Info, selector string) (string, error) {
 	return selected, nil
 }
 func (s *ProfileStore) Save(ctx context.Context, name string, c config.Credential, selector string) error {
+	_, err := s.SaveWithResult(ctx, name, c, selector)
+	return err
+}
+
+// SaveWithResult determines replacement under the writer lock. The selected
+// profile may have changed while the caller was obtaining a credential.
+func (s *ProfileStore) SaveWithResult(ctx context.Context, name string, c config.Credential, selector string) (SaveResult, error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return SaveResult{}, err
 	}
 	if strings.TrimSpace(c.Token) == "" {
-		return failure(Missing)
+		return SaveResult{}, failure(Missing)
 	}
 	unlock, err := s.locked(ctx)
 	if err != nil {
-		return err
+		return SaveResult{}, err
 	}
 	defer unlock()
 	if err := ctx.Err(); err != nil {
-		return err
+		return SaveResult{}, err
 	}
 	all, err := s.read()
 	if err != nil {
-		return err
+		return SaveResult{}, err
 	}
 	old, exists := all.Profiles[name]
 	d, err := s.descriptor(old, name)
@@ -282,19 +275,20 @@ func (s *ProfileStore) Save(ctx context.Context, name string, c config.Credentia
 		// New login in a moved directory creates its own entry without touching the
 		// original namespace. Unsupported or malformed descriptors stay protected.
 		if !errors.As(err, &e) || e.Kind != Namespace {
-			return err
+			return SaveResult{}, err
 		}
 		exists = false
 		d = descriptor{Backend: "keychain"}
 	}
-	if d.Disabled || (old.Storage == nil && old.Token == "") {
-		exists = false
-	}
-	backend, err := SelectBackend(Info{Configured: exists, Backend: d.Backend}, selector)
+	active := exists && d.active(old)
+	backend, err := SelectBackend(Info{Configured: active, Backend: d.Backend}, selector)
 	if err != nil {
-		return err
+		return SaveResult{}, err
 	}
-	return s.change(ctx, all, name, c, backend, false)
+	if err := s.stageCredential(ctx, all, name, c, backend); err != nil {
+		return SaveResult{}, err
+	}
+	return SaveResult{Backend: backend, Replaced: active}, nil
 }
 func (s *ProfileStore) Migrate(ctx context.Context, name, selector string) error {
 	backend, err := resolveBackend(selector)
@@ -306,6 +300,11 @@ func (s *ProfileStore) Migrate(ctx context.Context, name, selector string) error
 		return err
 	}
 	defer unlock()
+	if tx, err := s.pending(); err != nil {
+		return err
+	} else if tx != nil {
+		return &Error{Kind: Recovery, OtherProfilePending: tx.Profile != name}
+	}
 	all, err := s.read()
 	if err != nil {
 		return err
@@ -318,13 +317,8 @@ func (s *ProfileStore) Migrate(ctx context.Context, name, selector string) error
 	if err != nil {
 		return err
 	}
-	if d.Disabled {
+	if !d.active(c) {
 		return failure(Missing)
-	}
-	if tx, err := s.pending(); err != nil {
-		return err
-	} else if tx != nil {
-		return failure(Recovery)
 	}
 	if d.Backend == backend {
 		return nil
@@ -341,7 +335,18 @@ func (s *ProfileStore) Migrate(ctx context.Context, name, selector string) error
 	if c.Token == "" {
 		return failure(Missing)
 	}
-	return s.change(ctx, all, name, c, backend, false)
+	return s.stageCredential(ctx, all, name, c, backend)
+}
+
+// A missing entry during staging belongs to the destination. Failed rollback
+// reports Recovery instead. Both login and migration preserve the prior state.
+func (s *ProfileStore) stageCredential(ctx context.Context, all config.Credentials, name string, c config.Credential, backend string) error {
+	err := s.change(ctx, all, name, c, backend, false)
+	var failure *Error
+	if errors.As(err, &failure) && failure.Kind == Missing {
+		return &Error{Kind: Missing, Staging: true}
+	}
+	return err
 }
 func (s *ProfileStore) Delete(ctx context.Context, name string) error {
 	unlock, err := s.locked(ctx)
@@ -355,7 +360,7 @@ func (s *ProfileStore) Delete(ctx context.Context, name string) error {
 	}
 	if tx != nil {
 		if tx.Profile != name || !tx.Logout {
-			return failure(Recovery)
+			return &Error{Kind: Recovery, OtherProfilePending: tx.Profile != name}
 		}
 		if err := s.repair(ctx, name); err != nil {
 			return err
@@ -379,7 +384,7 @@ func (s *ProfileStore) change(ctx context.Context, all config.Credentials, name 
 	if tx, err := s.pending(); err != nil {
 		return err
 	} else if tx != nil {
-		return failure(Recovery)
+		return &Error{Kind: Recovery, OtherProfilePending: tx.Profile != name}
 	}
 	if err := s.files.RemoveStaging(s.path); err != nil {
 		return Normalize(err)
@@ -480,7 +485,7 @@ func (s *ProfileStore) repair(ctx context.Context, name string) error {
 		return Normalize(s.files.RemoveStaging(s.path))
 	}
 	if tx.Profile != name {
-		return failure(Recovery)
+		return &Error{Kind: Recovery, OtherProfilePending: true}
 	}
 	c, exists := all.Profiles[name]
 	done := committed(tx, c, exists)
