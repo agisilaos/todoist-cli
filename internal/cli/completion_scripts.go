@@ -557,7 +557,7 @@ local -a specs switches valued
 local route='' children='' word flag action repeatable
 local -i i slot=1 globals=1 topic=0 versioned=0
 local -a leading
-local -i help_flag=0
+local -i help_flag=0 ids_help=0
 # Match the literal arguments seen by Go without evaluating expansions.
 # Leave the cursor word intact for Zsh's own quoting and insertion logic.
 for (( i=2; i<CURRENT; ++i )); do
@@ -620,6 +620,9 @@ for (( i=2; ; ++i )); do
       continue ;;
     -*) continue ;;
     help)
+      case $route in
+        ''|inbox|task|project|section|label|comment|filter|workspace|reminder|notification) ids_help=1 ;;
+      esac
       topic=1
       (( ++slot ))
       continue ;;
@@ -640,9 +643,9 @@ if (( topic || help_flag )) && [[ -z $route ]]; then children+=' examples'; fi
 if [[ -n $children ]]; then
   local -a choices eligible
   choices=(${=children})
-  if (( ! topic && ! help_flag )); then
+  if (( ! help_flag )); then
     # Intersect the generated inventory with the selected output mode.
-    if (( ${leading[(I)--ids-only]} )); then
+    if (( ! ids_help && ${leading[(I)--ids-only]} )); then
       case $route in
         '') eligible=(help today upcoming completed activity inbox task project section label comment filter workspace reminder notification) ;;
         project) eligible=(list ls collaborators) ;;
@@ -652,6 +655,8 @@ if [[ -n $children ]]; then
       esac
       choices=("${(@)choices:*eligible}")
     fi
+  fi
+  if (( ! topic && ! help_flag )); then
     if (( versioned )); then
       case $route in
         '') eligible=(help today upcoming completed add inbox view task filter) ;;
@@ -681,7 +686,6 @@ else
     'skill '*) operands=(` + completionSkillTargets + `) ;;
     'completion install'|'completion uninstall') operand_name=shell; operands=(bash zsh fish powershell pwsh) ;;
   esac
-  if (( $#operands )); then specs+=("${slot}:${operand_name}:($operands[*])"); fi
 fi
 
 if (( globals )); then
@@ -814,6 +818,11 @@ local operand=''
 for flag in "${switches[@]}"; do switch_names+=("${flag%%[=\[]*}"); done
 required=("${valued[@]}")
 if (( globals )); then required+=(--config --profile --timeout --base-url --task-output-version); fi
+local -i blocked_operand=0
+if (( ${leading[(I)--dry-run]} || ${leading[(I)-n]} || ${leading[(I)--ids-only]} || versioned )); then
+  blocked_operand=1
+fi
+if [[ $route == 'skill '* ]] && (( ${leading[(I)--force]} || ${leading[(I)-f]} )); then blocked_operand=1; fi
 local -i unsorted=0 direction=0 position=1 completed_mode=0 blank_filter=0 j
 for (( i=2; i<CURRENT; ++i )); do
   word=$words[i]
@@ -851,7 +860,7 @@ for (( i=2; i<CURRENT; ++i )); do
   fi
   case $word in
     --)
-      if (( position == slot && i+1 == CURRENT && $#operands )); then
+      if (( position == slot && i+1 == CURRENT && $#operands && (! blocked_operand || help_flag || topic) )); then
         compadd -- "${operands[@]}"
         return
       fi
@@ -864,6 +873,9 @@ for (( i=2; i<CURRENT; ++i )); do
         fi
         (( ++i ))
       fi ;;
+    --dry-run|-n|--ids-only|--task-output-version|--task-output-version=*) blocked_operand=1 ;;
+    --force|-f) if [[ $route == 'skill '* ]]; then blocked_operand=1; fi ;;
+    --help|-h|--help=true|-h=true) help_flag=1 ;;
     --completed) completed_mode=1 ;;
     --completed=*) completed_mode=0 ;;
     -?*) ;;
@@ -880,6 +892,9 @@ for (( i=2; i<CURRENT; ++i )); do
     if [[ $words[i] == -* ]]; then words[i]=value; fi
   fi
 done
+if (( $#operands && (! blocked_operand || help_flag || topic) )); then
+  specs+=("${slot}:${operand_name}:($operands[*])")
+fi
 # A positional selector already fills the corresponding option slot.
 if (( position > slot )); then
   case $route in
@@ -970,14 +985,13 @@ groups=('--json --plain --ndjson --ids-only' '--quiet -q --verbose -v'
         '--task-output-version --plain --ids-only' '--task-output-version --dry-run -n')
 case $route in
   'task list')
-    groups+=('--preset --all-projects')
-    if (( ! blank_filter )); then groups+=('--preset --filter --all-projects'); fi
+    if (( ! blank_filter )); then groups+=('--preset --filter'); fi
     for flag in --project --section --parent --label --id; do
-      groups+=("--preset --all-projects $flag")
+      groups+=("--preset $flag")
       if (( ! completed_mode && ! blank_filter )); then groups+=("--filter $flag"); fi
     done
     for flag in --completed --completed-by --since --until; do
-      groups+=("$flag --preset --all-projects" "$flag --label" "$flag --id")
+      groups+=("$flag --preset" "$flag --label" "$flag --id")
     done ;;
   'agent run'|'agent schedule print') groups+=('--instruction --plan') ;;
   'notification read') groups+=('--all --id') ;;
