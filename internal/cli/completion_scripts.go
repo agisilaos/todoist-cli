@@ -578,7 +578,13 @@ for (( i=2; i<=$#words; ++i )); do
       else (( ++i )); destination=${(Q)words[i]}; fi
       if [[ -n $destination && $destination != - ]]; then has_export=1; fi ;;
     --profile|--config|--base-url|--timeout|--task-output-version) (( ++i )) ;;
-    --progress-jsonl) if [[ ${(Q)words[i+1]} != -* ]]; then (( ++i )); fi ;;
+    --progress-jsonl)
+      # Preserve the implicit destination before another option moves or
+      # disappears from the parser's copy of the command line.
+      if (( scanning_globals && i != CURRENT )); then
+        if [[ ${(Q)words[i+1]} == -* ]]; then words[i]='--progress-jsonl=-'
+        else (( ++i )); fi
+      fi ;;
     -?*)
       option_name=${word#-}
       option_name=${option_name#-}
@@ -592,11 +598,6 @@ if (( CURRENT > 1 && CURRENT < $#words )); then
     word=${(Q)words[i]}
     option_name=${word#-}
     option_name=${option_name#-}
-    # Freeze the optional argument before moving a following option.
-    if [[ $word == --progress-jsonl && ${(Q)words[i+1]} == -* ]]; then
-      words[i]='--progress-jsonl=-'
-      continue
-    fi
     if [[ $word == --profile || $word == --timeout || $word == --config ||
           $word == --base-url || $word == --task-output-version ||
           ( $word == --progress-jsonl && $words[i+1] != -* ) ]] ||
