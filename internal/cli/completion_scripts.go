@@ -297,6 +297,7 @@ _todoist() {
   done
   if (( operands )); then
     case "$route" in
+      "agent apply") conflict+=" --plan" ;;
       "agent run") conflict+=" --plan --instruction" ;;
       add|"task add"|"inbox add") conflict+=" --content" ;;
       "reminder list"|"reminder add") conflict+=" --task" ;;
@@ -452,6 +453,8 @@ _todoist() {
     if [[ -z "$route" ]] && (( help_topic || help_flag )); then children+=" examples"; fi
     candidates="$children $switches $options $globals"
   fi
+  # Readline supplies the surrounding quotes for static candidates.
+  case "${cur:0:1}" in "'"|'"') cur="${cur:1}"; prefix="" ;; esac
   # Only static, space-separated words are candidates. Never evaluate input.
   for word in $candidates; do
     if (( ! help_flag && ! help_topic )) && [[ -z "$pending" && "$word" != -* ]]; then
