@@ -50,7 +50,9 @@ func newReviewInput(ctx context.Context, r io.Reader) *reviewInput {
 	return input
 }
 func (in *reviewInput) ask(ctx *Context, prompt string) (string, error) {
-	fmt.Fprint(ctx.Stderr, prompt)
+	if err := writePrompt(ctx.Stderr, prompt); err != nil {
+		return "", err
+	}
 	if in.ctx.Err() != nil {
 		return "", errReviewCancelled
 	}
@@ -143,6 +145,10 @@ func selectReviewTasks(ctx *Context, filter string) ([]appreview.Snapshot, error
 }
 
 func runReview(ctx *Context, filter, out string, input *reviewInput) error {
+	// A failed preview must also prevent a queued answer from authorizing it.
+	display := &reportWriter{dest: ctx.Stderr}
+	ctx.Stderr = display
+	defer func() { ctx.Stderr = display.dest }()
 	plan := Plan{Version: 1, Instruction: "Daily review: " + filter, CreatedAt: ctx.Now().UTC().Format(time.RFC3339), ConfirmToken: api.NewRequestID(), Actions: []Action{}, Review: &coreagent.Review{Version: 1, Filter: filter, Tasks: []coreagent.ReviewTask{}}}
 	if err := validateReviewOutputPath(ctx, out); err != nil {
 		return err
@@ -225,11 +231,17 @@ func runReview(ctx *Context, filter, out string, input *reviewInput) error {
 		return finish("preview", err)
 	}
 	showReviewPreview(ctx, plan)
+	if display.err != nil {
+		return finish("cancelled", errPrompt)
+	}
 	if out != "" {
 		if err := saveReviewPlan(out, plan); err != nil {
 			return finish("preview", err)
 		}
 		fmt.Fprintf(ctx.Stderr, "Saved plan: %s\n", out)
+		if display.err != nil {
+			return finish("cancelled", errPrompt)
+		}
 	}
 	if ctx.Global.DryRun || !currentAuthorization(ctx).WriteCapable || len(plan.Actions) == 0 {
 		return writeReviewReport(ctx, plan, nil, "preview", out, nil)
@@ -255,6 +267,10 @@ func runReview(ctx *Context, filter, out string, input *reviewInput) error {
 		}
 	}
 	fmt.Fprintf(ctx.Stderr, "Recovery plan: %s\nRetry definite failures with: todoist agent apply --plan %q --confirm %q\nUse the same --config, profile/account and base URL. Inspect uncertain outcomes before starting a fresh review.\n", out, out, plan.ConfirmToken)
+	if display.err != nil {
+		return finish("cancelled", errPrompt)
+	}
+	ctx.Stderr = display.dest
 	return applyReviewAndReport(ctx, plan, out, "fail", "review")
 }
 

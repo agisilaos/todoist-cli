@@ -15,6 +15,32 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def check_delete_prompt(binary, scratch, probe_url, closed):
+    env = {k: v for k, v in os.environ.items() if not k.startswith('TODOIST_')}
+    env.update(HOME=str(scratch), XDG_CONFIG_HOME=str(scratch),
+               TODOIST_BASE_URL=probe_url, TODOIST_TOKEN='synthetic-terminal-token')
+    master, slave = pty.openpty()
+    read_fd, write_fd = os.pipe()
+    os.close(read_fd)
+    try:
+        # Even a queued confirmation must not authorize an invisible prompt.
+        os.write(master, b'yes\n')
+        result = subprocess.run(
+            [str(binary), '--config', str(scratch / 'config.json'), '--base-url', probe_url, 'label', 'delete', '--id', '123'],
+            stdin=slave, stderr=write_fd if closed else subprocess.PIPE, stdout=subprocess.PIPE,
+            cwd=scratch, env=env, timeout=10)
+        if closed:
+            assert result.returncode == 1 and not result.stdout, result
+            assert not AuthProbe.deletes, 'command mutated after losing the prompt'
+        else:
+            assert result.returncode == 0 and b'Delete label' in result.stderr, result
+            assert AuthProbe.deletes == ['/labels/123'], 'control did not delete the fixture label'
+    finally:
+        os.close(write_fd)
+        os.close(master)
+        os.close(slave)
+
+
 def check_login(binary, scratch, probe_url, name, token, input_bytes):
     config = scratch / name / 'config.json'
     config.parent.mkdir()
@@ -77,6 +103,13 @@ with tempfile.TemporaryDirectory(prefix='todoist-terminal-test-') as directory:
     subprocess.run(['go', 'build', '-o', str(binary), './cmd/todoist'],
                    cwd=ROOT, env=dict(os.environ, CGO_ENABLED='0'), check=True)
     class AuthProbe(BaseHTTPRequestHandler):
+        deletes = []
+
+        def do_DELETE(self):
+            self.deletes.append(self.path)
+            self.send_response(204)
+            self.end_headers()
+
         def log_message(self, *args):
             pass
 
@@ -92,6 +125,8 @@ with tempfile.TemporaryDirectory(prefix='todoist-terminal-test-') as directory:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     probe_url = f'http://127.0.0.1:{server.server_port}'
     try:
+        check_delete_prompt(binary, scratch, probe_url, closed=True)
+        check_delete_prompt(binary, scratch, probe_url, closed=False)
         check_login(binary, scratch, probe_url, 'success', b'synthetic-terminal-test-token', b'synthetic-terminal-test-token\r')
         check_login(binary, scratch, probe_url, 'paste', b'synthetic-pasted-token', b'\x1b[200~synthetic-pasted-token\x1b[201~\r')
         check_login(binary, scratch, probe_url, 'spaces', b'', b'not a valid token\r')

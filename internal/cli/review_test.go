@@ -480,3 +480,18 @@ func TestReviewAgentRunExportCannotFollowSymlink(t *testing.T) {
 		t.Fatalf("journal=%s writes=%v", data, fixture.writes)
 	}
 }
+
+func TestReviewStopsIfPromptOrPreviewIsLost(t *testing.T) {
+	for _, line := range []string{"Disposition [", "Proposed:", "Apply this plan?", "Recovery plan:"} {
+		t.Run(line, func(t *testing.T) {
+			fixture, ctx := newReviewFixture(t)
+			ctx.Stderr = rejectLine(line)
+			err := runScriptedReview(t, ctx, "complete\nkeep\nkeep\nkeep\nyes\n", "")
+			fixture.mu.Lock()
+			defer fixture.mu.Unlock()
+			if err == nil || len(fixture.writes) != 0 {
+				t.Fatalf("err=%v writes=%v", err, fixture.writes)
+			}
+		})
+	}
+}

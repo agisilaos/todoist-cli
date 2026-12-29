@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -30,6 +31,15 @@ func readAllTrim(r io.Reader) (string, error) {
 	return strings.TrimSpace(string(data)), nil
 }
 
+var errPrompt = errors.New("could not display the prompt or instructions on stderr")
+
+func writePrompt(out io.Writer, text string) error {
+	if n, err := out.Write([]byte(text)); err != nil || n != len(text) {
+		return errPrompt
+	}
+	return nil
+}
+
 func confirm(ctx *Context, prompt string) (bool, error) {
 	if ctx.Global.NoInput {
 		return false, fmt.Errorf("confirmation required; re-run with --force")
@@ -37,7 +47,9 @@ func confirm(ctx *Context, prompt string) (bool, error) {
 	if !isTTYReader(ctx.Stdin) {
 		return false, fmt.Errorf("confirmation required; re-run with --force")
 	}
-	fmt.Fprintf(ctx.Stderr, "%s [y/N]: ", prompt)
+	if err := writePrompt(ctx.Stderr, prompt+" [y/N]: "); err != nil {
+		return false, err
+	}
 	line, err := readLine(ctx.Stdin)
 	if err != nil {
 		return false, err
@@ -54,6 +66,20 @@ func isTTYReader(r io.Reader) bool {
 	return output.IsTTY(f)
 }
 
+// x/term ignores prompt write errors. Stop before reading input if the
+// prompt or a redraw could not be displayed.
+type secretTerminal struct {
+	input io.Reader
+	reportWriter
+}
+
+func (t *secretTerminal) Read(p []byte) (int, error) {
+	if t.err != nil {
+		return 0, errPrompt
+	}
+	return t.input.Read(p)
+}
+
 // Raw mode lets the password reader handle cancellation without leaving echo disabled.
 func readSecret(input *os.File, output io.Writer, prompt string) (string, error) {
 	fd := int(input.Fd())
@@ -62,9 +88,11 @@ func readSecret(input *os.File, output io.Writer, prompt string) (string, error)
 		return "", err
 	}
 	defer term.Restore(fd, state)
-	terminal := term.NewTerminal(struct {
-		io.Reader
-		io.Writer
-	}{input, output}, "")
-	return terminal.ReadPassword(prompt)
+	stream := &secretTerminal{input: input, reportWriter: reportWriter{dest: output}}
+	terminal := term.NewTerminal(stream, "")
+	secret, err := terminal.ReadPassword(prompt)
+	if stream.err != nil {
+		return "", errPrompt
+	}
+	return secret, err
 }

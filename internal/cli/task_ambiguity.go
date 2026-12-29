@@ -32,13 +32,17 @@ func promptAmbiguousTaskChoice(ctx *Context, input string, candidates []fuzzyCan
 		sections = sectionNameMap(ctx)
 	}
 
-	fmt.Fprintf(ctx.Stderr, "Multiple tasks match %q:\n", input)
+	out := &reportWriter{dest: ctx.Stderr}
+	fmt.Fprintf(out, "Multiple tasks match %q:\n", input)
 	for i, candidate := range candidates {
-		fmt.Fprintf(ctx.Stderr, "  %d) %s (id:%s)\n", i+1, captureText(candidate.Name), captureText(candidate.ID))
+		fmt.Fprintf(out, "  %d) %s (id:%s)\n", i+1, captureText(candidate.Name), captureText(candidate.ID))
 		parts := taskChoiceContext(byID[candidate.ID], projects, sections, byID)
 		for _, line := range wrapOverviewParts(parts, tableWidth(ctx)-5) {
-			fmt.Fprintln(ctx.Stderr, "     "+line)
+			fmt.Fprintln(out, "     "+line)
 		}
+	}
+	if out.err != nil {
+		return "", false, errPrompt
 	}
 	return readAmbiguousChoice(ctx, candidates)
 }

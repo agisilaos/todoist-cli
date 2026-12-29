@@ -175,7 +175,9 @@ func authLogin(ctx *Context, args []string) error {
 		if !isTTYReader(ctx.Stdin) {
 			return &CodeError{Code: exitUsage, Err: errors.New("stdin is not a TTY; use --token-stdin")}
 		}
-		fmt.Fprintln(ctx.Stderr, "Copy your API token from Todoist settings. Paste only the token, without quotes or a Bearer prefix. Input is hidden.")
+		if err := writePrompt(ctx.Stderr, "Copy your API token from Todoist settings. Paste only the token, without quotes or a Bearer prefix. Input is hidden.\n"); err != nil {
+			return err
+		}
 		val, err := readSecret(ctx.Stdin.(*os.File), ctx.Stderr, "Todoist API token: ")
 		if err != nil {
 			return err
@@ -237,9 +239,15 @@ func authOAuthLogin(ctx *Context, cfg oauthConfig) (oauthToken, error) {
 	if err != nil {
 		return oauthToken{}, err
 	}
-	fmt.Fprintf(ctx.Stderr, "OAuth authorization URL:\n%s\n", authURL)
+	promptErr := writePrompt(ctx.Stderr, "OAuth authorization URL:\n"+authURL+"\n")
+	if cfg.NoBrowser && promptErr != nil {
+		return oauthToken{}, promptErr
+	}
 	if !cfg.NoBrowser {
 		if err := ctx.oauthDeps().openBrowser(authURL); err != nil {
+			if promptErr != nil {
+				return oauthToken{}, promptErr
+			}
 			fmt.Fprintln(ctx.Stderr, "warning: could not open browser automatically.")
 			fmt.Fprintln(ctx.Stderr, "Open the OAuth authorization URL manually to continue.")
 		}
@@ -265,14 +273,18 @@ func authOAuthDeviceLogin(ctx *Context, cfg oauthConfig) (oauthToken, error) {
 	if err != nil {
 		return oauthToken{}, err
 	}
-	fmt.Fprintln(ctx.Stderr, "OAuth device flow started.")
+	out := &reportWriter{dest: ctx.Stderr}
+	fmt.Fprintln(out, "OAuth device flow started.")
 	if verifyURLComplete != "" {
-		fmt.Fprintf(ctx.Stderr, "Open this URL and approve access:\n%s\n", verifyURLComplete)
+		fmt.Fprintf(out, "Open this URL and approve access:\n%s\n", verifyURLComplete)
 	} else {
-		fmt.Fprintf(ctx.Stderr, "Open: %s\n", verifyURL)
-		fmt.Fprintf(ctx.Stderr, "Code: %s\n", userCode)
+		fmt.Fprintf(out, "Open: %s\n", verifyURL)
+		fmt.Fprintf(out, "Code: %s\n", userCode)
 	}
-	fmt.Fprintln(ctx.Stderr, "Waiting for approval...")
+	fmt.Fprintln(out, "Waiting for approval...")
+	if out.err != nil {
+		return oauthToken{}, errPrompt
+	}
 	cfg.RequestTimeout = time.Duration(ctx.Config.TimeoutSeconds) * time.Second
 	token, err := pollOAuthDeviceTokenWithWait(operationContext(ctx), cfg, deviceCode, intervalSec, expiresInSec, ctx.oauthDeps().waitForPoll)
 	if err != nil {

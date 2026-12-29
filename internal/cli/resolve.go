@@ -154,15 +154,21 @@ func promptAmbiguousChoice(ctx *Context, entity, input string, candidates []fuzz
 	if ctx == nil || ctx.Global.NoInput || !isTTYReader(ctx.Stdin) {
 		return "", false, nil
 	}
-	fmt.Fprintf(ctx.Stderr, "Multiple %ss match %q:\n", entity, input)
+	out := &reportWriter{dest: ctx.Stderr}
+	fmt.Fprintf(out, "Multiple %ss match %q:\n", entity, input)
 	for i, c := range candidates {
-		fmt.Fprintf(ctx.Stderr, "  %d) %s (id:%s)\n", i+1, c.Name, c.ID)
+		fmt.Fprintf(out, "  %d) %s (id:%s)\n", i+1, c.Name, c.ID)
+	}
+	if out.err != nil {
+		return "", false, errPrompt
 	}
 	return readAmbiguousChoice(ctx, candidates)
 }
 
 func readAmbiguousChoice(ctx *Context, candidates []fuzzyCandidate) (string, bool, error) {
-	fmt.Fprint(ctx.Stderr, "Choose number (or press Enter to cancel): ")
+	if err := writePrompt(ctx.Stderr, "Choose number (or press Enter to cancel): "); err != nil {
+		return "", false, err
+	}
 	line, err := readLine(ctx.Stdin)
 	if err != nil {
 		return "", false, err
