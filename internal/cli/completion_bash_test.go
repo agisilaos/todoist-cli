@@ -104,7 +104,9 @@ func TestBashOperandFlagsMatchParsers(t *testing.T) {
 			case "--dry-run":
 				return command[0] == "skill" || paths[i] == "completion install" || paths[i] == "completion uninstall"
 			case "--force":
-				return command[0] == "skill"
+				return command[0] == "skill" || command[0] == "review"
+			case "--no-input":
+				return command[0] == "review"
 			}
 			return false
 		})
@@ -212,6 +214,19 @@ func TestBashCommandTraversal(t *testing.T) {
 		{[]string{"skill", "update", "codex", "--scope", "g"}, "global"},
 		{[]string{"auth", "migrate", "--credential-store", "n"}, "native"},
 		{[]string{"completion", "install", "pw"}, "pwsh"},
+		{[]string{"skill", "list", "--", "co"}, "codex"},
+		{[]string{"skill", "list", "--", ""}, "codex claude-code"},
+		{[]string{"--", "--", "ta"}, ""},
+		{[]string{"task", "--", "--", "a"}, ""},
+		{[]string{"skill", "install", "--scope", "local", "--", "cl"}, "claude-code"},
+		{[]string{"skill", "list", "--", "--sc"}, ""},
+		{[]string{"skill", "update", "codex", "--", "cl"}, ""},
+		{[]string{"skill", "list", "--", "codex", "co"}, ""},
+		{[]string{"completion", "install", "--", "pw"}, "pwsh"},
+		{[]string{"completion", "uninstall", "--", "ba"}, "bash"},
+		{[]string{"review", "-f"}, ""},
+		{[]string{"review", "--no-i"}, ""},
+		{[]string{"review", "--dry"}, "--dry-run"},
 		{[]string{"task", `"add"`, "--pri"}, "--priority"},
 		{[]string{"'task'", "'show'", "--sort", "pri"}, "priority"},
 		{[]string{"project", "list", "--task-output-version="}, ""},

@@ -30,8 +30,8 @@ _todoist() {
   done
 
   local cur="${tokens[end]}" route="" pending="" word
-  local children options switches operands=0 inbox_list=0
-  local globals="--help -h --version --quiet -q --quiet-json --verbose -v --accessible --json --plain --ndjson --no-color --no-input --timeout --config --profile --fuzzy --no-fuzzy --progress-jsonl --base-url"
+  local children options switches operands=0 inbox_list=0 literal=0
+  local globals="--help -h --version --quiet -q --quiet-json --verbose -v --accessible --json --plain --ndjson --no-color --timeout --config --profile --fuzzy --no-fuzzy --progress-jsonl --base-url"
   local global_values="--timeout --config --profile --progress-jsonl --base-url --task-output-version"
   COMPREPLY=()
 
@@ -152,7 +152,14 @@ _todoist() {
       --)
         # Before a subcommand only global parsing ends. At a leaf the
         # remaining words are literal operands.
-        if [[ -z "$children" || -z "$globals" ]]; then return 0; fi
+        if [[ -z "$children" ]]; then
+          # Only the first positional operand has static suggestions.
+          if (( i+1 < end )); then return 0; fi
+          literal=1
+          break
+        elif [[ -z "$globals" ]]; then
+          return 0
+        fi
         globals="" global_values=""
         continue
         ;;
@@ -186,7 +193,7 @@ _todoist() {
 
   # Preserve the flag prefix only if Readline replaces the entire word.
   local prefix=""
-  if [[ -z "$pending" && "$cur" == -*=* ]]; then
+  if (( ! literal )) && [[ -z "$pending" && "$cur" == -*=* ]]; then
     pending="${cur%%=*}"
     cur="${cur#*=}"
     if [[ "$COMP_WORDBREAKS" != *"="* ]]; then prefix="$pending="; fi
@@ -246,7 +253,9 @@ _todoist() {
         "completion install"|"completion uninstall") children="bash zsh fish powershell pwsh" ;;
       esac
     fi
-    if [[ -z "$globals" ]]; then
+    if (( literal )); then
+      switches="" options="" globals=""
+    elif [[ -z "$globals" ]]; then
       # After a routing delimiter only locally handled flags remain.
       case "$route" in
         "agent schedule print") switches+=" --help -h --force --dry-run" ;;
@@ -257,7 +266,9 @@ _todoist() {
       esac
     else
       # Keep restricted global switches aligned with command eligibility.
+      if [[ "$route" != review ]]; then globals+=" --no-input"; fi
       case "$route" in
+        review) globals+=" --dry-run -n" ;;
         skill|"skill "*) ;;
         completion|"completion install"|"completion uninstall") globals+=" --force -f" ;;
         *) globals+=" --dry-run -n --force -f" ;;
