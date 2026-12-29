@@ -339,7 +339,7 @@ func TestBashViewTaskOutputVersion(t *testing.T) {
 		}
 	}
 	var queries [][]string
-	for _, path := range []string{"task/title-123", " task /123", "task/  /extra", "project/home-123", "filter/work-123", "label/home-456", "settings", "activity", "today", "completed", "inbox", "upcoming", "task/"} {
+	for _, path := range []string{"task/title-123", "task/%20", "%74ask/123", "task%2F123", "task/%zz", "%2574ask/123", " task /123", "task/  /extra", "project/home-123", "filter/work-123", "label/home-456", "settings", "activity", "today", "completed", "inbox", "upcoming", "task/"} {
 		queries = append(queries, []string{"view", "https://app.todoist.com/app/" + path + "?x=1#anchor", "--task-o"})
 	}
 	for _, link := range []string{" https://app.todoist.com/app/task/123 ", "\thttps://app.todoist.com/app/today  ", "https://app.todoist.com/app/today//", "https://app.todoist.com///app/inbox///", "https://example.org/app/task/123", "http://www.app.todoist.com:8080/app/task/123/trailing", "https://APP.TODOIST.COM/app/filter/abc/", "https://app.todoist.com/app/task//", "https://app.todoist.com/app/upcoming/", "https://app.todoist.com/app/PROJECT/p1"} {
@@ -478,6 +478,30 @@ func TestBashLeadingModesAndCompletedValues(t *testing.T) {
 		if strings.Join(got, " ") != cases[i].want {
 			t.Errorf("%v got %q want %q", queries[i], got, cases[i].want)
 		}
+	}
+}
+
+func TestBashSkillHomePath(t *testing.T) {
+	home := t.TempDir()
+	if err := os.Mkdir(filepath.Join(home, "Documents"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	got := runBashCompletion(t, `
+HOME=$1
+COMP_WORDBREAKS="="
+COMP_WORDS=(todoist skill install --path = '~/Doc')
+COMP_CWORD=5
+_todoist
+printf -v expected '%q' "$HOME/Documents"
+[[ "${COMPREPLY[0]}" == "$expected" ]] || exit 1
+COMP_WORDBREAKS=" "
+COMP_WORDS=(todoist skill install '--path=~/Doc')
+COMP_CWORD=3
+_todoist
+[[ "${COMPREPLY[0]}" == "--path=$expected" ]] || exit 1
+printf '%s' "${#COMPREPLY[@]}"`, home)
+	if got != "1" {
+		t.Errorf("got %s candidates", got)
 	}
 }
 

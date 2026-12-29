@@ -343,10 +343,24 @@ _todoist() {
         base="${base%%[?#]*}"
         # Keep nocasematch and BASH_REMATCH private to this URL check.
         if (( ! operands )) || (
-          local host="${base%%/app/*}" resource="${base#*/app/}"
+          # Decode each percent-encoded byte once, as net/url does for Path.
+          local rest="${base#*://}" host path decoded="" hex byte
+          host="${base%%://*}://${rest%%/*}"
+          path="${base#"$host"}"
+          while [[ "$path" == *%* ]]; do
+            decoded+="${path%%[%]*}"
+            path="${path#*%}"
+            hex="${path:0:2}"
+            [[ "$hex" == [[:xdigit:]][[:xdigit:]] && "$hex" != 00 ]] || exit 1
+            printf -v byte '%b' "\\x$hex"
+            decoded+="$byte"
+            path="${path:2}"
+          done
+          path="$decoded$path"
+          while [[ "$path" == /* ]]; do path="${path#/}"; done
+          [[ "$path" == app/* ]] || exit 1
+          local resource="${path#app/}"
           local todoist_host='^https?://(www[.])?app[.]todoist[.]com(:[0-9]+)?$'
-          [[ "$base" == */app/* ]] || exit 1
-          while [[ "$host" == */ ]]; do host="${host%/}"; done
           while [[ "$resource" == */ ]]; do resource="${resource%/}"; done
           case "$resource" in
             inbox|today|upcoming|completed) ;;
@@ -395,6 +409,10 @@ _todoist() {
             if [[ "$COMP_WORDBREAKS" == *"="* ]]; then tail="${tail##*=}"; fi
             kept="${cur%"$tail"}"
             if [[ -n "$kept" ]]; then prefix=""; fi
+          fi
+          # Bash leaves a tilde literal after --path= or inside quotes.
+          if [[ "$cur" == \~/* && -n "$HOME" && -z "$kept" ]]; then
+            cur="${HOME%/}/${cur:2}"
           fi
           while IFS= read -r word; do
             if [[ "$quote" == "'" || "$quote" == '"' ]]; then
