@@ -740,7 +740,7 @@ done
 if (( trailing_help >= 0 )); then help_flag=$trailing_help; fi
 local -i dry_run=${leading[(I)--dry-run]} local_write=0
 case $route in
-  planner|'agent planner'|'profile use'|'profile remove'|'auth login'|'auth logout'|'auth migrate'|'auth repair') local_write=1 ;;
+  planner|'agent planner'|'agent plan'|'profile use'|'profile remove'|'auth login'|'auth logout'|'auth migrate'|'auth repair') local_write=1 ;;
 esac
 local -i check_view=0
 local -a operands
@@ -802,10 +802,11 @@ if [[ -n $children ]]; then
         profile) choices=(${choices:#use}); choices=(${choices:#remove}) ;;
         ''|agent)
           choices=(${choices:#planner})
+          if [[ $route == agent ]]; then choices=(${choices:#plan}); fi
           case $following in
             login|logout|migrate|repair) choices=(${choices:#auth}) ;;
             use|remove) choices=(${choices:#profile}) ;;
-            planner) choices=(${choices:#agent}) ;;
+            plan|planner) choices=(${choices:#agent}) ;;
             install|uninstall) choices=(${choices:#completion}) ;;
           esac ;;
       esac
@@ -1057,7 +1058,7 @@ for (( i=2; i<CURRENT; ++i )); do
   fi
   case $word in
     --)
-      if (( position == slot && i+1 == CURRENT && $#operands && (! blocked_operand || help_flag || topic) )); then
+      if [[ -z $following ]] && (( position == slot && i+1 == CURRENT && $#operands && (! blocked_operand || help_flag || topic) )); then
         compadd -- "${operands[@]}"
         return
       fi
@@ -1104,7 +1105,7 @@ if (( (local_write && dry_run) || ($#operands && blocked_operand && ! help_flag 
   valued=()
   if (( ! globals && local_help )); then switches=(--help -h); fi
 fi
-if (( $#operands && (! blocked_operand || help_flag || topic) )); then
+if [[ -z $following ]] && (( $#operands && (! blocked_operand || help_flag || topic) )); then
   specs+=("${slot}:${operand_name}:($operands[*])")
 fi
 if (( literal_tail && position == slot )) && [[ -z $children ]]; then

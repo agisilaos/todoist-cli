@@ -208,6 +208,12 @@ func TestZshTabInsertion(t *testing.T) {
 		{"task list --sort pr| --project --", "task list --sort priority  --project --"},
 		{"task list --sort pr| -project --", "task list --sort priority  -project --"},
 		{"task list --sort pr| --config --", "task list --sort priority  --config --"},
+		{"agent plan demo --out sampleFile --dry", "agent plan demo --out sampleFile --dry"},
+		{"--dry-run agent plan demo --out sampleF", "--dry-run agent plan demo --out sampleF"},
+		{"--dry-run agent pla", "--dry-run agent pla"},
+		{"completion install zs| bash", "completion install zs bash"},
+		{"skill list -- co| claude-code", "skill list -- co claude-code"},
+		{"skill list co| --scope local", "skill list codex  --scope local"},
 		{"auth logo| --dry-run", "auth logo --dry-run"},
 		{"profile rem| -n", "profile rem -n"},
 		{"au| logout --dry-run", "au logout --dry-run"},
@@ -275,7 +281,7 @@ func TestZshTabInsertion(t *testing.T) {
 }
 
 func TestZshOperandFlagsMatchParsers(t *testing.T) {
-	checkOperandFlags(t, zshReplies, []string{"auth login", "auth logout", "auth migrate", "auth repair", "profile use", "profile remove", "planner", "agent planner"})
+	checkOperandFlags(t, zshReplies, []string{"auth login", "auth logout", "auth migrate", "auth repair", "profile use", "profile remove", "planner", "agent planner", "agent plan"})
 }
 func TestZshValueDomains(t *testing.T) { checkValueDomains(t, zshReplies, false) }
 
