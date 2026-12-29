@@ -9,4 +9,5 @@
 ## Sessions
 
 - For a new implementation chat, prepare a scoped brief and run `scripts/session start <name>` for its own worktree off fresh `origin/main`. Check for overlapping work before editing.
+- Before requesting another review, reproduce the finding, check related cases within scope, and verify the fixes together. Follow the [review preflight](docs/agents/sessions.md#review-preflight).
 - Commit when asked; push when asked. For authorized direct-to-main work, `scripts/session land` rebases, reviews the committed change, runs the contributor gate and pushes without a PR. Follow the [session guide](docs/agents/sessions.md) for kickoff, landing failures and cleanup.

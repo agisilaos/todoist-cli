@@ -24,6 +24,37 @@ Use focused checks while working. Stage owned paths explicitly and leave
 unrelated work in place. Each session has its own branch; all worktrees in the
 clone share the stash.
 
+## Review preflight
+
+Before requesting another review, read the findings together. Reproduce each
+failure on the reviewed revision where possible. If a finding is unclear or
+disputed, record the evidence and resolve the disagreement before publishing.
+
+Identify the assumption that failed. Check other examples and code paths that
+rely on it, including overrides and failure cases. Fix related problems within
+scope together. Record unrelated findings separately. Run focused checks and
+summarize the cases tested, results and any remaining gaps for the next review.
+
+For example, if a login example selects the wrong profile, check which profile
+and config reach inspection, login, a child script and repair. For setup or
+credential recovery changes, inspect the README shell blocks first, then run
+this focused check from a trusted checkout:
+
+```sh
+python3 scripts/test-setup-preflight.py
+```
+
+It executes selected README examples in a temporary home with a recording
+`todoist` stand-in. It checks argument quoting, environment overrides and
+selection across shells. The Go tests exercise simulated API and credential
+stores, including interrupted first login, replacement and wrong-profile repair.
+The check does not exercise live Todoist or the system Keychain. Review prose
+separately, especially when to stop, repair or avoid repeating a login.
+
+Keep the independent review of the complete change and the
+[contributor gate](../../CONTRIBUTING.md#ready-for-handoff).
+This preflight does not authorize a commit, retry of `land` or push.
+
 ## Land
 
 Commit only when authorized. Once a push is authorized, run `scripts/session land`
@@ -46,8 +77,8 @@ Set `TODOIST_SESSION_LOG_DIR` to use a different directory outside the checkouts
 - A rebase conflict or newly empty commit leaves the session in the rebase.
   Inspect the cause, then resolve the stop or abort before running `land` again.
 - Findings, missing review output, or a failed check stop the push. Read the
-  reported log, fix the problem within scope, then land again. Resolve any
-  review disagreement before publishing.
+  reported log. For findings, follow the [review preflight](#review-preflight).
+  Fix the problem within scope before retrying an authorized landing.
 - Keep GitHub's ordinary push CI enabled by omitting
   [workflow skip instructions](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/skip-workflow-runs)
   from outgoing commit messages.
