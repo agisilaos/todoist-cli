@@ -1,5 +1,6 @@
 Usage:
-  todoist notification reject [id] [--id <id>]
+  todoist notification reject <id>
+  todoist notification reject --id <id>
 
 Flags:
   --id <id>                         ID

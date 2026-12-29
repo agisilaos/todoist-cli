@@ -174,6 +174,7 @@ Flag parsing notes:
 
 - Global flags can appear before or after commands/subcommands.
 - Subcommand flags can be mixed with positional refs/content (for example `todoist add "Buy milk" --project Home --dry-run`).
+- Supply each of `--profile`, `--config` and `--base-url` at most once. Choose a saved plan or a new instruction for agent commands.
 - Quote multiword project names. Choose either a positional target or its flag, even if a script supplies an empty flag value. Commands that take only flags reject stray arguments.
 - Completion install and uninstall reject `--dry-run` before touching files. Use `todoist completion bash` to inspect the generated script.
 - After a command's `--` delimiter, operands remain literal, including names such as `--priority` or `--help`.
@@ -1180,11 +1181,11 @@ Manage live notifications (Sync API).
 
 ```
 todoist notification list [--type <types>] [--unread|--read] [--limit <n>] [--offset <n>]
-todoist notification view [id] [--id <id>]
-todoist notification accept [id] [--id <id>]
-todoist notification reject [id] [--id <id>]
-todoist notification read [id] [--id <id>] [--all --yes]
-todoist notification unread [id] [--id <id>]
+todoist notification view (<id> | --id <id>)
+todoist notification accept (<id> | --id <id>)
+todoist notification reject (<id> | --id <id>)
+todoist notification read (<id> | --id <id> | --all --yes)
+todoist notification unread (<id> | --id <id>)
 ```
 
 `accept`/`reject` work for `share_invitation_sent` notifications.

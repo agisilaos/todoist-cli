@@ -780,18 +780,19 @@ Global flags:
 ```text
 Usage:
   todoist notification list [--type <types>] [--unread|--read] [--limit <n>] [--offset <n>] [--ids-only]
-  todoist notification view [id] [--id <id>]
-  todoist notification accept [id] [--id <id>]
-  todoist notification reject [id] [--id <id>]
-  todoist notification read [id] [--id <id>] [--all --yes]
-  todoist notification unread [id] [--id <id>]
+  todoist notification view (<id> | --id <id>)
+  todoist notification accept (<id> | --id <id>)
+  todoist notification reject (<id> | --id <id>)
+  todoist notification read (<id> | --id <id> | --all --yes)
+  todoist notification unread (<id> | --id <id>)
 ```
 
 ## todoist notification accept
 
 ```text
 Usage:
-  todoist notification accept [id] [--id <id>]
+  todoist notification accept <id>
+  todoist notification accept --id <id>
 
 Flags:
   --id <id>                         ID
@@ -849,7 +850,8 @@ Global flags:
 
 ```text
 Usage:
-  todoist notification reject [id] [--id <id>]
+  todoist notification reject <id>
+  todoist notification reject --id <id>
 
 Flags:
   --id <id>                         ID
@@ -865,7 +867,8 @@ Global flags:
 
 ```text
 Usage:
-  todoist notification unread [id] [--id <id>]
+  todoist notification unread <id>
+  todoist notification unread --id <id>
 
 Flags:
   --id <id>                         Notification ID
@@ -881,7 +884,8 @@ Global flags:
 
 ```text
 Usage:
-  todoist notification view [id] [--id <id>]
+  todoist notification view <id>
+  todoist notification view --id <id>
 
 Flags:
   --id <id>                         Notification ID

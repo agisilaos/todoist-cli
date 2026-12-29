@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -23,6 +24,14 @@ func TestInvalidOperandsStopBeforeDispatch(t *testing.T) {
 	config := filepath.Join(t.TempDir(), "config.json")
 	tests := [][]string{
 		{"activity", "stray"},
+		{"--config=unused", "profile", "current"},
+		{"--profile", "work", "auth", "logout", "--profile=personal"},
+		{"--base-url=http://127.0.0.1:1", "task", "list", "--base-url", "http://127.0.0.1:2"},
+		{"schema", "--name", "task_item", "--name=error"},
+		{"agent", "run", "--plan", "missing", "--instruction", "ignored", "--force"},
+		{"agent", "run", "--plan", "missing", "ignored"},
+		{"agent", "apply", "--plan", "missing", "ignored"},
+		{"agent", "schedule", "print", "--weekly", "sat 09:00", "--plan", "missing", "--instruction", "ignored"},
 		{"agent", "status", "stray"},
 		{"agent", "examples", "stray"},
 		{"project", "delete", "--id", "123", "--id=456", "--force"},
@@ -109,6 +118,9 @@ func TestInvalidOperandsStopBeforeDispatch(t *testing.T) {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			argv := append([]string{"--no-input", "--dry-run", "--json"}, args...)
 			code, out, stderr := executeAuthorization(t, config, argv...)
+			if slices.Contains(args, "--plan") && !strings.Contains(stderr, "accepts either --plan or an instruction") {
+				t.Errorf("plan source conflict was not reported: %s", stderr)
+			}
 			if code != exitUsage || out != "" || !json.Valid([]byte(stderr)) {
 				t.Errorf("exit %d, stdout %.100q, stderr %.100q", code, out, stderr)
 			}

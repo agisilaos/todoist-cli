@@ -749,14 +749,16 @@ var leafHelpPages = map[string]commandHelp{
   --ids-only            Print one raw ID per result`,
 	},
 	"notification view": {
-		usage:    `[id] [--id <id>]`,
+		usage: `<id>
+--id <id>`,
 		flags:    `  --id <id>                         Notification ID`,
 		examples: `  todoist notification view --id 789`,
 		notes:    `  Find IDs with notification list; an ID is required.`,
 		globals:  `  --no-input            Disable prompts`,
 	},
 	"notification accept": {
-		usage:    `[id] [--id <id>]`,
+		usage: `<id>
+--id <id>`,
 		flags:    `  --id <id>                         ID`,
 		examples: `  todoist notification accept --id 789`,
 		notes:    `  Requires an ID from notification list. Accepts share_invitation_sent invitations only.`,
@@ -764,7 +766,8 @@ var leafHelpPages = map[string]commandHelp{
   --no-input            Disable prompts`,
 	},
 	"notification reject": {
-		usage:    `[id] [--id <id>]`,
+		usage: `<id>
+--id <id>`,
 		flags:    `  --id <id>                         ID`,
 		examples: `  todoist notification reject --id 789`,
 		notes:    `  Requires an ID from notification list. Rejects share_invitation_sent invitations only.`,
@@ -785,7 +788,8 @@ var leafHelpPages = map[string]commandHelp{
   --no-input            Disable prompts`,
 	},
 	"notification unread": {
-		usage:    `[id] [--id <id>]`,
+		usage: `<id>
+--id <id>`,
 		flags:    `  --id <id>                         Notification ID`,
 		examples: `  todoist notification unread --id 789`,
 		notes:    `  Requires an ID from notification list.`,

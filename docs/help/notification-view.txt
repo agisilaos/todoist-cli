@@ -1,5 +1,6 @@
 Usage:
-  todoist notification view [id] [--id <id>]
+  todoist notification view <id>
+  todoist notification view --id <id>
 
 Flags:
   --id <id>                         Notification ID

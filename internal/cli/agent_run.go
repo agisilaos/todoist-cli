@@ -49,6 +49,9 @@ func agentRun(ctx *Context, args []string) error {
 		printAgentHelp(ctx.Stdout)
 		return nil
 	}
+	if err := checkPlanSource(fs); err != nil {
+		return err
+	}
 	if opts.OnError != "fail" && opts.OnError != "continue" {
 		return &CodeError{Code: exitUsage, Err: errors.New("invalid --on-error; must be fail or continue")}
 	}

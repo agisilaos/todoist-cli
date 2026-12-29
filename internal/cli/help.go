@@ -445,11 +445,11 @@ Examples:
 func printNotificationHelp(out interface{ Write([]byte) (int, error) }) {
 	fmt.Fprint(out, `Usage:
   todoist notification list [--type <types>] [--unread|--read] [--limit <n>] [--offset <n>] [--ids-only]
-  todoist notification view [id] [--id <id>]
-  todoist notification accept [id] [--id <id>]
-  todoist notification reject [id] [--id <id>]
-  todoist notification read [id] [--id <id>] [--all --yes]
-  todoist notification unread [id] [--id <id>]
+  todoist notification view (<id> | --id <id>)
+  todoist notification accept (<id> | --id <id>)
+  todoist notification reject (<id> | --id <id>)
+  todoist notification read (<id> | --id <id> | --all --yes)
+  todoist notification unread (<id> | --id <id>)
 
 Notes:
   - --type accepts a comma-separated list (for example: item_assigned,note_added).

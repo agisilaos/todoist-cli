@@ -128,8 +128,12 @@ func ExecuteWithEnvironment(args []string, stdout, stderr io.Writer, env Environ
 			writeError(&Context{Stderr: stderr, Global: opts, Mode: skillErrorMode(opts)}, skillUsage(err.Error()))
 			return exitUsage
 		}
-		if opts.IDsOnly {
-			writeError(&Context{Stderr: stderr, Global: opts, Mode: output.ModeIDsOnly}, err)
+		if opts.JSON || opts.IDsOnly {
+			mode := output.ModeJSON
+			if opts.IDsOnly {
+				mode = output.ModeIDsOnly
+			}
+			writeError(&Context{Stderr: stderr, Global: opts, Mode: mode}, err)
 			return exitUsage
 		}
 		fmt.Fprintln(stderr, err)
@@ -228,6 +232,7 @@ func parseGlobalFlags(args []string, stderr io.Writer) (GlobalOptions, []string,
 		}
 	}
 	_ = stderr
+	seenTargets := map[string]bool{}
 	rest := make([]string, 0, len(args))
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -240,6 +245,14 @@ func parseGlobalFlags(args []string, stderr io.Writer) (GlobalOptions, []string,
 				rest = append(rest, args[i:]...)
 			}
 			break
+		}
+		target, _, _ := strings.Cut(arg, "=")
+		switch target {
+		case "--profile", "--config", "--base-url":
+			if seenTargets[target] {
+				recordError(fmt.Errorf("%s cannot be repeated", target))
+			}
+			seenTargets[target] = true
 		}
 		switch {
 		case arg == "--help" || arg == "-h":

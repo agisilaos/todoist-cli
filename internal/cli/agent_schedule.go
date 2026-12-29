@@ -73,6 +73,9 @@ func agentSchedulePrint(ctx *Context, args []string) error {
 		printAgentScheduleHelp(ctx.Stdout)
 		return nil
 	}
+	if err := checkPlanSource(fs); err != nil {
+		return err
+	}
 	if weekly == "" {
 		return &CodeError{Code: exitUsage, Err: errors.New("--weekly is required")}
 	}

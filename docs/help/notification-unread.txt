@@ -1,5 +1,6 @@
 Usage:
-  todoist notification unread [id] [--id <id>]
+  todoist notification unread <id>
+  todoist notification unread --id <id>
 
 Flags:
   --id <id>                         Notification ID

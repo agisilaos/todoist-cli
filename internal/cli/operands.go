@@ -48,6 +48,8 @@ func singleSelector(command, name string) bool {
 	switch name {
 	case "id", "task", "project", "section", "parent", "workspace", "to-workspace", "filter", "assignee", "content", "instruction", "plan", "path":
 		return true
+	case "name":
+		return command == "schema"
 	case "label":
 		return command == "task list" || command == "upcoming"
 	}
@@ -57,4 +59,11 @@ func singleSelector(command, name string) bool {
 // A trailing delimiter alone supplies no operands to a flagless command.
 func hasExtraOperands(args []string) bool {
 	return len(args) > 1 || len(args) == 1 && args[0] != "--"
+}
+
+func checkPlanSource(fs *flag.FlagSet) error {
+	if supplied(fs, "plan") && (fs.NArg() > 0 || supplied(fs, "instruction")) {
+		return &CodeError{Code: exitUsage, Err: fmt.Errorf("%s accepts either --plan or an instruction", fs.Name())}
+	}
+	return nil
 }
