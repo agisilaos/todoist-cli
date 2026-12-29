@@ -702,7 +702,7 @@ for (( i=CURRENT+1; i<=$#words; ++i )); do
   (( trailing_globals )) || continue
   case $word in
     --profile|--config|--base-url|--timeout) (( ++i )) ;;
-    --progress-jsonl) if [[ $words[i+1] != -* ]]; then (( ++i )); fi ;;
+    --progress-jsonl) if [[ ${(Q)words[i+1]} != -* ]]; then (( ++i )); fi ;;
     -h|--help|-h=*|--help=*)
       case $word in
         -h|--help|*=true|*=True|*=TRUE|*=1|*=t|*=T) trailing_help=1 ;;
@@ -720,6 +720,7 @@ local -i dry_run=${leading[(I)--dry-run]} local_write=0
 case $route in
   planner|'agent planner'|'profile use'|'profile remove'|'auth login'|'auth logout'|'auth migrate'|'auth repair') local_write=1 ;;
 esac
+local -i check_view=0
 local -a operands
 local operand_name=target
 if (( topic || help_flag )) && [[ -z $route ]]; then children+=' examples'; fi
@@ -789,7 +790,8 @@ if [[ -n $children ]]; then
     fi
     if [[ -z $route ]] && (( force || ${leading[(I)--no-input]} )); then choices=(${choices:#review}); fi
   fi
-  specs+=("${slot}:command:($choices[*])")
+  # A trailing operand can already determine whether view is eligible.
+  if [[ -z $route && -n $following ]] && (( versioned && ! help_flag && ! topic )); then check_view=1; fi
 else
   case $route in
     'skill '*) operands=(` + completionSkillTargets + `) ;;
@@ -1101,45 +1103,52 @@ if (( position > slot )); then
     'task view'|'task update'|'task reschedule'|'task reopen'|'task delete'|'filter update'|'filter delete'|\
     'project move'|'project view'|'project browse'|'project collaborators'|'reminder update'|'reminder delete'|\
     'notification view'|'notification accept'|'notification reject'|'notification unread') valued=(${valued:#--id}) ;;
-    view)
-      # Match taskResourceURL locally. Only decode validated path bytes.
-      local url=${operand#"${operand%%[![:space:]]*}"}
-      url=${url%"${url##*[![:space:]]}"}
-      local rest=${url%%[?#]*} host scheme='' resource='' hex byte
-      if [[ $rest == *://* ]]; then
-        scheme=${rest%%://*}
-        rest=${rest#*:}
-      fi
-      host=${rest#//}
-      host=${host%%/*}
-      rest=${rest#"//$host"}
-      host=${host##*@}
-      while [[ $rest == *%* ]]; do
-        resource+=${rest%%[%]*}
-        rest=${rest#*%}
-        hex=${rest[1,2]}
-        if [[ $hex != [[:xdigit:]][[:xdigit:]] || $hex == 00 ]]; then rest=''; resource=''; break; fi
-        printf -v byte '%b' "\\x$hex"
-        resource+=$byte
-        rest=${rest[3,-1]}
-      done
-      resource+=$rest
-      local todoist_host='^(www[.])?app[.]todoist[.]com(:[0-9]*)?$'
-      # Entity parsing strips the literal www. prefix before lowercasing.
-      local entity_host=${host#www.}
-      local entity_domain='^app[.]todoist[.]com(:[0-9]*)?$'
-      local url_form='^([a-zA-Z][a-zA-Z0-9+.-]*:)?//'
-      local app_prefix='^/+app/'
-      local task_page='^/+app/(today|upcoming|completed|inbox)/*$'
-      local entity='^/+app/[[:space:]]*(task|filter|label)[[:space:]]*/[[:space:]]*[^/[:space:]]'
-      if ! [[ $url =~ $url_form && ${host:l} =~ $todoist_host && $resource =~ $app_prefix &&
-              ( $resource =~ $task_page || ( ${entity_host:l} =~ $entity_domain &&
-                ( ${scheme:l} == http || ${scheme:l} == https ) && ${resource:l} =~ $entity ) ) ]]; then
-        specs=("${(@)specs:#--task-output-version*}")
-        if (( ! globals && versioned )); then switches=(); fi
-      fi ;;
   esac
 fi
+if (( check_view )); then operand=$following; fi
+if (( check_view )) || [[ $route == view && $position -gt $slot ]]; then
+  # Match taskResourceURL locally. Only decode validated path bytes.
+  local url=${operand#"${operand%%[![:space:]]*}"}
+  url=${url%"${url##*[![:space:]]}"}
+  local rest=${url%%[?#]*} host scheme='' resource='' hex byte
+  if [[ $rest == *://* ]]; then
+    scheme=${rest%%://*}
+    rest=${rest#*:}
+  fi
+  host=${rest#//}
+  host=${host%%/*}
+  rest=${rest#"//$host"}
+  host=${host##*@}
+  while [[ $rest == *%* ]]; do
+    resource+=${rest%%[%]*}
+    rest=${rest#*%}
+    hex=${rest[1,2]}
+    if [[ $hex != [[:xdigit:]][[:xdigit:]] || $hex == 00 ]]; then rest=''; resource=''; break; fi
+    printf -v byte '%b' "\\x$hex"
+    resource+=$byte
+    rest=${rest[3,-1]}
+  done
+  resource+=$rest
+  local todoist_host='^(www[.])?app[.]todoist[.]com(:[0-9]*)?$'
+  # Entity parsing strips the literal www. prefix before lowercasing.
+  local entity_host=${host#www.}
+  local entity_domain='^app[.]todoist[.]com(:[0-9]*)?$'
+  local url_form='^([a-zA-Z][a-zA-Z0-9+.-]*:)?//'
+  local app_prefix='^/+app/'
+  local task_page='^/+app/(today|upcoming|completed|inbox)/*$'
+  local entity='^/+app/[[:space:]]*(task|filter|label)[[:space:]]*/[[:space:]]*[^/[:space:]]'
+  if ! [[ $url =~ $url_form && ${host:l} =~ $todoist_host && $resource =~ $app_prefix &&
+          ( $resource =~ $task_page || ( ${entity_host:l} =~ $entity_domain &&
+            ( ${scheme:l} == http || ${scheme:l} == https ) && ${resource:l} =~ $entity ) ) ]]; then
+    if (( check_view )); then
+      choices=(${choices:#view})
+    else
+      specs=("${(@)specs:#--task-output-version*}")
+      if (( ! globals && versioned )); then switches=(); fi
+    fi
+  fi
+fi
+if [[ -n $children ]]; then specs+=("${slot}:command:($choices[*])"); fi
 specs+=("${switches[@]}")
 for flag in "${valued[@]}"; do
   action='' repeatable=''
