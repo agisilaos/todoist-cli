@@ -279,10 +279,19 @@ _todoist() {
                  "--clear-description --description" "--clear-labels --label"
                  "--clear-deadline --deadline" "--clear-assignee --assignee") ;;
     "task list")
-      if [[ "$selected" != *" --completed "* ]]; then
+      # PlanList selects completed history first, then an explicit
+      # filter, then a preset. Hide selectors that would be ignored.
+      if [[ "$selected" == *" --completed "* ]]; then
+        conflict+=" --preset --label --id --all-projects"
+      else
+        exclusive=("--filter --preset")
         for option in --project --section --parent --label --id; do
           exclusive+=("--filter $option" "--preset $option")
         done
+        case "$selected" in
+          *" --filter "*|*" --preset "*|*" --project "*|*" --section "*|*" --parent "*|*" --label "*|*" --id "*)
+            conflict+=" --all-projects" ;;
+        esac
       fi ;;
   esac
   local IFS=' '
