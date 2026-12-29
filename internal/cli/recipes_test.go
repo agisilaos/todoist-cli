@@ -20,20 +20,20 @@ import (
 // Read examples must reach the intended endpoint and selection. Leave relative
 // dates and pagination defaults free to vary.
 var recipeReads = map[int]string{
-	1: "/tasks?project_id=100", 2: "/tasks?limit=25", 3: "/tasks?project_id=200",
-	4: "/tasks?section_id=300", 5: "/tasks?parent_id=101", 6: "/tasks?ids=101",
+	1: "/tasks?project_id=100", 2: "/tasks?limit=25", 3: "/tasks?project_id=p200",
+	4: "/tasks?section_id=s300", 5: "/tasks?parent_id=t101", 6: "/tasks?ids=t101",
 	7: "/tasks?label=focus", 8: "/tasks/filter?query=p1 %26 (today | overdue)",
 	9: "/tasks/filter?query=overdue", 10: "/tasks/filter?query=next 7 days",
-	11: "/tasks", 12: "/tasks?project_id=200", 13: "/tasks/filter?query=overdue | today",
-	14: "/tasks?project_id=200", 15: "/tasks?label=errands", 16: "/tasks/101",
+	11: "/tasks", 12: "/tasks?project_id=p200", 13: "/tasks/filter?query=overdue | today",
+	14: "/tasks?project_id=p200", 15: "/tasks?label=errands", 16: "/tasks/t101",
 	17: "/tasks/completed/by_completion_date?since=2026-03-01&until=2026-03-07",
 	18: "/tasks/completed/by_due_date?since=2026-03-01&until=2026-03-07",
-	19: "/tasks/completed/by_completion_date?project_id=200&since=2026-03-06&until=2026-03-07",
+	19: "/tasks/completed/by_completion_date?project_id=p200&since=2026-03-06&until=2026-03-07",
 	20: "/tasks/completed/by_completion_date",
-	21: "/activities?object_type=item&event_type=completed", 22: "/activities?object_type=note&parent_project_id=200",
-	23: "/activities?object_type=project&date_from=2026-03-01&date_to=2026-03-07", 24: "/activities?initiator_id=401&limit=10",
-	57: "/projects/archived", 58: "/projects/200/collaborators", 59: "/sections?project_id=200",
-	68: "/labels", 77: "/comments?task_id=101", 78: "/comments?project_id=200",
+	21: "/activities?object_type=item&event_type=completed", 22: "/activities?object_type=note&parent_project_id=p200",
+	23: "/activities?object_type=project&date_from=2026-03-01&date_to=2026-03-07", 24: "/activities?initiator_id=u401&limit=10",
+	57: "/projects/archived", 58: "/projects/p200/collaborators", 59: "/sections?project_id=p200",
+	68: "/labels", 77: "/comments?task_id=t101", 78: "/comments?project_id=p200",
 }
 
 func recipeNow() time.Time { return time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC) }
@@ -43,10 +43,10 @@ func recipeAPI(w http.ResponseWriter, r *http.Request, paginate bool) {
 	switch r.URL.Path {
 	case "/projects":
 		fmt.Fprint(w, `{"results":[{"id":"100","name":"Inbox","inbox_project":true},{"id":"999","name":"p201"}]}`)
-	case "/tasks/101":
-		fmt.Fprint(w, `{"id":"101","content":"* Note","project_id":"200","section_id":"300","parent_id":"103"}`)
-	case "/tasks/102", "/tasks/103":
-		fmt.Fprintf(w, `{"id":%q,"project_id":"200","section_id":"300","parent_id":null}`, strings.TrimPrefix(r.URL.Path, "/tasks/"))
+	case "/tasks/t101":
+		fmt.Fprint(w, `{"id":"t101","content":"* Note","project_id":"p200","section_id":"s300","parent_id":"t103"}`)
+	case "/tasks/t102", "/tasks/t103":
+		fmt.Fprintf(w, `{"id":%q,"project_id":"p200","section_id":"s300","parent_id":null}`, strings.TrimPrefix(r.URL.Path, "/tasks/"))
 	case "/sync":
 		fmt.Fprint(w, `{"filters":[{"id":"998","name":"f701","query":"p1"},{"id":"f701","name":"Demo","query":"today"}]}`)
 	default:
@@ -64,7 +64,7 @@ func recipeAPI(w http.ResponseWriter, r *http.Request, paginate bool) {
 		row := map[string]any{"id": name, "content": name, "name": name, "event_type": name, "object_id": name, "due": map[string]string{"date": day}}
 		if r.URL.Path == "/sections" {
 			row["name"] = "s301"
-			row["project_id"] = "200"
+			row["project_id"] = "p200"
 		}
 		json.NewEncoder(w).Encode(map[string]any{key: []any{row}, "next_cursor": next})
 	}
