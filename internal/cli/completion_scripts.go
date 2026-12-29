@@ -617,7 +617,7 @@ if (( CURRENT > 1 && CURRENT < $#words )); then
     esac
     editing_flag=$word
     next_argument=${(Q)words[CURRENT+1]}
-    if [[ $next_argument != -* ]]; then separate_value=1; fi
+    if [[ $next_argument != -?* || $next_argument == -[0-9]* || $next_argument == -- ]]; then separate_value=1; fi
   fi
   if [[ $word == -* ]] || (( start < CURRENT )); then
     while (( stop < $#words )); do
@@ -1261,11 +1261,12 @@ for flag in "${valued[@]}"; do
     --scope) action='(local global)' ;;
     --credential-store) action='(native file)' ;;
     --path)
-      if [[ $route == 'skill '* ]]; then action='_files -/'
+      if [[ $route == 'skill '* ]]; then action='_path_files -/'
       else action='_files'; fi ;;
     --out)
       if [[ $route == 'agent run' ]] && (( dry_run )); then continue; fi
-      action='_files' ;;
+      # Review rejects existing files and agent exports can overwrite them.
+      action='_path_files -/' ;;
     --plan) action='_files' ;;
     --time-format) action='(12 12h 24 24h)' ;;
     --date-format) action='(us mm-dd-yyyy mdy intl dd-mm-yyyy dmy)' ;;
