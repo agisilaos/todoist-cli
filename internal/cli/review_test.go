@@ -482,11 +482,27 @@ func TestReviewAgentRunExportCannotFollowSymlink(t *testing.T) {
 }
 
 func TestReviewStopsIfPromptOrPreviewIsLost(t *testing.T) {
-	for _, line := range []string{"Disposition [", "Proposed:", "Apply this plan?", "Recovery plan:"} {
+	for _, line := range []string{"Disposition [", "Proposed:", "Saved plan:", "Apply this plan?", "Recovery plan:"} {
 		t.Run(line, func(t *testing.T) {
 			fixture, ctx := newReviewFixture(t)
 			ctx.Stderr = rejectLine(line)
-			err := runScriptedReview(t, ctx, "complete\nkeep\nkeep\nkeep\nyes\n", "")
+			path := ""
+			if line == "Saved plan:" || line == "Apply this plan?" {
+				path = filepath.Join(t.TempDir(), "saved.json")
+			}
+			err := runScriptedReview(t, ctx, "complete\nkeep\nkeep\nkeep\nyes\n", path)
+			report := readReviewReport(t, ctx)
+			if report.Phase != "cancelled" {
+				t.Fatalf("phase %s", report.Phase)
+			}
+			if line != "Recovery plan:" && report.PlanPath != path {
+				t.Fatalf("path %q want %q", report.PlanPath, path)
+			}
+			if path != "" || line == "Recovery plan:" {
+				if _, statErr := os.Stat(report.PlanPath); statErr != nil {
+					t.Fatal(statErr)
+				}
+			}
 			fixture.mu.Lock()
 			defer fixture.mu.Unlock()
 			if err == nil || len(fixture.writes) != 0 {

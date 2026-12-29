@@ -30,11 +30,15 @@ def check_delete_prompt(binary, scratch, probe_url, closed):
             stdin=slave, stderr=write_fd if closed else subprocess.PIPE, stdout=subprocess.PIPE,
             cwd=scratch, env=env, timeout=10)
         if closed:
-            assert result.returncode == 1 and not result.stdout, result
-            assert not AuthProbe.deletes, 'command mutated after losing the prompt'
+            if result.returncode != 1 or result.stdout:
+                raise AssertionError(result)
+            if AuthProbe.deletes:
+                raise AssertionError('command mutated after losing the prompt')
         else:
-            assert result.returncode == 0 and b'Delete label' in result.stderr, result
-            assert AuthProbe.deletes == ['/labels/123'], 'control did not delete the fixture label'
+            if result.returncode != 0 or b'Delete label' not in result.stderr:
+                raise AssertionError(result)
+            if AuthProbe.deletes != ['/labels/123']:
+                raise AssertionError('control did not delete the fixture label')
     finally:
         os.close(write_fd)
         os.close(master)

@@ -163,8 +163,9 @@ func runReview(ctx *Context, filter, out string, input *reviewInput) error {
 	for _, task := range tasks {
 		plan.Review.Tasks = append(plan.Review.Tasks, coreagent.ReviewTask{ID: appreview.Text(task, "id"), Content: appreview.Text(task, "content"), Snapshot: task, Actions: []int{}})
 	}
+	var savedPath string
 	finish := func(phase string, cause error) error {
-		reportErr := writeReviewReport(ctx, plan, nil, phase, "", cause)
+		reportErr := writeReviewReport(ctx, plan, nil, phase, savedPath, cause)
 		if cause == nil || errors.Is(cause, errReviewCancelled) {
 			return reportErr
 		}
@@ -238,6 +239,7 @@ func runReview(ctx *Context, filter, out string, input *reviewInput) error {
 		if err := saveReviewPlan(out, plan); err != nil {
 			return finish("preview", err)
 		}
+		savedPath = out
 		fmt.Fprintf(ctx.Stderr, "Saved plan: %s\n", out)
 		if display.err != nil {
 			return finish("cancelled", errPrompt)
@@ -265,6 +267,7 @@ func runReview(ctx *Context, filter, out string, input *reviewInput) error {
 		if err := saveReviewPlan(out, plan); err != nil {
 			return finish("preview", err)
 		}
+		savedPath = out
 	}
 	fmt.Fprintf(ctx.Stderr, "Recovery plan: %s\nRetry definite failures with: todoist agent apply --plan %q --confirm %q\nUse the same --config, profile/account and base URL. Inspect uncertain outcomes before starting a fresh review.\n", out, out, plan.ConfirmToken)
 	if display.err != nil {
