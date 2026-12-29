@@ -1282,13 +1282,7 @@ for flag in "${valued[@]}"; do
       fi ;;
     --on-error) action='(fail continue)' ;;
   esac
-  # Empty values can select default paths or clear fields. Require a value
-  # after Tab, while still parsing an equals sign supplied by the user.
-  if [[ ( $flag == --path || $route == 'task update' ) && $PREFIX != "$flag"=* && $separate_value == 0 && ${words[(I)$flag=*]} == 0 ]]; then
-    specs+=("$repeatable$flag:${flag#--}:$action")
-  else
-    specs+=("$repeatable$flag=:${flag#--}:$action")
-  fi
+  specs+=("$repeatable$flag=:${flag#--}:$action")
 done
 # Native exclusion lists retain option parsing even when a flag is no
 # longer a valid suggestion. Overlapping groups express pairwise conflicts.
@@ -1336,6 +1330,12 @@ for (( i=1; i<=$#specs; ++i )); do
       specs[i]=''
       continue
     fi
+  fi
+  # Empty values can clear fields or silently select a default profile,
+  # policy or path. Only keep equals syntax when supplied by the user.
+  if (( ! separate_value )) && [[ $flag == -* && $specs[i] == *=* && $specs[i] != *'=-'* &&
+        $PREFIX != "$flag"=* && ${words[(I)$flag=*]} == 0 ]]; then
+    specs[i]=${specs[i]/=/}
   fi
   exclude=()
   for group in "${groups[@]}"; do
