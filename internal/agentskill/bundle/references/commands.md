@@ -187,7 +187,7 @@ Usage:
 
 ```text
 Usage:
-  todoist agent schedule print --weekly <day HH:MM> [flags]
+  todoist agent schedule print --weekly <day HH:MM> (--plan <file>|--instruction <text>) [flags]
 
 Flags:
   --weekly <day HH:MM>              Weekly schedule, e.g. "sat 09:00"

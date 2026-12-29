@@ -292,7 +292,7 @@ No network or background skill updates occur. Agent loading is separately verifi
 todoist agent plan <instruction> [--out <file>] [--planner <cmd>]
 todoist agent apply --plan <file> --confirm <token> [--on-error fail|continue] [--dry-run] [--policy <file>]
 todoist agent run --instruction <text> [--confirm <token>|--force] [--policy <file>]
-todoist agent schedule print --weekly "sat 09:00" [--cron]
+todoist agent schedule print --weekly "sat 09:00" (--plan <file>|--instruction <text>) [--cron]
 todoist agent planner --set --cmd "<cmd>"
 ```
 
