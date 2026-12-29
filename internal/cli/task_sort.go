@@ -129,17 +129,17 @@ func (s taskSortOptions) apply(tasks []api.Task) error {
 			direction = "desc"
 		}
 	}
-	// Compute once per position so duplicate IDs with different returned facts keep
-	// their own keys; stable sorting retains truly identical duplicate records.
+	// Key by position because duplicate IDs can have different returned facts.
+	// The original position breaks ties to preserve stable order.
 	type entry struct {
-		task api.Task
-		key  taskSortKey
+		source int
+		key    taskSortKey
 	}
 	entries := make([]entry, len(tasks))
 	for i, task := range tasks {
-		entries[i] = entry{task, explicitTaskSortKey(task, s.key)}
+		entries[i] = entry{i, explicitTaskSortKey(task, s.key)}
 	}
-	sort.SliceStable(entries, func(i, j int) bool {
+	sort.Slice(entries, func(i, j int) bool {
 		a, b := entries[i].key, entries[j].key
 		if a.available != b.available {
 			return a.available
@@ -159,15 +159,33 @@ func (s taskSortOptions) apply(tasks []api.Task) error {
 			}
 		}
 		if comparison == 0 {
-			return entries[i].task.ID < entries[j].task.ID
+			left, right := entries[i].source, entries[j].source
+			if tasks[left].ID == tasks[right].ID {
+				return left < right
+			}
+			return tasks[left].ID < tasks[right].ID
 		}
 		if direction == "desc" {
 			return comparison > 0
 		}
 		return comparison < 0
 	})
-	for i, entry := range entries {
-		tasks[i] = entry.task
+	// Move each task once along its permutation cycle. Mark each visited
+	// position as fixed so duplicate IDs need no special handling.
+	for i := range entries {
+		if entries[i].source == i {
+			continue
+		}
+		saved := tasks[i]
+		j := i
+		for entries[j].source != i {
+			k := entries[j].source
+			tasks[j] = tasks[k]
+			entries[j].source = j
+			j = k
+		}
+		tasks[j] = saved
+		entries[j].source = j
 	}
 	return nil
 }

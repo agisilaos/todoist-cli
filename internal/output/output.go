@@ -57,9 +57,20 @@ func WriteJSON(out io.Writer, data any) error {
 }
 
 func WritePlain(out io.Writer, rows [][]string) error {
+	var line []byte
 	for _, row := range rows {
-		if _, err := fmt.Fprintln(out, strings.Join(row, "\t")); err != nil {
+		line = line[:0]
+		for i, cell := range row {
+			if i > 0 {
+				line = append(line, '\t')
+			}
+			line = append(line, cell...)
+		}
+		line = append(line, '\n')
+		if n, err := out.Write(line); err != nil {
 			return err
+		} else if n != len(line) {
+			return io.ErrShortWrite
 		}
 	}
 	return nil
@@ -121,8 +132,18 @@ func updateWidths(widths []int, row []string) {
 	}
 }
 
-func writeTableRow(out io.Writer, row []string, widths []int) error {
+func tableLine(widths []int) *strings.Builder {
 	var b strings.Builder
+	size := 2*len(widths) + 1
+	for _, w := range widths {
+		size += w
+	}
+	b.Grow(size)
+	return &b
+}
+
+func writeTableRow(out io.Writer, row []string, widths []int) error {
+	b := tableLine(widths)
 	for i := 0; i < len(widths); i++ {
 		if i > 0 {
 			b.WriteString("  ")
@@ -133,24 +154,30 @@ func writeTableRow(out io.Writer, row []string, widths []int) error {
 		}
 		b.WriteString(cell)
 		if padding := widths[i] - utf8.RuneCountInString(cell); padding > 0 {
-			b.WriteString(strings.Repeat(" ", padding))
+			for range padding {
+				b.WriteByte(' ')
+			}
 		}
 	}
-	_, err := fmt.Fprintln(out, b.String())
+	b.WriteByte('\n')
+	_, err := io.WriteString(out, b.String())
 	return err
 }
 
 func writeTableSeparator(out io.Writer, widths []int) error {
-	var b strings.Builder
+	b := tableLine(widths)
 	for i, width := range widths {
 		if i > 0 {
 			b.WriteString("  ")
 		}
 		if width > 0 {
-			b.WriteString(strings.Repeat("-", width))
+			for range width {
+				b.WriteByte('-')
+			}
 		}
 	}
-	_, err := fmt.Fprintln(out, b.String())
+	b.WriteByte('\n')
+	_, err := io.WriteString(out, b.String())
 	return err
 }
 

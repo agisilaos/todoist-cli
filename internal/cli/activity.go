@@ -103,7 +103,13 @@ func writeActivityList(ctx *Context, events []api.ActivityEvent, cursor string) 
 		_, writeErr := fmt.Fprintln(ctx.Stdout, "No activity found.")
 		return writeErr
 	}
-	projectNames := projectNameMap(ctx)
+	var projectNames map[string]string
+	for i := range events {
+		if events[i].ParentProjectID != "" {
+			projectNames = projectNameMap(ctx)
+			break
+		}
+	}
 	rows := make([][]string, 0, len(events))
 	for _, event := range events {
 		project := event.ParentProjectID

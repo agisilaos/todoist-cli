@@ -415,8 +415,8 @@ func parseFlagSetInterspersed(fs *flag.FlagSet, args []string) error {
 }
 
 func normalizeInterspersedArgs(fs *flag.FlagSet, args []string) ([]string, error) {
-	flagArgs := make([]string, 0, len(args))
-	positional := make([]string, 0, len(args))
+	flagArgs := make([]string, 0, len(args)+1)
+	var positional []string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {

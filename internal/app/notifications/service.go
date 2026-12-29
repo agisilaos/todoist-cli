@@ -31,7 +31,7 @@ func List(items []api.Notification, in ListInput) (ListResult, error) {
 	filtered := make([]api.Notification, 0, len(items))
 	typeSet := make(map[string]struct{})
 	if strings.TrimSpace(in.Type) != "" {
-		for _, piece := range strings.Split(in.Type, ",") {
+		for piece := range strings.SplitSeq(in.Type, ",") {
 			value := strings.ToLower(strings.TrimSpace(piece))
 			if value != "" {
 				typeSet[value] = struct{}{}

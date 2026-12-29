@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
@@ -128,12 +129,22 @@ func writeTaskList(ctx *Context, tasks []api.Task, cursor string, wide bool) err
 	if ctx.Mode == output.ModeNDJSON {
 		return writeTaskNDJSON(ctx, tasks)
 	}
-	cfg := taskTableConfigFor(ctx, wide)
-	projectNames := map[string]string(nil)
-	sectionNames := map[string]string(nil)
-	if ctx.Mode == output.ModeHuman {
-		projectNames = projectNameMap(ctx)
-		sectionNames = sectionNameMap(ctx)
+	var cfg taskTableConfig
+	var projectNames, sectionNames map[string]string
+	if ctx.Mode == output.ModeHuman && len(tasks) > 0 {
+		cfg = taskTableConfigFor(ctx, wide)
+		for i := range tasks {
+			if tasks[i].ProjectID != "" {
+				projectNames = projectNameMap(ctx)
+				break
+			}
+		}
+		for i := range tasks {
+			if tasks[i].SectionID != "" {
+				sectionNames = sectionNameMap(ctx)
+				break
+			}
+		}
 	}
 	rows := make([][]string, 0, len(tasks))
 	for _, task := range tasks {
@@ -186,11 +197,17 @@ func writeTaskNDJSON(ctx *Context, tasks []api.Task) error {
 	if err := writeTaskResponseIssues(ctx, tasks); err != nil {
 		return err
 	}
-	items := make([]any, 0, len(tasks))
-	for _, task := range tasks {
-		items = append(items, taskResourceValue(ctx, task))
+	enc := json.NewEncoder(ctx.Stdout)
+	for i := range tasks {
+		if ctx.Global.TaskOutputVersion == 2 {
+			if err := enc.Encode(tasks[i].FaithfulResource()); err != nil {
+				return err
+			}
+		} else if err := enc.Encode(&tasks[i]); err != nil {
+			return err
+		}
 	}
-	return output.WriteNDJSON(ctx.Stdout, items)
+	return nil
 }
 
 func formatDue(due *api.Due) string {

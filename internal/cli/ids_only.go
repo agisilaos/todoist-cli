@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"strings"
 	"unicode"
 )
@@ -31,15 +32,22 @@ func idsOnlyEligible(args []string, help bool) bool {
 
 func writeIDs[T any](ctx *Context, items []T, idOf func(T) string, cursor string) error {
 	// Validate the entire fetched collection before emitting any IDs.
-	for i, item := range items {
-		id := idOf(item)
+	ids := make([]string, len(items))
+	for i := range items {
+		id := idOf(items[i])
+		ids[i] = id
 		if id == "" || strings.ContainsFunc(id, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
 			return fmt.Errorf("invalid ID at result %d: expected a nonempty ID without whitespace or control characters", i+1)
 		}
 	}
-	for _, item := range items {
-		if _, err := fmt.Fprintln(ctx.Stdout, idOf(item)); err != nil {
+	var line []byte
+	for _, id := range ids {
+		line = append(line[:0], id...)
+		line = append(line, '\n')
+		if n, err := ctx.Stdout.Write(line); err != nil {
 			return err
+		} else if n != len(line) {
+			return io.ErrShortWrite
 		}
 	}
 	return writeCursorNotice(ctx, cursor)
