@@ -487,6 +487,28 @@ func TestBashLeadingModesAndCompletedValues(t *testing.T) {
 	}
 }
 
+func TestBashSkillNamedHome(t *testing.T) {
+	got := runBashCompletion(t, `
+user=$(id -un) || exit 1
+home="~$user/"
+compgen -d -- "$home" >/dev/null || { printf skip; exit 0; }
+COMP_WORDS=(todoist skill list --path "$home")
+COMP_CWORD=4
+_todoist
+[[ "${COMPREPLY[0]}" == "$home"* ]] || exit 1
+COMP_WORDS=(todoist skill list "--path=$home")
+COMP_CWORD=3
+_todoist
+(( ${#COMPREPLY[@]} == 0 )) || exit 1
+printf ok`)
+	if got == "skip" {
+		t.Skip("no visible directories under named home")
+	}
+	if got != "ok" {
+		t.Fatalf("unexpected named home result %q", got)
+	}
+}
+
 func TestBashSkillHomePath(t *testing.T) {
 	home := t.TempDir()
 	if err := os.Mkdir(filepath.Join(home, "Documents"), 0700); err != nil {

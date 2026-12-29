@@ -414,6 +414,9 @@ _todoist() {
           # Bash leaves a tilde literal after --path= or inside quotes.
           if [[ "$cur" == \~/* && -n "$HOME" && -z "$kept" ]]; then
             cur="${HOME%/}/${cur:2}"
+          elif [[ "$cur" == \~[!/]*/* ]]; then
+            # Bash resolves ~user only at the start of an unquoted word.
+            if [[ "$quote" != "~" || "${tokens[end]}" == -*=* ]]; then return 0; fi
           elif [[ "$cur" != /* ]]; then
             # Readline cannot replace a relative prefix before a word break.
             if [[ -n "$kept" ]]; then return 0; fi
