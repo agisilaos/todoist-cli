@@ -563,6 +563,7 @@ local -i help_flag=0 ids_help=0
 # Only the completion context changes, not the editor buffer.
 local -a value_names=(` + completionValueFlags + `)
 local option_name
+local -i separate_value=0
 if (( CURRENT > 1 && CURRENT < $#words )); then
   local -i start=$CURRENT stop=$CURRENT
   for (( i=2; i<CURRENT; ++i )); do
@@ -582,7 +583,18 @@ if (( CURRENT > 1 && CURRENT < $#words )); then
       (( ++i ))
     fi
   done
-  if [[ ${(Q)words[CURRENT]} == -* ]] || (( start < CURRENT )); then
+  # Never append '=' to a complete option with a separate value.
+  word=${(Q)words[CURRENT]}
+  if (( start == CURRENT )) && [[ $word == -?* && $word != *=* ]]; then
+    option_name=${word#-}
+    option_name=${option_name#-}
+    if (( ${value_names[(Ie)$option_name]} )); then return 1; fi
+    case $word in
+      --profile|--config|--base-url|--timeout|--task-output-version|--progress-jsonl) return 1 ;;
+    esac
+    if [[ ${(Q)words[CURRENT+1]} != -* ]]; then separate_value=1; fi
+  fi
+  if [[ $word == -* ]] || (( start < CURRENT )); then
     while (( stop < $#words )); do
       word=${(Q)words[stop+1]}
       [[ $word != -- ]] || break
@@ -702,17 +714,22 @@ done
 # Mid-line edits must respect modes to the right of the cursor too.
 # Skip values belonging to global options and local write operations.
 local following=''
+local -i has_following=0
 local -i trailing_help=-1 trailing_boundary=0 literal_tail=0
 local -i trailing_globals=$globals
 for (( i=CURRENT+1; i<=$#words; ++i )); do
   word=${(Q)words[i]}
+  if (( trailing_boundary )) && [[ -z $children ]]; then
+    if (( ! has_following )); then following=$word; has_following=1; fi
+    continue
+  fi
   if [[ $word == -- ]]; then
     if (( ! trailing_boundary && i < $#words )); then literal_tail=i+1; fi
     trailing_boundary=1 trailing_globals=0
     continue
   fi
   if [[ $word != -* ]]; then
-    if [[ -z $following ]]; then following=$word; fi
+    if (( ! has_following )); then following=$word; has_following=1; fi
     continue
   fi
   option_name=${word#-}
@@ -1058,7 +1075,7 @@ for (( i=2; i<CURRENT; ++i )); do
   fi
   case $word in
     --)
-      if [[ -z $following ]] && (( position == slot && i+1 == CURRENT && $#operands && (! blocked_operand || help_flag || topic) )); then
+      if (( ! has_following && position == slot && i+1 == CURRENT && $#operands && (! blocked_operand || help_flag || topic) )); then
         compadd -- "${operands[@]}"
         return
       fi
@@ -1105,7 +1122,7 @@ if (( (local_write && dry_run) || ($#operands && blocked_operand && ! help_flag 
   valued=()
   if (( ! globals && local_help )); then switches=(--help -h); fi
 fi
-if [[ -z $following ]] && (( $#operands && (! blocked_operand || help_flag || topic) )); then
+if (( ! has_following && $#operands && (! blocked_operand || help_flag || topic) )); then
   specs+=("${slot}:${operand_name}:($operands[*])")
 fi
 if (( literal_tail && position == slot )) && [[ -z $children ]]; then
@@ -1254,6 +1271,9 @@ local -aU exclude
 for (( i=1; i<=$#specs; ++i )); do
   flag=${specs[i]%%[=\[]*}
   flag=${flag#\*}
+  if (( separate_value )) && [[ $specs[i] != *'=-'* ]]; then
+    specs[i]=${specs[i]/=/}
+  fi
   exclude=()
   for group in "${groups[@]}"; do
     if [[ " $group " == *" $flag "* ]]; then exclude+=(${=group}); fi
