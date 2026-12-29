@@ -569,6 +569,11 @@ if (( CURRENT > 1 && CURRENT < $#words )); then
     word=${(Q)words[i]}
     option_name=${word#-}
     option_name=${option_name#-}
+    # Freeze the optional argument before moving a following option.
+    if [[ $word == --progress-jsonl && ${(Q)words[i+1]} == -* ]]; then
+      words[i]='--progress-jsonl=-'
+      continue
+    fi
     if [[ $word == --profile || $word == --timeout || $word == --config ||
           $word == --base-url || $word == --task-output-version ||
           ( $word == --progress-jsonl && $words[i+1] != -* ) ]] ||
@@ -675,11 +680,12 @@ done
 # Mid-line edits must respect modes to the right of the cursor too.
 # Skip values belonging to global options and local write operations.
 local following=''
-local -i trailing_help=-1 trailing_boundary=0
+local -i trailing_help=-1 trailing_boundary=0 literal_tail=0
 local -i trailing_globals=$globals
 for (( i=CURRENT+1; i<=$#words; ++i )); do
   word=${(Q)words[i]}
   if [[ $word == -- ]]; then
+    if (( ! trailing_boundary && i < $#words )); then literal_tail=i+1; fi
     trailing_boundary=1 trailing_globals=0
     continue
   fi
@@ -724,7 +730,14 @@ if [[ -n $children ]]; then
     # Intersect the generated inventory with the selected output mode.
     if (( ! ids_help && ${leading[(I)--ids-only]} )); then
       case $route in
-        '') eligible=(help today upcoming completed activity inbox task project section label comment filter workspace reminder notification) ;;
+        '')
+          eligible=(help today upcoming completed activity)
+          case $following in
+            ''|help) eligible+=(inbox task project section label comment filter workspace reminder notification) ;;
+            list|ls) eligible+=(task project section label comment filter workspace reminder notification) ;;
+            collaborators) eligible+=(project) ;;
+            show) eligible+=(filter) ;;
+          esac ;;
         project) eligible=(list ls collaborators) ;;
         filter) eligible=(list ls show) ;;
         task|section|label|comment|workspace|reminder|notification) eligible=(list ls) ;;
@@ -736,7 +749,14 @@ if [[ -n $children ]]; then
   if (( ! topic && ! help_flag )); then
     if (( versioned )); then
       case $route in
-        '') eligible=(help today upcoming completed add inbox view task filter) ;;
+        '')
+          eligible=(help today upcoming completed add view)
+          case $following in
+            ''|help) eligible+=(task filter inbox) ;;
+            show) eligible+=(task filter) ;;
+            add) eligible+=(task inbox) ;;
+            list|ls|view|update|reschedule) eligible+=(task) ;;
+          esac ;;
         task) eligible=(list ls add view show update reschedule) ;;
         filter) eligible=(show) ;;
         inbox) eligible=(add) ;;
@@ -934,6 +954,9 @@ if (( ${leading[(I)--dry-run]} || ${leading[(I)--ids-only]} || versioned )); the
   blocked_operand=1
 fi
 if [[ $route == 'skill '* ]] && (( ${leading[(I)--force]} )); then blocked_operand=1; fi
+# Keep trailing operands across edits that remove or collapse earlier words.
+local literal_operand=''
+if (( literal_tail )); then literal_operand=${(Q)words[literal_tail]}; fi
 local -i unsorted=0 direction=0 position=1 completed_mode=0 j
 for (( i=2; i<CURRENT; ++i )); do
   word=$words[i]
@@ -1059,6 +1082,10 @@ if (( (local_write && dry_run) || ($#operands && blocked_operand && ! help_flag 
 fi
 if (( $#operands && (! blocked_operand || help_flag || topic) )); then
   specs+=("${slot}:${operand_name}:($operands[*])")
+fi
+if (( literal_tail && position == slot )) && [[ -z $children ]]; then
+  operand=$literal_operand
+  (( ++position ))
 fi
 if [[ $route == view ]] && (( versioned && ! globals && position <= slot )); then switches=(); fi
 # A positional selector already fills the corresponding option slot.
