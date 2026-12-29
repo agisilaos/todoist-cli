@@ -341,6 +341,7 @@ _todoist() {
         local base="${view_url#"${view_url%%[![:space:]]*}"}"
         base="${base%"${base##*[![:space:]]}"}"
         base="${base%%[?#]*}"
+        base="${base%\\}"
         # Keep nocasematch and BASH_REMATCH private to this URL check.
         if (( ! operands )) || (
           # Decode each percent-encoded byte once, as net/url does for Path.
@@ -413,7 +414,12 @@ _todoist() {
           # Bash leaves a tilde literal after --path= or inside quotes.
           if [[ "$cur" == \~/* && -n "$HOME" && -z "$kept" ]]; then
             cur="${HOME%/}/${cur:2}"
+          elif [[ "$cur" != /* ]]; then
+            # Readline cannot replace a relative prefix before a word break.
+            if [[ -n "$kept" ]]; then return 0; fi
+            cur="${PWD%/}/${cur#./}"
           fi
+          if [[ "/$cur/" == */../* ]]; then return 0; fi
           while IFS= read -r word; do
             if [[ "$quote" == "'" || "$quote" == '"' ]]; then
               local escaped="" char j slash="\\"

@@ -308,12 +308,16 @@ func TestBashSkillDirectoryWordBreaks(t *testing.T) {
 	got := runBashCompletion(t, `
 cd "$1" || exit 1
 for sep in : =; do
-  COMP_LINE="todoist skill install --path a${sep}b"
-  COMP_WORDS=(todoist skill install --path a "$sep" b)
+  COMP_WORDS=(todoist skill install --path "a${sep}b")
+  COMP_CWORD=4
+  _todoist
+  (( ${#COMPREPLY[@]} == 0 )) || exit 1
+  COMP_LINE="todoist skill install --path $PWD/a${sep}b"
+  COMP_WORDS=(todoist skill install --path "$PWD/a" "$sep" b)
   COMP_CWORD=6
   _todoist
   printf '%s\n' "${COMPREPLY[*]}"
-  COMP_WORDS=(todoist skill install --path "a${sep}b")
+  COMP_WORDS=(todoist skill install --path "$PWD/a${sep}b")
   COMP_CWORD=4
   _todoist
   printf '%s\n' "${COMPREPLY[*]}"
@@ -333,7 +337,7 @@ func TestBashOptionalProgressPath(t *testing.T) {
 }
 
 func TestBashViewTaskOutputVersion(t *testing.T) {
-	for _, got := range bashReplies(t, [][]string{{"view", "' https://app.todoist.com/app/task/123 '", "--task-o"}, {"view", `" https://app.todoist.com/app/today "`, "--task-o"}}) {
+	for _, got := range bashReplies(t, [][]string{{"view", `https://app.todoist.com/app/today\?x=1`, "--task-o"}, {"view", `https://app.todoist.com/app/today\#anchor`, "--task-o"}, {"view", "' https://app.todoist.com/app/task/123 '", "--task-o"}, {"view", `" https://app.todoist.com/app/today "`, "--task-o"}}) {
 		if !slices.Contains(got, "--task-output-version") {
 			t.Errorf("quoted URL with surrounding spaces: %v", got)
 		}
@@ -516,22 +520,28 @@ func TestBashSkillDirectoryEscaping(t *testing.T) {
 	}
 	got := runBashCompletion(t, `
 cd "$1" || exit 1
-COMP_WORDS=(todoist skill install --path = App)
+print_candidate() {
+  local expected="$PWD/"
+  if [[ "$1" == unquoted ]]; then printf -v expected '%q' "$expected"; fi
+  [[ ${#COMPREPLY[@]} == 1 && "${COMPREPLY[0]}" == "$expected"* ]] || exit 1
+  printf '%s\n' "${COMPREPLY[0]#"$expected"}"
+}
+COMP_WORDS=(todoist skill install --path = ./App)
 COMP_CWORD=5
 _todoist
-printf '%s\n' "${COMPREPLY[@]}"
+print_candidate unquoted
 COMP_WORDS=(todoist skill install --path Bob)
 COMP_CWORD=4
 _todoist
-printf '%s\n' "${COMPREPLY[@]}"
+print_candidate unquoted
 for fragment in "'App" '"App' "'Bob" '"Bob'; do
   COMP_WORDS=(todoist skill install --path "$fragment")
   _todoist
-  printf '%s\n' "${COMPREPLY[@]}"
+  print_candidate quoted
   COMP_WORDS=(todoist skill install "--path=$fragment")
   COMP_CWORD=3
   _todoist
-  printf '%s\n' "${COMPREPLY[@]}"
+  print_candidate quoted
   COMP_CWORD=4
 done
 `, dir)
