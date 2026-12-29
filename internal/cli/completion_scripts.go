@@ -566,10 +566,25 @@ local option_name
 local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
-for word in "${(@Q)words}"; do
-  case $word in --out|-out|--out=*|-out=*) has_export=1; break ;; esac
+local -i command_words=0
+local destination editing_flag= next_argument=
+for (( i=2; i<=$#words; ++i )); do
+  word=${(Q)words[i]}
+  case $word in
+    --) if (( command_words >= 2 )); then break; fi ;;
+    --out|-out|--out=*|-out=*)
+      if [[ $word == *=* ]]; then destination=${word#*=}
+      else (( ++i )); destination=${(Q)words[i]}; fi
+      if [[ -n $destination && $destination != - ]]; then has_export=1; break; fi ;;
+    --profile|--config|--base-url|--timeout|--task-output-version) (( ++i )) ;;
+    --progress-jsonl) if [[ ${(Q)words[i+1]} != -* ]]; then (( ++i )); fi ;;
+    -?*)
+      option_name=${word#-}
+      option_name=${option_name#-}
+      if (( ${value_names[(Ie)$option_name]} )); then (( ++i )); fi ;;
+    *) (( ++command_words )) ;;
+  esac
 done
-local editing_flag= next_argument=
 if (( CURRENT > 1 && CURRENT < $#words )); then
   local -i start=$CURRENT stop=$CURRENT
   for (( i=2; i<CURRENT; ++i )); do
@@ -1286,7 +1301,6 @@ case $route in
              '--clear-description --description' '--clear-labels --label'
              '--clear-deadline --deadline' '--clear-assignee --assignee') ;;
 esac
-if [[ $route == 'agent run' ]]; then groups+=('--out --dry-run -n'); fi
 local group
 local -aU exclude
 for (( i=1; i<=$#specs; ++i )); do
