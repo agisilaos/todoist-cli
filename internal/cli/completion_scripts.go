@@ -647,7 +647,8 @@ if [[ -n $children ]]; then
         '') eligible=(help today upcoming completed activity inbox task project section label comment filter workspace reminder notification) ;;
         project) eligible=(list ls collaborators) ;;
         filter) eligible=(list ls show) ;;
-        *) eligible=(list ls) ;;
+        task|section|label|comment|workspace|reminder|notification) eligible=(list ls) ;;
+        *) eligible=() ;;
       esac
       choices=("${(@)choices:*eligible}")
     fi
@@ -661,14 +662,18 @@ if [[ -n $children ]]; then
       esac
       choices=("${(@)choices:*eligible}")
     fi
-    if (( ${leading[(I)--dry-run]} || ${leading[(I)-n]} )); then
+    local -i dry_run=${leading[(I)--dry-run]}+${leading[(I)-n]}
+    local -i force=${leading[(I)--force]}+${leading[(I)-f]}
+    if (( dry_run || force )); then
+      case $route in
+        '') choices=(${choices:#skill}) ;;
+        skill) choices=() ;;
+      esac
+    fi
+    if (( dry_run )); then
       if [[ $route == completion ]]; then choices=(${choices:#install}); choices=(${choices:#uninstall}); fi
-      if [[ -z $route ]]; then choices=(${choices:#skill}); fi
     fi
-    if (( ${leading[(I)--force]} || ${leading[(I)-f]} )); then
-      if [[ -z $route ]]; then choices=(${choices:#skill}); choices=(${choices:#review}); fi
-    fi
-    if [[ -z $route ]] && (( ${leading[(I)--no-input]} )); then choices=(${choices:#review}); fi
+    if [[ -z $route ]] && (( force || ${leading[(I)--no-input]} )); then choices=(${choices:#review}); fi
   fi
   specs+=("${slot}:command:($choices[*])")
 else
