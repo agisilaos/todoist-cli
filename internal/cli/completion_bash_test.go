@@ -71,10 +71,10 @@ done`, args...)
 }
 
 func TestBashOperandFlagsMatchParsers(t *testing.T) {
-	checkOperandFlags(t, bashReplies)
+	checkOperandFlags(t, bashReplies, nil)
 }
 
-func checkOperandFlags(t *testing.T, replies func(*testing.T, [][]string) [][]string) {
+func checkOperandFlags(t *testing.T, replies func(*testing.T, [][]string) [][]string, noLocalPreview []string) {
 	t.Helper()
 	registered, _ := documentedCommandFlags(t)
 	// The shortcut uses task list's parser but only forwards these selectors.
@@ -108,7 +108,7 @@ func checkOperandFlags(t *testing.T, replies func(*testing.T, [][]string) [][]st
 			case "--task-output-version":
 				return command[0] != "view" && command[0] != "help" && !taskResourceCommand(command)
 			case "--dry-run":
-				return command[0] == "skill" || paths[i] == "completion install" || paths[i] == "completion uninstall"
+				return slices.Contains(noLocalPreview, paths[i]) || command[0] == "skill" || paths[i] == "completion install" || paths[i] == "completion uninstall"
 			case "--force":
 				return command[0] == "skill" || command[0] == "review"
 			case "--no-input":

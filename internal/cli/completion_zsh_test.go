@@ -156,6 +156,12 @@ func TestZshTabInsertion(t *testing.T) {
 		{"--json --task-output-version=2 filter -- --he", "--json --task-output-version=2 filter -- --he"},
 		{"--json --task-output-version=2 task -- list --he", "--json --task-output-version=2 task -- list --help"},
 		{"--json --task-output-version 2 filter -- show --he", "--json --task-output-version 2 filter -- show --help"},
+		{"--dry-run auth logo", "--dry-run auth logo"},
+		{"--dry-run profile re", "--dry-run profile re"},
+		{"profile remove --dry", "profile remove --dry"},
+		{"auth logout --dry", "auth logout --dry"},
+		{"--json --task-output-version 2 -- view https://app.todoist.com/app/task/123 --he", "--json --task-output-version 2 -- view https://app.todoist.com/app/task/123 --help"},
+		{"--json --task-output-version 2 -- view https://app.todoist.com/app/project/123 --he", "--json --task-output-version 2 -- view https://app.todoist.com/app/project/123 --he"},
 		{"profile --ids-only l", "profile --ids-only l"},
 		{"skill --ids-only l", "skill --ids-only l"},
 		{"skill --force i", "skill --force i"},
@@ -215,8 +221,10 @@ func TestZshTabInsertion(t *testing.T) {
 	}
 }
 
-func TestZshOperandFlagsMatchParsers(t *testing.T) { checkOperandFlags(t, zshReplies) }
-func TestZshValueDomains(t *testing.T)             { checkValueDomains(t, zshReplies, false) }
+func TestZshOperandFlagsMatchParsers(t *testing.T) {
+	checkOperandFlags(t, zshReplies, []string{"auth login", "auth logout", "auth migrate", "auth repair", "profile use", "profile remove", "planner", "agent planner"})
+}
+func TestZshValueDomains(t *testing.T) { checkValueDomains(t, zshReplies, false) }
 
 func TestZshCommandTraversal(t *testing.T) {
 	queries := [][]string{{""}}

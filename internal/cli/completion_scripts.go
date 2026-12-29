@@ -680,7 +680,13 @@ if [[ -n $children ]]; then
       esac
     fi
     if (( dry_run )); then
-      if [[ $route == completion ]]; then choices=(${choices:#install}); choices=(${choices:#uninstall}); fi
+      # Dry-run does not protect local credentials or planner settings.
+      case $route in
+        completion) choices=(${choices:#install}); choices=(${choices:#uninstall}) ;;
+        auth) choices=(${choices:#login}); choices=(${choices:#logout}); choices=(${choices:#migrate}); choices=(${choices:#repair}) ;;
+        profile) choices=(${choices:#use}); choices=(${choices:#remove}) ;;
+        ''|agent) choices=(${choices:#planner}) ;;
+      esac
     fi
     if [[ -z $route ]] && (( force || ${leading[(I)--no-input]} )); then choices=(${choices:#review}); fi
   fi
@@ -701,7 +707,8 @@ if (( globals )); then
   case $route in
     review) specs+=(--dry-run -n) ;;
     skill|'skill '*) ;;
-    completion|'completion install'|'completion uninstall') specs+=(--force -f) ;;
+    completion|'completion install'|'completion uninstall'|planner|'agent planner'|\
+    'profile use'|'profile remove'|'auth login'|'auth logout'|'auth migrate'|'auth repair') specs+=(--force -f) ;;
     *) specs+=(--dry-run -n --force -f) ;;
   esac
   case $route in
@@ -817,7 +824,7 @@ if (( ${leading[(I)--ids-only]} && ! help_flag && ! ids_help )); then
 fi
 if (( versioned && ! help_flag && ! topic )); then
   case $route in
-    today|upcoming|completed|add|inbox|'inbox add'|'filter show'|\
+    today|upcoming|completed|add|inbox|'inbox add'|view|'filter show'|\
     'task list'|'task view'|'task add'|'task update'|'task reschedule') ;;
     *) local_help=0 ;;
   esac
@@ -959,6 +966,7 @@ done
 if (( $#operands && (! blocked_operand || help_flag || topic) )); then
   specs+=("${slot}:${operand_name}:($operands[*])")
 fi
+if [[ $route == view ]] && (( versioned && ! globals && position <= slot )); then switches=(); fi
 # A positional selector already fills the corresponding option slot.
 if (( position > slot )); then
   case $route in
@@ -1007,6 +1015,7 @@ if (( position > slot )); then
               ( $resource =~ $task_page || ( ${entity_host:l} =~ $entity_domain &&
                 ( ${scheme:l} == http || ${scheme:l} == https ) && ${resource:l} =~ $entity ) ) ]]; then
         specs=("${(@)specs:#--task-output-version*}")
+        if (( ! globals && versioned )); then switches=(); fi
       fi ;;
   esac
 fi
