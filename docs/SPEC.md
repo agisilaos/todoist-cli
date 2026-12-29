@@ -242,6 +242,11 @@ todoist stats goals [--daily <n>] [--weekly <n>]
 todoist stats vacation (--on | --off)
 ```
 
+When Todoist omits a text field or returns null, `stats` now emits an empty
+string in place of the literal `<nil>`. This affects `karma_trend` in plain,
+JSON and NDJSON output. In JSON and NDJSON it also applies to the raw daily
+`date`, weekly `from` and `to`, and streak `start` and `end` fields.
+
 ### Settings command
 
 ```

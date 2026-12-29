@@ -1209,6 +1209,11 @@ todoist stats goals [--daily <n>] [--weekly <n>]
 todoist stats vacation (--on | --off)
 ```
 
+When Todoist omits a text field or returns null, `stats` now emits an empty
+string in place of the literal `<nil>`. This affects `karma_trend` in plain,
+JSON and NDJSON output. In JSON and NDJSON it also applies to the raw daily
+`date`, weekly `from` and `to`, and streak `start` and `end` fields.
+
 </details>
 
 <details>
@@ -1629,10 +1634,12 @@ schema, and existing JSON schemas remain unchanged.
 
 Human errors include next steps for missing credentials, rejected manual tokens or
 API 401 responses, unavailable requested credential storage, and command usage
-errors. `--no-input` alone still permits human diagnostics. Explicit machine
-flags retain their existing payloads, messages, streams and exit codes when
-output succeeds. If stdout fails after a successful command, the CLI exits 1.
-This includes Unix pipes when a reader such as `head` closes early. The generic JSON error code is `OUTPUT_WRITE_FAILED`.
+errors. `--no-input` alone still permits human diagnostics. With explicit machine
+flags, existing command errors take precedence over report delivery failures.
+
+If stdout fails after a successful command, the CLI exits 1. This includes
+Unix pipes when a reader such as `head` closes early. The generic JSON error
+code is `OUTPUT_WRITE_FAILED`.
 **Verify changes before retrying.** A lost receipt can follow a successful write.
 
 `task delete` (also `task rm` / `task del`) checks for a nonblank ID or reference
