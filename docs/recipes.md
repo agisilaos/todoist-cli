@@ -3,6 +3,9 @@
 Start with a read or a preview. Replace the sample IDs with your own.
 Use `todoist project list --all` and `todoist task list --all-projects --all --ids-only`
 to find IDs. Each example stands alone.
+Keep the `id:` prefix wherever shown so a matching name cannot redirect
+a lookup. Replace only the value after the prefix. Raw ID flags such as
+`project update --id` take the value alone.
 
 Keep `--dry-run` while checking a change. It can read account data.
 Each preview shows the expected CLI `payload` for the sample data.
@@ -39,13 +42,13 @@ todoist task list --all-projects --limit 25 --ids-only
 ### 3. Inspect a project in the detailed table
 
 ```sh
-todoist task list --project 200 --wide
+todoist task list --project id:200 --wide
 ```
 
 ### 4. List one section in sibling order
 
 ```sh
-todoist task list --section 300 --all --sort order
+todoist task list --section id:300 --all --sort order
 ```
 
 ### 5. Inspect direct subtasks
@@ -93,7 +96,7 @@ todoist task list --all-projects --all --sort deadline --sort-order desc
 ### 12. Find recently edited tasks in a project
 
 ```sh
-todoist task list --project 200 --all --sort updated --sort-order desc
+todoist task list --project id:200 --all --sort updated --sort-order desc
 ```
 
 ### 13. Sort today’s work alphabetically
@@ -105,7 +108,7 @@ todoist today --sort content
 ### 14. Plan two weeks in one project
 
 ```sh
-todoist upcoming 14 --project 200
+todoist upcoming 14 --project id:200
 ```
 
 ### 15. Check upcoming errands by priority
@@ -139,7 +142,7 @@ todoist completed --all --completed-by due --since 2026-03-01 --until 2026-03-07
 ### 19. Review completed work in one project
 
 ```sh
-todoist completed --all --project 200 --since yesterday
+todoist completed --all --project id:200 --since yesterday
 ```
 
 ### 20. Sort completed tasks oldest first
@@ -157,7 +160,7 @@ todoist activity --type task --event completed
 ### 22. Find comment events in a project
 
 ```sh
-todoist activity --type comment --project 200
+todoist activity --type comment --project id:200
 ```
 
 ### 23. Audit project events by date
@@ -211,7 +214,7 @@ Payload `{"content":"Deploy","description":"Check staging first"}`
 ### 29. Route work to a project
 
 ```sh
-todoist task add --content Budget --project 200 --dry-run --json
+todoist task add --content Budget --project id:200 --dry-run --json
 ```
 
 Payload `{"content":"Budget","project_id":"200"}`
@@ -219,7 +222,7 @@ Payload `{"content":"Budget","project_id":"200"}`
 ### 30. File a task in a section
 
 ```sh
-todoist task add --content Research --project 200 --section 300 --dry-run --json
+todoist task add --content Research --project id:200 --section id:300 --dry-run --json
 ```
 
 Payload `{"content":"Research","project_id":"200","section_id":"300"}`
@@ -399,18 +402,18 @@ Payload `{"content":"Note"}`
 ### 52. Move a task between projects
 
 ```sh
-todoist task move id:101 --project 201 --dry-run --json
+todoist task move id:101 --project id:p201 --dry-run --json
 ```
 
-Payload `{"project_id":"201"}`
+Payload `{"project_id":"p201"}`
 
 ### 53. Move into a different section
 
 ```sh
-todoist task move id:101 --section 301 --dry-run --json
+todoist task move id:101 --section id:s301 --dry-run --json
 ```
 
-Payload `{"section_id":"301"}`
+Payload `{"section_id":"s301"}`
 
 ### 54. Nest under a different parent
 
@@ -449,13 +452,13 @@ todoist project list --archived
 ### 58. Look up collaborators
 
 ```sh
-todoist project collaborators 200
+todoist project collaborators id:200
 ```
 
 ### 59. Enumerate section IDs
 
 ```sh
-todoist section list --project 200 --all --ids-only
+todoist section list --project id:200 --all --ids-only
 ```
 
 ### 60. Create a board
@@ -469,7 +472,7 @@ Payload `{"name":"Launch","view_style":"board"}`
 ### 61. Create a child project
 
 ```sh
-todoist project add --name Design --parent 200 --dry-run --json
+todoist project add --name Design --parent id:200 --dry-run --json
 ```
 
 Payload `{"name":"Design","parent_id":"200"}`
@@ -509,7 +512,7 @@ Payload `{"view_style":"list"}`
 ### 66. Add a workflow stage
 
 ```sh
-todoist section add --project 200 --name "In review" --dry-run --json
+todoist section add --project id:200 --name "In review" --dry-run --json
 ```
 
 Payload `{"name":"In review","project_id":"200"}`
@@ -583,18 +586,18 @@ Payload `{"is_favorite":true,"name":"Urgent","query":"p1"}`
 ### 75. Change a saved query
 
 ```sh
-todoist filter update 701 --query "@focus & today" --dry-run --json
+todoist filter update id:f701 --query "@focus & today" --dry-run --json
 ```
 
-Payload `{"id":"701","payload":{"query":"@focus & today"}}`
+Payload `{"id":"f701","payload":{"query":"@focus & today"}}`
 
 ### 76. Rename a filter
 
 ```sh
-todoist filter update 701 --name "Focus today" --dry-run --json
+todoist filter update id:f701 --name "Focus today" --dry-run --json
 ```
 
-Payload `{"id":"701","payload":{"name":"Focus today"}}`
+Payload `{"id":"f701","payload":{"name":"Focus today"}}`
 
 ## Comments and reminders
 
@@ -609,7 +612,7 @@ todoist comment list --task 101
 ### 78. Read project notes
 
 ```sh
-todoist comment list --project 200
+todoist comment list --project id:200
 ```
 
 ### 79. Leave a task handoff
@@ -623,7 +626,7 @@ Payload `{"content":"Waiting for review","task_id":"101"}`
 ### 80. Post a project milestone
 
 ```sh
-todoist comment add --project 200 --content "Beta shipped" --dry-run --json
+todoist comment add --project id:200 --content "Beta shipped" --dry-run --json
 ```
 
 Payload `{"content":"Beta shipped","project_id":"200"}`

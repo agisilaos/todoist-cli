@@ -42,13 +42,13 @@ func recipeAPI(w http.ResponseWriter, r *http.Request, paginate bool) {
 	w.Header().Set("Content-Type", "application/json")
 	switch r.URL.Path {
 	case "/projects":
-		fmt.Fprint(w, `{"results":[{"id":"100","name":"Inbox","inbox_project":true}]}`)
+		fmt.Fprint(w, `{"results":[{"id":"100","name":"Inbox","inbox_project":true},{"id":"999","name":"p201"}]}`)
 	case "/tasks/101":
 		fmt.Fprint(w, `{"id":"101","content":"* Note","project_id":"200","section_id":"300","parent_id":"103"}`)
 	case "/tasks/102", "/tasks/103":
 		fmt.Fprintf(w, `{"id":%q,"project_id":"200","section_id":"300","parent_id":null}`, strings.TrimPrefix(r.URL.Path, "/tasks/"))
 	case "/sync":
-		fmt.Fprint(w, `{"filters":[{"id":"701","name":"Demo","query":"today"}]}`)
+		fmt.Fprint(w, `{"filters":[{"id":"998","name":"f701","query":"p1"},{"id":"f701","name":"Demo","query":"today"}]}`)
 	default:
 		key := "results"
 		if strings.HasPrefix(r.URL.Path, "/tasks/completed/") {
@@ -62,6 +62,10 @@ func recipeAPI(w http.ResponseWriter, r *http.Request, paginate bool) {
 		}
 		day := recipeNow().Format(time.DateOnly)
 		row := map[string]any{"id": name, "content": name, "name": name, "event_type": name, "object_id": name, "due": map[string]string{"date": day}}
+		if r.URL.Path == "/sections" {
+			row["name"] = "s301"
+			row["project_id"] = "200"
+		}
 		json.NewEncoder(w).Encode(map[string]any{key: []any{row}, "next_cursor": next})
 	}
 }
