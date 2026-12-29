@@ -644,6 +644,28 @@ for (( i=2; ; ++i )); do
   (( ++slot ))
 done
 
+# Mid-line edits must respect modes to the right of the cursor too.
+# Skip values belonging to global options and local write operations.
+local following=''
+if (( globals )); then
+  for (( i=CURRENT+1; i<=$#words; ++i )); do
+    word=${(Q)words[i]}
+    case $word in
+      --) break ;;
+      --profile|--config|--base-url|--timeout|--cmd|--path|--scope|--credential-store|--client-id|\
+      --oauth-authorize-url|--oauth-token-url|--oauth-device-url|--oauth-listen|--oauth-redirect-uri)
+        (( ++i )) ;;
+      --progress-jsonl) if [[ $words[i+1] != -* ]]; then (( ++i )); fi ;;
+      --task-output-version) versioned=1; (( ++i )) ;;
+      --task-output-version=*) versioned=1 ;;
+      -n|--dry-run) leading+=(--dry-run) ;;
+      -f|--force) leading+=(--force) ;;
+      --ids-only|--no-input) leading+=("$word") ;;
+      -*) ;;
+      *) if [[ -z $following ]]; then following=$word; fi ;;
+    esac
+  done
+fi
 local -i dry_run=${leading[(I)--dry-run]} local_write=0
 case $route in
   planner|'agent planner'|'profile use'|'profile remove'|'auth login'|'auth logout'|'auth migrate'|'auth repair') local_write=1 ;;
@@ -691,7 +713,14 @@ if [[ -n $children ]]; then
         completion) choices=(${choices:#install}); choices=(${choices:#uninstall}) ;;
         auth) choices=(${choices:#login}); choices=(${choices:#logout}); choices=(${choices:#migrate}); choices=(${choices:#repair}) ;;
         profile) choices=(${choices:#use}); choices=(${choices:#remove}) ;;
-        ''|agent) choices=(${choices:#planner}) ;;
+        ''|agent)
+          choices=(${choices:#planner})
+          case $following in
+            login|logout|migrate|repair) choices=(${choices:#auth}) ;;
+            use|remove) choices=(${choices:#profile}) ;;
+            planner) choices=(${choices:#agent}) ;;
+            install|uninstall) choices=(${choices:#completion}) ;;
+          esac ;;
       esac
     fi
     if [[ -z $route ]] && (( force || ${leading[(I)--no-input]} )); then choices=(${choices:#review}); fi
@@ -975,7 +1004,7 @@ for (( i=2; i<CURRENT; ++i )); do
 done
 # Local writes have no preview. A manually entered command must not
 # invite settings or credential changes under a leading or trailing dry run.
-if (( local_write && dry_run )); then
+if (( (local_write && dry_run) || ($#operands && blocked_operand && ! help_flag && ! topic) )); then
   switches=()
   valued=()
   if (( ! globals && local_help )); then switches=(--help -h); fi

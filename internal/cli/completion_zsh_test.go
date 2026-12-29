@@ -57,7 +57,13 @@ probe() {
   while IFS= read -r query; do
     found=()
     BUFFER="todoist $query"
-    CURSOR=$#BUFFER
+    if [[ $BUFFER == *'|'* ]]; then
+      local before_cursor=${BUFFER%%|*}
+      BUFFER="$before_cursor${BUFFER#*|}"
+      CURSOR=$#before_cursor
+    else
+      CURSOR=$#BUFFER
+    fi
     zle complete-word
     if [[ $INSERT == true ]]; then
       print -r -- "$BUFFER" >>results
@@ -167,6 +173,16 @@ func TestZshTabInsertion(t *testing.T) {
 		{"--dry-run auth login --tok", "--dry-run auth login --tok"},
 		{"--ids-only task -- --help a", "--ids-only task -- --help a"},
 		{"task -- list --progress-jsonl sampleF", "task -- list --progress-jsonl sampleF"},
+		{"auth logi| --oauth-device --dry-run", "auth logi --oauth-device --dry-run"},
+		{"auth logo| --progress-jsonl --dry-run", "auth logo --progress-jsonl --dry-run"},
+		{"task m| --json --task-output-version 2", "task m --json --task-output-version 2"},
+		{"auth logo| --dry-run", "auth logo --dry-run"},
+		{"profile rem| -n", "profile rem -n"},
+		{"au| logout --dry-run", "au logout --dry-run"},
+		{"planner --se| --cmd demo --dry-run", "planner --se --cmd demo --dry-run"},
+		{"--dry-run completion install --pa", "--dry-run completion install --pa"},
+		{"--dry-run skill update --bac", "--dry-run skill update --bac"},
+		{"skill update --bac| --force", "skill update --bac --force"},
 		{"profile --ids-only l", "profile --ids-only l"},
 		{"skill --ids-only l", "skill --ids-only l"},
 		{"skill --force i", "skill --force i"},
