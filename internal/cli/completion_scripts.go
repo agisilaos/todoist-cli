@@ -439,6 +439,10 @@ _todoist() {
             else
               word="${word#"$kept"}"
               if [[ -n "$word" ]]; then printf -v word '%q' "$word"; fi
+              # Bash 5.2 escapes the leading ~ with %q, disabling ~user expansion.
+              if [[ "$cur" == \~[!/]*/* && -z "$kept" && "$word" == '\~'* ]]; then
+                word="${word:1}"
+              fi
             fi
             COMPREPLY+=("$prefix$word")
           done < <(compgen -d -- "$cur")
