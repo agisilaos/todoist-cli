@@ -122,24 +122,24 @@ todoist task view id:101 --json --task-output-version 2
 
 ## History and activity
 
-Use completion dates to see what you finished in a window, or due dates to see which finished tasks were scheduled for it. Follow the cursor for more history.
+Use completion dates to see what you finished in a window, or due dates to see which finished tasks were scheduled for it. The history commands below fetch every page. Activity examples show one page.
 
 ### 17. Export a completion window
 
 ```sh
-todoist completed --since 2026-03-01 --until 2026-03-07 --json
+todoist completed --all --since 2026-03-01 --until 2026-03-07 --json
 ```
 
 ### 18. Select history by due window
 
 ```sh
-todoist completed --completed-by due --since 2026-03-01 --until 2026-03-07
+todoist completed --all --completed-by due --since 2026-03-01 --until 2026-03-07
 ```
 
 ### 19. Review completed work in one project
 
 ```sh
-todoist completed --project 200 --since yesterday
+todoist completed --all --project 200 --since yesterday
 ```
 
 ### 20. Sort completed tasks oldest first
@@ -308,13 +308,13 @@ Payload `{"content":"Intro","order":0}`
 
 Here task 101 is a subtask titled `* Note` in section 300 of project 200. Task 102 is a top-level task in that section. Detaching preserves the section. Clearing the section keeps the project. Clearing a due date alongside another edit takes two writes when applied. Inspect the task if the second fails.
 
-### 41. Rename a task
+### 41. Rename a reference without making it completable
 
 ```sh
-todoist task update id:101 --content "Review proposal" --dry-run --json
+todoist task update id:101 --content "Review proposal" --reference --dry-run --json
 ```
 
-Payload `{"content":"Review proposal"}`
+Payload `{"content":"* Review proposal"}`
 
 ### 42. Replace its description
 

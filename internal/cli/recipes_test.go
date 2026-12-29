@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // Read examples must reach the intended endpoint and selection. Leave relative
@@ -20,21 +22,21 @@ import (
 var recipeReads = map[int]string{
 	1: "/tasks?project_id=100", 2: "/tasks?limit=25", 3: "/tasks?project_id=200",
 	4: "/tasks?section_id=300", 5: "/tasks?parent_id=101", 6: "/tasks?ids=101",
-	7: "/tasks?label=focus", 8: "/tasks/filter?query=p1 & (today | overdue)",
+	7: "/tasks?label=focus", 8: "/tasks/filter?query=p1 %26 (today | overdue)",
 	9: "/tasks/filter?query=overdue", 10: "/tasks/filter?query=next 7 days",
 	11: "/tasks", 12: "/tasks?project_id=200", 13: "/tasks/filter?query=overdue | today",
 	14: "/tasks?project_id=200", 15: "/tasks?label=errands", 16: "/tasks/101",
-	17: "/tasks/completed/by_completion_date?since=2026-03-01",
-	18: "/tasks/completed/by_due_date?until=2026-03-07",
+	17: "/tasks/completed/by_completion_date?since=2026-03-01&until=2026-03-07",
+	18: "/tasks/completed/by_due_date?since=2026-03-01&until=2026-03-07",
 	19: "/tasks/completed/by_completion_date?project_id=200",
 	20: "/tasks/completed/by_completion_date",
-	21: "/activities?event_type=completed", 22: "/activities?parent_project_id=200",
-	23: "/activities?object_type=project", 24: "/activities?initiator_id=401",
+	21: "/activities?object_type=item&event_type=completed", 22: "/activities?object_type=note&parent_project_id=200",
+	23: "/activities?object_type=project&date_from=2026-03-01&date_to=2026-03-07", 24: "/activities?initiator_id=401&limit=10",
 	57: "/projects/archived", 58: "/projects/200/collaborators", 59: "/sections?project_id=200",
 	68: "/labels", 77: "/comments?task_id=101", 78: "/comments?project_id=200",
 }
 
-func recipeAPI(w http.ResponseWriter, r *http.Request) {
+func recipeAPI(w http.ResponseWriter, r *http.Request, paginate bool) {
 	w.Header().Set("Content-Type", "application/json")
 	switch r.URL.Path {
 	case "/projects":
@@ -46,7 +48,19 @@ func recipeAPI(w http.ResponseWriter, r *http.Request) {
 	case "/sync":
 		fmt.Fprint(w, `{"filters":[{"id":"701","name":"Demo","query":"today"}]}`)
 	default:
-		fmt.Fprint(w, `{"results":[]}`)
+		key := "results"
+		if strings.HasPrefix(r.URL.Path, "/tasks/completed/") {
+			key = "items"
+		}
+		name, next := "First", ""
+		if r.URL.Query().Get("cursor") == "more" {
+			name = "Second"
+		} else if paginate {
+			next = "more"
+		}
+		day := time.Now().UTC().Format(time.DateOnly)
+		row := map[string]any{"id": name, "content": name, "name": name, "event_type": name, "object_id": name, "due": map[string]string{"date": day}}
+		json.NewEncoder(w).Encode(map[string]any{key: []any{row}, "next_cursor": next})
 	}
 }
 
@@ -96,6 +110,12 @@ func TestDocumentationRecipes(t *testing.T) {
 					t.Fatal("recipe must use fixture configuration")
 				}
 			}
+			path, query, _ := strings.Cut(wantRead, "?")
+			selection, err := url.ParseQuery(query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			all := slices.Contains([]int{1, 4, 7, 8, 9, 11, 12, 13, 14, 15, 17, 18, 19, 20, 59, 68}, id)
 			var matched atomic.Bool
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == http.MethodPost && r.URL.Path == "/sync" {
@@ -105,12 +125,22 @@ func TestDocumentationRecipes(t *testing.T) {
 				} else if r.Method != http.MethodGet {
 					t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
 				}
-				path, query, _ := strings.Cut(wantRead, "?")
-				key, value, _ := strings.Cut(query, "=")
-				if r.URL.Path == path && (query == "" || r.URL.Query().Get(key) == value) {
+				if r.URL.Path == path {
 					matched.Store(true)
+					q := r.URL.Query()
+					for key := range selection {
+						if q.Get(key) != selection.Get(key) {
+							t.Errorf("want %s, got %s", wantRead, r.URL)
+						}
+					}
+					if id == 19 && (q.Get("since") == "" || q.Get("until") == "") {
+						t.Error("missing relative history window")
+					}
+					if (id == 2 || id == 11) && q.Has("project_id") {
+						t.Error("unexpected project scope")
+					}
 				}
-				recipeAPI(w, r)
+				recipeAPI(w, r, all && r.URL.Path == path)
 			}))
 			defer server.Close()
 			t.Setenv("TODOIST_BASE_URL", server.URL)
@@ -119,6 +149,13 @@ func TestDocumentationRecipes(t *testing.T) {
 				t.Fatalf("exit %d: %s", code, stderr)
 			}
 			if read {
+				marker := "First"
+				if id == 16 {
+					marker = "* Note"
+				}
+				if !strings.Contains(out, marker) || (all && !strings.Contains(out, "Second")) {
+					t.Errorf("missing rows: %q", out)
+				}
 				if !matched.Load() {
 					t.Fatalf("missing request for %s", wantRead)
 				}
