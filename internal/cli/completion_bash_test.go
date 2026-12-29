@@ -94,7 +94,20 @@ func TestBashOperandFlagsMatchParsers(t *testing.T) {
 		t.Fatal("missing global flags")
 	}
 	for i := 1; i < len(got); i++ {
-		want := slices.Clone(got[0])
+		command := strings.Fields(paths[i])
+		want := slices.DeleteFunc(slices.Clone(got[0]), func(flag string) bool {
+			switch flag {
+			case "--ids-only":
+				return !idsOnlyEligible(command, false)
+			case "--task-output-version":
+				return command[0] != "view" && command[0] != "help" && !taskResourceCommand(command)
+			case "--dry-run":
+				return command[0] == "skill" || paths[i] == "completion install" || paths[i] == "completion uninstall"
+			case "--force":
+				return command[0] == "skill"
+			}
+			return false
+		})
 		for name := range registered[paths[i]] {
 			if name != "h" && !slices.Contains(want, "--"+name) {
 				want = append(want, "--"+name)
@@ -199,6 +212,12 @@ func TestBashCommandTraversal(t *testing.T) {
 		{[]string{"skill", "update", "codex", "--scope", "g"}, "global"},
 		{[]string{"auth", "migrate", "--credential-store", "n"}, "native"},
 		{[]string{"completion", "install", "pw"}, "pwsh"},
+		{[]string{"completion", "install", "bash", "--dry"}, ""},
+		{[]string{"completion", "uninstall", "--dry"}, ""},
+		{[]string{"completion", "install", "-n"}, ""},
+		{[]string{"completion", "uninstall", "-n"}, ""},
+		{[]string{"skill", "install", "-f"}, ""},
+		{[]string{"skill", "list", "-n"}, ""},
 	}
 	var queries [][]string
 	for _, tc := range cases {

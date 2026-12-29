@@ -23,7 +23,7 @@ _todoist() {
 
   local cur="${tokens[end]}" route="" pending="" word
   local children options switches operands=0 inbox_list=0
-  local globals="--help -h --version --quiet -q --quiet-json --verbose -v --accessible --json --plain --ndjson --ids-only --task-output-version --no-color --no-input --timeout --config --profile --dry-run -n --force -f --fuzzy --no-fuzzy --progress-jsonl --base-url"
+  local globals="--help -h --version --quiet -q --quiet-json --verbose -v --accessible --json --plain --ndjson --no-color --no-input --timeout --config --profile --fuzzy --no-fuzzy --progress-jsonl --base-url"
   local global_values="--timeout --config --profile --progress-jsonl --base-url --task-output-version"
   COMPREPLY=()
 
@@ -238,6 +238,22 @@ _todoist() {
         "auth status"|"auth logout"|"auth repair"|"profile "*|"settings view"|"settings themes"|"filter list"|"workspace list"|"view")
           switches+=" --help -h" ;;
         *) if [[ -n "$route" && -n "$children$options$switches" ]]; then switches+=" --help -h"; fi ;;
+      esac
+    else
+      # Keep restricted global switches aligned with command eligibility.
+      case "$route" in
+        skill|"skill "*) ;;
+        completion|"completion install"|"completion uninstall") globals+=" --force -f" ;;
+        *) globals+=" --dry-run -n --force -f" ;;
+      esac
+      case "$route" in
+        ""|help|today|upcoming|completed|activity|inbox|task|project|section|label|comment|filter|workspace|reminder|notification|\
+        "task list"|"project list"|"section list"|"label list"|"comment list"|"filter list"|"workspace list"|"reminder list"|"notification list"|"project collaborators"|"filter show")
+          globals+=" --ids-only" ;;
+      esac
+      case "$route" in
+        ""|help|today|upcoming|completed|add|inbox|"inbox add"|view|task|filter|"filter show"|"task list"|"task view"|"task add"|"task update"|"task reschedule")
+          globals+=" --task-output-version" ;;
       esac
     fi
     candidates="$children $switches $options $globals"
