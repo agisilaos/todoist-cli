@@ -160,6 +160,11 @@ _todoist() {
     # Suppress incompatible modes and non-repeatable option names.
     # A pending option can still receive value suggestions.
     option="${word%%=*}"
+    # Do not mark the option whose separate value is under the cursor.
+    if (( i+1 == end )) && [[ "$word" != *=* && " $options " == *" $option "* ]]; then
+      pending="$word"
+      continue
+    fi
     if [[ " $options $switches " == *" $option "* && "$option" == --* ]]; then
       if [[ " $switches " == *" $option "* ]]; then
         selected="${selected// $option / }"
@@ -201,11 +206,6 @@ _todoist() {
       --verbose|-v) blocked+=" --quiet -q" ;;
       --quiet|-q) blocked+=" --verbose -v" ;;
     esac
-    # Do not mark the option whose separate value is under the cursor.
-    if (( i+1 == end )) && [[ "$word" != *=* && " $options " == *" $option "* ]]; then
-      pending="$word"
-      continue
-    fi
     case "$option" in
       --profile|--config|--base-url|--progress-jsonl) blocked+=" $option" ;;
       --context-project|--context-label) ;;

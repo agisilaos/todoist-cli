@@ -367,6 +367,8 @@ func TestBashConflictingSelectors(t *testing.T) {
 		{[]string{"task", "list", "--label=home", "--completed-by", "d"}, ""},
 		{[]string{"task", "list", "--id", "1", "--since"}, ""},
 		{[]string{"task", "list", "--all-projects", "--until"}, ""},
+		{[]string{"task", "list", "--since", "today", "--preset", "n"}, ""},
+		{[]string{"task", "list", "--since", "today", "--preset=n"}, ""},
 		{[]string{"task", "list", "--since", "today", "--lab"}, ""},
 		{[]string{"task", "list", "--completed-by=due", "--pre"}, ""},
 		{[]string{"task", "list", "--until=today", "--completed"}, "--completed --completed-by"},
