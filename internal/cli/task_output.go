@@ -108,7 +108,7 @@ func writeTaskList(ctx *Context, tasks []api.Task, cursor string, wide bool) err
 		}
 	}
 	if ctx.Mode == output.ModeIDsOnly {
-		return writeIDs(ctx, tasks, func(task api.Task) string { return task.ID }, cursor)
+		return writeIDs(ctx, len(tasks), func(i int) string { return tasks[i].ID }, cursor)
 	}
 	if tasks == nil {
 		tasks = []api.Task{}
@@ -146,8 +146,8 @@ func writeTaskList(ctx *Context, tasks []api.Task, cursor string, wide bool) err
 			}
 		}
 	}
-	rows := make([][]string, 0, len(tasks))
-	for _, task := range tasks {
+	return output.WriteRows(ctx.Stdout, ctx.Mode, []string{"ID", "Content", "Project", "Section", "Labels", "Due", "Priority", "Completed"}, len(tasks), func(row []string, i int) []string {
+		task := &tasks[i]
 		project := task.ProjectID
 		if name, ok := projectNames[task.ProjectID]; ok {
 			project = name
@@ -176,7 +176,7 @@ func writeTaskList(ctx *Context, tasks []api.Task, cursor string, wide bool) err
 		} else {
 			id, content, labels = cleanCell(id), cleanCell(content), cleanCell(labels)
 		}
-		rows = append(rows, []string{
+		return append(row,
 			id,
 			content,
 			project,
@@ -185,12 +185,8 @@ func writeTaskList(ctx *Context, tasks []api.Task, cursor string, wide bool) err
 			due,
 			priority,
 			formatCompleted(task.Checked, task.CompletedAt),
-		})
-	}
-	if ctx.Mode == output.ModePlain {
-		return output.WritePlain(ctx.Stdout, rows)
-	}
-	return output.WriteTable(ctx.Stdout, []string{"ID", "Content", "Project", "Section", "Labels", "Due", "Priority", "Completed"}, rows)
+		)
+	})
 }
 
 func writeTaskNDJSON(ctx *Context, tasks []api.Task) error {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"reflect"
 	"strings"
@@ -204,5 +205,61 @@ func TestWriteTableUsesTrimmedRuneWidths(t *testing.T) {
 	const want = "界 A   1\nB  C  2\n🙂     3\n      4\n"
 	if out.String() != want {
 		t.Fatalf("got %q, want %q", out.String(), want)
+	}
+}
+func TestProjectedRowsMatchMaterializedOutput(t *testing.T) {
+	rows := [][]string{{"one", "two\nλ"}, {"", "🙂", "third"}, {" tail "}, {}, {"a\tb", "\r"}}
+	for _, mode := range []Mode{ModeHuman, ModePlain} {
+		for n := 0; n <= len(rows); n++ {
+			var want, got bytes.Buffer
+			headers := []string{"A", "B"}
+			var err error
+			if mode == ModePlain {
+				err = WritePlain(&want, rows[:n])
+			} else {
+				err = WriteTable(&want, headers, rows[:n])
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			calls := 0
+			err = WriteRows(&got, mode, headers, n, func(dst []string, i int) []string {
+				if i != calls || len(dst) != 0 {
+					t.Fatalf("row %d: calls %d, dst %q", i, calls, dst)
+				}
+				calls++
+				return append(dst, rows[i]...)
+			})
+			if err != nil || calls != n || got.String() != want.String() {
+				t.Fatalf("%v/%d: %v, got %q want %q", mode, n, err, got.String(), want.String())
+			}
+		}
+	}
+}
+
+func TestPlainRowsStopAtFirstFailure(t *testing.T) {
+	calls := 0
+	err := WriteRows(failWriter{}, ModePlain, []string{"ID"}, 5, func(dst []string, i int) []string { calls++; return append(dst, "1") })
+	if err == nil || calls != 1 {
+		t.Fatalf("err=%v calls=%d", err, calls)
+	}
+}
+
+type shortTableWriter struct{ remaining int }
+
+func (w *shortTableWriter) Write(b []byte) (int, error) {
+	if w.remaining == 0 {
+		return len(b) - 1, nil
+	}
+	w.remaining--
+	return len(b), nil
+}
+
+func TestTableReportsShortWrites(t *testing.T) {
+	for i := range 3 {
+		err := WriteTable(&shortTableWriter{i}, []string{"ID"}, [][]string{{"one"}})
+		if !errors.Is(err, io.ErrShortWrite) {
+			t.Fatalf("write %d: %v", i, err)
+		}
 	}
 }

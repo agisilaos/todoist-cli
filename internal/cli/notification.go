@@ -340,7 +340,7 @@ func notificationUnread(ctx *Context, args []string) error {
 
 func writeNotificationList(ctx *Context, out appnotifications.ListResult) error {
 	if ctx.Mode == output.ModeIDsOnly {
-		if err := writeIDs(ctx, out.Items, func(item api.Notification) string { return item.ID }, ""); err != nil {
+		if err := writeIDs(ctx, len(out.Items), func(i int) string { return out.Items[i].ID }, ""); err != nil {
 			return err
 		}
 		if out.HasMore {
@@ -362,7 +362,7 @@ func writeNotificationList(ctx *Context, out appnotifications.ListResult) error 
 		return output.WriteJSON(ctx.Stdout, items)
 	}
 	if ctx.Mode == output.ModeNDJSON {
-		return output.WriteNDJSON(ctx.Stdout, items)
+		return output.WriteNDJSONRecords(ctx.Stdout, items)
 	}
 	if len(items) == 0 {
 		if ctx.Mode == output.ModeHuman {
@@ -372,21 +372,17 @@ func writeNotificationList(ctx *Context, out appnotifications.ListResult) error 
 		}
 		return nil
 	}
-	rows := make([][]string, 0, len(items))
-	for _, item := range items {
+	if err := output.WriteRows(ctx.Stdout, ctx.Mode, []string{"ID", "Type", "Status", "Created"}, len(items), func(row []string, i int) []string {
+		item := &items[i]
 		status := "read"
 		if item.IsUnread {
 			status = "unread"
 		}
-		rows = append(rows, []string{item.ID, item.Type, status, item.CreatedAt})
-	}
-	if ctx.Mode == output.ModePlain {
-		return output.WritePlain(ctx.Stdout, rows)
-	}
-	if err := output.WriteTable(ctx.Stdout, []string{"ID", "Type", "Status", "Created"}, rows); err != nil {
+		return append(row, item.ID, item.Type, status, item.CreatedAt)
+	}); err != nil {
 		return err
 	}
-	if out.HasMore {
+	if ctx.Mode != output.ModePlain && out.HasMore {
 		if _, err := fmt.Fprintf(ctx.Stdout, "\nMore available. Use --offset %d\n", out.Offset+out.Limit); err != nil {
 			return err
 		}

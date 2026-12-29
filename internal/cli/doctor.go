@@ -267,11 +267,10 @@ func writeDoctorReport(ctx *Context, checks []doctorCheck, warnCount, failCount 
 			},
 		})
 	}
-	rows := make([][]string, 0, len(checks))
-	for _, c := range checks {
-		rows = append(rows, []string{c.Name, c.Status, c.Message})
-	}
-	if err := output.WriteTable(ctx.Stdout, []string{"Check", "Status", "Message"}, rows); err != nil {
+	if err := output.WriteRows(ctx.Stdout, output.ModeHuman, []string{"Check", "Status", "Message"}, len(checks), func(row []string, i int) []string {
+		c := &checks[i]
+		return append(row, c.Name, c.Status, c.Message)
+	}); err != nil {
 		return err
 	}
 	_, writeErr := fmt.Fprintf(ctx.Stdout, "Summary: ok=%d warn=%d fail=%d\n", len(checks)-warnCount-failCount, warnCount, failCount)

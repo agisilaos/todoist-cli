@@ -331,24 +331,20 @@ func filterSnapshot(ctx *Context) ([]api.Filter, string, error) {
 
 func writeFilterList(ctx *Context, filters []api.Filter) error {
 	if ctx.Mode == output.ModeIDsOnly {
-		return writeIDs(ctx, filters, func(item api.Filter) string { return item.ID }, "")
+		return writeIDs(ctx, len(filters), func(i int) string { return filters[i].ID }, "")
 	}
 	if ctx.Mode == output.ModeJSON {
 		return output.WriteJSON(ctx.Stdout, filters)
 	}
 	if ctx.Mode == output.ModeNDJSON {
-		return output.WriteNDJSON(ctx.Stdout, filters)
+		return output.WriteNDJSONRecords(ctx.Stdout, filters)
 	}
-	rows := make([][]string, 0, len(filters))
-	for _, f := range filters {
+	return output.WriteRows(ctx.Stdout, ctx.Mode, []string{"ID", "Name", "Query", "Color", "Favorite"}, len(filters), func(row []string, i int) []string {
+		f := &filters[i]
 		fav := ""
 		if f.IsFavorite {
 			fav = "yes"
 		}
-		rows = append(rows, []string{f.ID, f.Name, f.Query, f.Color, fav})
-	}
-	if ctx.Mode == output.ModePlain {
-		return output.WritePlain(ctx.Stdout, rows)
-	}
-	return output.WriteTable(ctx.Stdout, []string{"ID", "Name", "Query", "Color", "Favorite"}, rows)
+		return append(row, f.ID, f.Name, f.Query, f.Color, fav)
+	})
 }

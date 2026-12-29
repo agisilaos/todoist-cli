@@ -208,25 +208,21 @@ func writeLabelList(ctx *Context, labels []api.Label, cursor string) error {
 		}
 	}
 	if ctx.Mode == output.ModeIDsOnly {
-		return writeIDs(ctx, labels, func(item api.Label) string { return item.ID }, cursor)
+		return writeIDs(ctx, len(labels), func(i int) string { return labels[i].ID }, cursor)
 	}
 	if ctx.Mode == output.ModeJSON {
 		return output.WriteJSON(ctx.Stdout, labels)
 	}
 	if ctx.Mode == output.ModeNDJSON {
-		return output.WriteNDJSON(ctx.Stdout, labels)
+		return output.WriteNDJSONRecords(ctx.Stdout, labels)
 	}
-	rows := make([][]string, 0, len(labels))
-	for _, label := range labels {
-		rows = append(rows, []string{
+	return output.WriteRows(ctx.Stdout, ctx.Mode, []string{"ID", "Name", "Color", "Favorite"}, len(labels), func(row []string, i int) []string {
+		label := &labels[i]
+		return append(row,
 			label.ID,
 			label.Name,
 			label.Color,
 			strconv.FormatBool(label.IsFavorite),
-		})
-	}
-	if ctx.Mode == output.ModePlain {
-		return output.WritePlain(ctx.Stdout, rows)
-	}
-	return output.WriteTable(ctx.Stdout, []string{"ID", "Name", "Color", "Favorite"}, rows)
+		)
+	})
 }

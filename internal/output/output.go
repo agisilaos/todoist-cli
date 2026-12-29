@@ -1,6 +1,7 @@
 package output
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -56,11 +57,35 @@ func WriteJSON(out io.Writer, data any) error {
 	return enc.Encode(data)
 }
 
+// WriteRows streams plain rows and stores table cells together for width measurement.
+// appendRow appends the fields for one record to the supplied empty slice.
+func WriteRows(out io.Writer, mode Mode, headers []string, count int, appendRow func([]string, int) []string) error {
+	if mode == ModePlain {
+		row := make([]string, 0, len(headers))
+		return writePlainRows(out, count, func(i int) []string {
+			row = appendRow(row[:0], i)
+			return row
+		})
+	}
+	width := len(headers)
+	cells := make([]string, count*width)
+	rows := make([][]string, count)
+	for i := range rows {
+		start := i * width
+		rows[i] = appendRow(cells[start:start:start+width], i)
+	}
+	return WriteTable(out, headers, rows)
+}
+
 func WritePlain(out io.Writer, rows [][]string) error {
+	return writePlainRows(out, len(rows), func(i int) []string { return rows[i] })
+}
+
+func writePlainRows(out io.Writer, count int, row func(int) []string) error {
 	var line []byte
-	for _, row := range rows {
+	for n := range count {
 		line = line[:0]
-		for i, cell := range row {
+		for i, cell := range row(n) {
 			if i > 0 {
 				line = append(line, '\t')
 			}
@@ -86,6 +111,18 @@ func WriteNDJSON[T any](out io.Writer, items []T) error {
 	return nil
 }
 
+// WriteNDJSONRecords avoids copying each record into an interface. Use only
+// for types whose pointer and value JSON representations are identical.
+func WriteNDJSONRecords[T any](out io.Writer, items []T) error {
+	enc := json.NewEncoder(out)
+	for i := range items {
+		if err := enc.Encode(&items[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func WriteTable(out io.Writer, headers []string, rows [][]string) error {
 	cols := tableColumns(headers, rows)
 	if cols == 0 {
@@ -96,16 +133,17 @@ func WriteTable(out io.Writer, headers []string, rows [][]string) error {
 	for _, row := range rows {
 		updateWidths(widths, row)
 	}
+	var line bytes.Buffer
 	if len(headers) > 0 {
-		if err := writeTableRow(out, headers, widths); err != nil {
+		if err := writeTableRow(out, &line, headers, widths); err != nil {
 			return err
 		}
-		if err := writeTableSeparator(out, widths); err != nil {
+		if err := writeTableSeparator(out, &line, widths); err != nil {
 			return err
 		}
 	}
 	for _, row := range rows {
-		if err := writeTableRow(out, row, widths); err != nil {
+		if err := writeTableRow(out, &line, row, widths); err != nil {
 			return err
 		}
 	}
@@ -132,18 +170,8 @@ func updateWidths(widths []int, row []string) {
 	}
 }
 
-func tableLine(widths []int) *strings.Builder {
-	var b strings.Builder
-	size := 2*len(widths) + 1
-	for _, w := range widths {
-		size += w
-	}
-	b.Grow(size)
-	return &b
-}
-
-func writeTableRow(out io.Writer, row []string, widths []int) error {
-	b := tableLine(widths)
+func writeTableRow(out io.Writer, b *bytes.Buffer, row []string, widths []int) error {
+	b.Reset()
 	for i := 0; i < len(widths); i++ {
 		if i > 0 {
 			b.WriteString("  ")
@@ -160,12 +188,12 @@ func writeTableRow(out io.Writer, row []string, widths []int) error {
 		}
 	}
 	b.WriteByte('\n')
-	_, err := io.WriteString(out, b.String())
+	_, err := b.WriteTo(out)
 	return err
 }
 
-func writeTableSeparator(out io.Writer, widths []int) error {
-	b := tableLine(widths)
+func writeTableSeparator(out io.Writer, b *bytes.Buffer, widths []int) error {
+	b.Reset()
 	for i, width := range widths {
 		if i > 0 {
 			b.WriteString("  ")
@@ -177,7 +205,7 @@ func writeTableSeparator(out io.Writer, widths []int) error {
 		}
 	}
 	b.WriteByte('\n')
-	_, err := io.WriteString(out, b.String())
+	_, err := b.WriteTo(out)
 	return err
 }
 

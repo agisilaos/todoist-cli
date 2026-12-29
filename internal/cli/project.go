@@ -588,28 +588,24 @@ func writeProjectList(ctx *Context, projects []api.Project, cursor string) error
 		}
 	}
 	if ctx.Mode == output.ModeIDsOnly {
-		return writeIDs(ctx, projects, func(item api.Project) string { return item.ID }, cursor)
+		return writeIDs(ctx, len(projects), func(i int) string { return projects[i].ID }, cursor)
 	}
 	if ctx.Mode == output.ModeJSON {
 		return output.WriteJSON(ctx.Stdout, projects)
 	}
 	if ctx.Mode == output.ModeNDJSON {
-		return output.WriteNDJSON(ctx.Stdout, projects)
+		return output.WriteNDJSONRecords(ctx.Stdout, projects)
 	}
-	rows := make([][]string, 0, len(projects))
-	for _, project := range projects {
-		rows = append(rows, []string{
+	return output.WriteRows(ctx.Stdout, ctx.Mode, []string{"ID", "Name", "Parent", "Archived", "Shared"}, len(projects), func(row []string, i int) []string {
+		project := &projects[i]
+		return append(row,
 			project.ID,
 			project.Name,
 			project.ParentID,
 			strconv.FormatBool(project.IsArchived),
 			strconv.FormatBool(project.IsShared),
-		})
-	}
-	if ctx.Mode == output.ModePlain {
-		return output.WritePlain(ctx.Stdout, rows)
-	}
-	return output.WriteTable(ctx.Stdout, []string{"ID", "Name", "Parent", "Archived", "Shared"}, rows)
+		)
+	})
 }
 
 func writeProjectCollaborators(ctx *Context, collaborators []api.Collaborator, cursor string) error {
@@ -619,13 +615,13 @@ func writeProjectCollaborators(ctx *Context, collaborators []api.Collaborator, c
 		}
 	}
 	if ctx.Mode == output.ModeIDsOnly {
-		return writeIDs(ctx, collaborators, func(item api.Collaborator) string { return item.ID }, cursor)
+		return writeIDs(ctx, len(collaborators), func(i int) string { return collaborators[i].ID }, cursor)
 	}
 	if ctx.Mode == output.ModeJSON {
 		return output.WriteJSON(ctx.Stdout, collaborators)
 	}
 	if ctx.Mode == output.ModeNDJSON {
-		return output.WriteNDJSON(ctx.Stdout, collaborators)
+		return output.WriteNDJSONRecords(ctx.Stdout, collaborators)
 	}
 	rows := make([][]string, 0, len(collaborators))
 	for _, c := range collaborators {

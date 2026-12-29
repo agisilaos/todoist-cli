@@ -49,13 +49,13 @@ func workspaceList(ctx *Context, args []string) error {
 
 func writeWorkspaceList(ctx *Context, workspaces []api.Workspace) error {
 	if ctx.Mode == output.ModeIDsOnly {
-		return writeIDs(ctx, workspaces, func(item api.Workspace) string { return item.ID }, "")
+		return writeIDs(ctx, len(workspaces), func(i int) string { return workspaces[i].ID }, "")
 	}
 	if ctx.Mode == output.ModeJSON {
 		return output.WriteJSON(ctx.Stdout, workspaces)
 	}
 	if ctx.Mode == output.ModeNDJSON {
-		return output.WriteNDJSON(ctx.Stdout, workspaces)
+		return output.WriteNDJSONRecords(ctx.Stdout, workspaces)
 	}
 	rows := make([][]string, 0, len(workspaces))
 	for _, w := range workspaces {

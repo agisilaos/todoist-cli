@@ -221,24 +221,20 @@ func writeCommentList(ctx *Context, comments []api.Comment, cursor string) error
 		}
 	}
 	if ctx.Mode == output.ModeIDsOnly {
-		return writeIDs(ctx, comments, func(item api.Comment) string { return item.ID }, cursor)
+		return writeIDs(ctx, len(comments), func(i int) string { return comments[i].ID }, cursor)
 	}
 	if ctx.Mode == output.ModeJSON {
 		return output.WriteJSON(ctx.Stdout, comments)
 	}
 	if ctx.Mode == output.ModeNDJSON {
-		return output.WriteNDJSON(ctx.Stdout, comments)
+		return output.WriteNDJSONRecords(ctx.Stdout, comments)
 	}
-	rows := make([][]string, 0, len(comments))
-	for _, comment := range comments {
-		rows = append(rows, []string{
+	return output.WriteRows(ctx.Stdout, ctx.Mode, []string{"ID", "Content", "Posted"}, len(comments), func(row []string, i int) []string {
+		comment := &comments[i]
+		return append(row,
 			comment.ID,
 			comment.Content,
 			comment.PostedAt,
-		})
-	}
-	if ctx.Mode == output.ModePlain {
-		return output.WritePlain(ctx.Stdout, rows)
-	}
-	return output.WriteTable(ctx.Stdout, []string{"ID", "Content", "Posted"}, rows)
+		)
+	})
 }

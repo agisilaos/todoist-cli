@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/agisilaos/todoist-cli/internal/api"
@@ -250,7 +251,7 @@ func reminderDelete(ctx *Context, args []string) error {
 
 func writeReminderList(ctx *Context, reminders []api.Reminder) error {
 	if ctx.Mode == output.ModeIDsOnly {
-		return writeIDs(ctx, reminders, func(item api.Reminder) string { return item.ID }, "")
+		return writeIDs(ctx, len(reminders), func(i int) string { return reminders[i].ID }, "")
 	}
 	if reminders == nil {
 		reminders = []api.Reminder{}
@@ -259,7 +260,7 @@ func writeReminderList(ctx *Context, reminders []api.Reminder) error {
 		return output.WriteJSON(ctx.Stdout, reminders)
 	}
 	if ctx.Mode == output.ModeNDJSON {
-		return output.WriteNDJSON(ctx.Stdout, reminders)
+		return output.WriteNDJSONRecords(ctx.Stdout, reminders)
 	}
 	if len(reminders) == 0 {
 		if ctx.Mode == output.ModeHuman {
@@ -267,18 +268,16 @@ func writeReminderList(ctx *Context, reminders []api.Reminder) error {
 		}
 		return nil
 	}
-	rows := make([][]string, 0, len(reminders))
-	for _, reminder := range reminders {
+	return output.WriteRows(ctx.Stdout, ctx.Mode, []string{"ID", "Task", "When"}, len(reminders), func(row []string, i int) []string {
+		reminder := &reminders[i]
 		when := ""
 		if reminder.MinuteOffset > 0 {
-			when = fmt.Sprintf("%dm before due", reminder.MinuteOffset)
+			var buf [32]byte
+			minutes := strconv.AppendInt(buf[:0], int64(reminder.MinuteOffset), 10)
+			when = string(append(minutes, "m before due"...))
 		} else if reminder.Due != nil {
 			when = reminder.Due.Date
 		}
-		rows = append(rows, []string{reminder.ID, reminder.ItemID, when})
-	}
-	if ctx.Mode == output.ModePlain {
-		return output.WritePlain(ctx.Stdout, rows)
-	}
-	return output.WriteTable(ctx.Stdout, []string{"ID", "Task", "When"}, rows)
+		return append(row, reminder.ID, reminder.ItemID, when)
+	})
 }

@@ -88,7 +88,7 @@ func writeActivityList(ctx *Context, events []api.ActivityEvent, cursor string) 
 		}
 	}
 	if ctx.Mode == output.ModeIDsOnly {
-		return writeIDs(ctx, events, func(item api.ActivityEvent) string { return item.ID }, cursor)
+		return writeIDs(ctx, len(events), func(i int) string { return events[i].ID }, cursor)
 	}
 	if events == nil {
 		events = []api.ActivityEvent{}
@@ -97,7 +97,7 @@ func writeActivityList(ctx *Context, events []api.ActivityEvent, cursor string) 
 		return output.WriteJSON(ctx.Stdout, events)
 	}
 	if ctx.Mode == output.ModeNDJSON {
-		return output.WriteNDJSON(ctx.Stdout, events)
+		return output.WriteNDJSONRecords(ctx.Stdout, events)
 	}
 	if len(events) == 0 {
 		_, writeErr := fmt.Fprintln(ctx.Stdout, "No activity found.")
@@ -110,24 +110,20 @@ func writeActivityList(ctx *Context, events []api.ActivityEvent, cursor string) 
 			break
 		}
 	}
-	rows := make([][]string, 0, len(events))
-	for _, event := range events {
+	return output.WriteRows(ctx.Stdout, ctx.Mode, []string{"Date", "Event", "Type", "Project", "Content"}, len(events), func(row []string, i int) []string {
+		event := &events[i]
 		project := event.ParentProjectID
 		if name, ok := projectNames[event.ParentProjectID]; ok {
 			project = name
 		}
-		rows = append(rows, []string{
+		return append(row,
 			event.EventDate,
 			event.EventType,
 			normalizeActivityObjectType(event.ObjectType),
 			project,
-			activityContent(event),
-		})
-	}
-	if ctx.Mode == output.ModePlain {
-		return output.WritePlain(ctx.Stdout, rows)
-	}
-	return output.WriteTable(ctx.Stdout, []string{"Date", "Event", "Type", "Project", "Content"}, rows)
+			activityContent(*event),
+		)
+	})
 }
 
 func normalizeActivityObjectType(v string) string {

@@ -200,25 +200,21 @@ func writeSectionList(ctx *Context, sections []api.Section, cursor string) error
 		}
 	}
 	if ctx.Mode == output.ModeIDsOnly {
-		return writeIDs(ctx, sections, func(item api.Section) string { return item.ID }, cursor)
+		return writeIDs(ctx, len(sections), func(i int) string { return sections[i].ID }, cursor)
 	}
 	if ctx.Mode == output.ModeJSON {
 		return output.WriteJSON(ctx.Stdout, sections)
 	}
 	if ctx.Mode == output.ModeNDJSON {
-		return output.WriteNDJSON(ctx.Stdout, sections)
+		return output.WriteNDJSONRecords(ctx.Stdout, sections)
 	}
-	rows := make([][]string, 0, len(sections))
-	for _, section := range sections {
-		rows = append(rows, []string{
+	return output.WriteRows(ctx.Stdout, ctx.Mode, []string{"ID", "Name", "Project", "Archived"}, len(sections), func(row []string, i int) []string {
+		section := &sections[i]
+		return append(row,
 			section.ID,
 			section.Name,
 			section.ProjectID,
 			strconv.FormatBool(section.IsArchived),
-		})
-	}
-	if ctx.Mode == output.ModePlain {
-		return output.WritePlain(ctx.Stdout, rows)
-	}
-	return output.WriteTable(ctx.Stdout, []string{"ID", "Name", "Project", "Archived"}, rows)
+		)
+	})
 }

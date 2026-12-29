@@ -30,11 +30,11 @@ func idsOnlyEligible(args []string, help bool) bool {
 	return false
 }
 
-func writeIDs[T any](ctx *Context, items []T, idOf func(T) string, cursor string) error {
+func writeIDs(ctx *Context, count int, idAt func(int) string, cursor string) error {
 	// Validate the entire fetched collection before emitting any IDs.
-	ids := make([]string, len(items))
-	for i := range items {
-		id := idOf(items[i])
+	ids := make([]string, count)
+	for i := range ids {
+		id := idAt(i)
 		ids[i] = id
 		if id == "" || strings.ContainsFunc(id, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
 			return fmt.Errorf("invalid ID at result %d: expected a nonempty ID without whitespace or control characters", i+1)

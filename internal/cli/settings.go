@@ -119,20 +119,16 @@ func settingsThemes(ctx *Context, args []string) error {
 		return output.WriteJSON(ctx.Stdout, themes)
 	}
 	if ctx.Mode == output.ModeNDJSON {
-		return output.WriteNDJSON(ctx.Stdout, themes)
+		return output.WriteNDJSONRecords(ctx.Stdout, themes)
 	}
-	rows := make([][]string, 0, len(themes))
-	for _, theme := range themes {
+	return output.WriteRows(ctx.Stdout, ctx.Mode, []string{"Name", "Label", "Pro"}, len(themes), func(row []string, i int) []string {
+		theme := &themes[i]
 		pro := "no"
 		if theme.Pro {
 			pro = "yes"
 		}
-		rows = append(rows, []string{theme.Name, theme.Label, pro})
-	}
-	if ctx.Mode == output.ModePlain {
-		return output.WritePlain(ctx.Stdout, rows)
-	}
-	return output.WriteTable(ctx.Stdout, []string{"Name", "Label", "Pro"}, rows)
+		return append(row, theme.Name, theme.Label, pro)
+	})
 }
 
 func writeSettings(ctx *Context, settings api.UserSettings, startPageName string) error {
