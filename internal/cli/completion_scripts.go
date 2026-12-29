@@ -582,7 +582,7 @@ if (( CURRENT > 1 && CURRENT < $#words )); then
       (( ++i ))
     fi
   done
-  if [[ $words[CURRENT] == -* ]] || (( start < CURRENT )); then
+  if [[ ${(Q)words[CURRENT]} == -* ]] || (( start < CURRENT )); then
     while (( stop < $#words )) && [[ ${(Q)words[stop+1]} != -- ]]; do (( ++stop )); done
     if (( stop > CURRENT )); then
       local -a editing=("${(@)words[start,CURRENT]}")
@@ -619,6 +619,16 @@ for (( i=2; ; ++i )); do
     '') children='` + completionWordsRoot + `' ;;
     'inbox') children='` + completionWordsInbox + `' ;;
   esac
+  # Before a group delimiter a global option still belongs to the leaf
+  # named on the right. Pull only command words across the boundary.
+  if (( i == CURRENT && globals && CURRENT+2 <= $#words )) &&
+      [[ -n $children && ${(Q)words[CURRENT]} == -* && ${(Q)words[CURRENT+1]} == -- ]]; then
+    word=${(Q)words[CURRENT+2]}
+    if [[ " $children " == *" $word "* ]]; then
+      words[CURRENT,CURRENT+2]=("$word" "$words[CURRENT]" --)
+      (( ++CURRENT ))
+    fi
+  fi
   (( i < CURRENT )) && [[ -n $children ]] || break
   word=$words[i]
   if (( ! globals )) && [[ $word == -* && $word != -- && $route != inbox ]]; then continue; fi
