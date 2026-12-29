@@ -21,6 +21,14 @@ _todoist() {
     prev="$part"
   done
 
+  # Remove one matching pair of literal quotes from completed words.
+  # Never evaluate command substitutions, expansions or escapes.
+  for ((i=1; i<end; i++)); do
+    case "${tokens[i]}" in
+      \"*\"|\'*\') tokens[i]="${tokens[i]:1:${#tokens[i]}-2}" ;;
+    esac
+  done
+
   local cur="${tokens[end]}" route="" pending="" word
   local children options switches operands=0 inbox_list=0
   local globals="--help -h --version --quiet -q --quiet-json --verbose -v --accessible --json --plain --ndjson --no-color --no-input --timeout --config --profile --fuzzy --no-fuzzy --progress-jsonl --base-url"
@@ -168,6 +176,14 @@ _todoist() {
     fi
   done
 
+  # Apply task output eligibility to both the flag and its values.
+  if [[ -n "$globals" ]]; then
+    case "$route" in
+      ""|help|today|upcoming|completed|add|inbox|"inbox add"|view|task|filter|"filter show"|"task list"|"task view"|"task add"|"task update"|"task reschedule")
+        globals+=" --task-output-version" ;;
+    esac
+  fi
+
   # Preserve the flag prefix only if Readline replaces the entire word.
   local prefix=""
   if [[ -z "$pending" && "$cur" == -*=* ]]; then
@@ -183,7 +199,7 @@ _todoist() {
   if [[ -n "$pending" ]]; then
     [[ " $options $switches $global_values " == *" $pending "* ]] || return 0
     case "$pending" in
-      --task-output-version) candidates="1 2" ;;
+      --task-output-version) if [[ " $globals " == *" --task-output-version "* ]]; then candidates="1 2"; fi ;;
       --scope) candidates="local global" ;;
       --credential-store) candidates="native file" ;;
       --path)
@@ -250,10 +266,6 @@ _todoist() {
         ""|help|today|upcoming|completed|activity|inbox|task|project|section|label|comment|filter|workspace|reminder|notification|\
         "task list"|"project list"|"section list"|"label list"|"comment list"|"filter list"|"workspace list"|"reminder list"|"notification list"|"project collaborators"|"filter show")
           globals+=" --ids-only" ;;
-      esac
-      case "$route" in
-        ""|help|today|upcoming|completed|add|inbox|"inbox add"|view|task|filter|"filter show"|"task list"|"task view"|"task add"|"task update"|"task reschedule")
-          globals+=" --task-output-version" ;;
       esac
     fi
     candidates="$children $switches $options $globals"
