@@ -1027,7 +1027,11 @@ if (( ! globals && local_help )); then
 fi
 # Protect separate values that look like flags from _arguments, including
 # a literal --. Only adjust the completion parser's copy of earlier words.
-local -a required switch_names blank_selectors
+local -a required switch_names blank_selectors repeatable_flags
+repeatable_flags=(--context-label --context-project)
+case $route in
+  'task add'|'task update'|'inbox add'|add) repeatable_flags+=(--label) ;;
+esac
 local operand=''
 for flag in "${switches[@]}"; do switch_names+=("${flag%%[=\[]*}"); done
 required=("${valued[@]}")
@@ -1072,6 +1076,13 @@ for (( i=2; i<CURRENT; ++i )); do
   esac
   words[i]=$word
   flag=${word%%=*}
+  # Normalize previous repeatable values in the parser copy. This keeps
+  # exclusions active without forcing equals syntax on the next value.
+  if [[ $word == *=* ]] && (( ${repeatable_flags[(Ie)$flag]} && ${valued[(Ie)$flag]} )); then
+    words[i]=("$flag" value)
+    word=$flag
+    (( ++CURRENT ))
+  fi
   # These two globals accept repeated values. Collapse completed pairs
   # so a superseded value cannot be counted as a command by _arguments.
   if [[ $flag == --timeout || $flag == --task-output-version ]]; then
@@ -1238,10 +1249,7 @@ if [[ -n $children ]]; then specs+=("${slot}:command:($choices[*])"); fi
 specs+=("${switches[@]}")
 for flag in "${valued[@]}"; do
   action='' repeatable=''
-  case "$route:$flag" in
-    'task add:--label'|'task update:--label'|'inbox add:--label'|'add:--label'|*:--context-label|*:--context-project)
-      repeatable='*' ;;
-  esac
+  if (( ${repeatable_flags[(Ie)$flag]} )); then repeatable='*'; fi
   case $flag in
     --sort)
       action='(due deadline priority added updated completed content order none)'
@@ -1336,7 +1344,7 @@ for (( i=1; i<=$#specs; ++i )); do
   # Empty values can clear fields or silently select a default profile,
   # policy or path. Only keep equals syntax when supplied by the user.
   if (( ! separate_value )) && [[ $flag == -* && $specs[i] == *=* && $specs[i] != *'=-'* &&
-        $PREFIX != "$flag"=* && ( $specs[i] == \** || ${words[(I)$flag=*]} == 0 ) ]]; then
+        $PREFIX != "$flag"=* && ${words[(I)$flag=*]} == 0 ]]; then
     specs[i]=${specs[i]/=/}
   fi
   exclude=()
