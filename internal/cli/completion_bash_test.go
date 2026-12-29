@@ -180,6 +180,24 @@ func TestBashCommandTraversal(t *testing.T) {
 		{[]string{"--", "task", "list", "--all-p"}, "--all-projects"},
 		{[]string{"task", "--", "list", "--all-p"}, "--all-projects"},
 		{[]string{"task", "--", "list", "--prof"}, ""},
+		{[]string{"task", "list", "--task-output-version=2", "--dry"}, ""},
+		{[]string{"today", "--json", "--pla"}, ""},
+		{[]string{"today", "--ndjson", "--ids"}, ""},
+		{[]string{"today", "-q", "--verb"}, ""},
+		{[]string{"task", "list", "--label", "one", "--lab"}, ""},
+		{[]string{"task", "add", "--label", "one", "--lab"}, "--label"},
+		{[]string{"agent", "plan", "--context-label=one", "--context-l"}, "--context-label"},
+		{[]string{"task", "list", "--project=one", "--proj"}, ""},
+		{[]string{"--profile", "one", "task", "list", "--prof"}, ""},
+		{[]string{"today", "--sort", "none", "--sort-order", "a"}, ""},
+		{[]string{"today", "--sort=none", "--sort-o"}, ""},
+		{[]string{"task", "list", "--sort-order", "asc", "--sort", "n"}, ""},
+		{[]string{"task", "ls", "--sort-order=asc", "--sort=n"}, ""},
+		{[]string{"task", "view", "--sort-order", "asc", "--sort", "pri"}, "priority"},
+		{[]string{"inbox", "--sort", "due", "--sort-order", "d"}, "desc"},
+		{[]string{"task", "add", "--dry-run", "--task-o"}, ""},
+		{[]string{"task", "list", "--plain", "--task-output-version", "1"}, ""},
+		{[]string{"task", "list", "--ids-only", "--task-o"}, ""},
 		{[]string{"task", "--", "list", "--he"}, "--help"},
 		{[]string{"--", "task", "list", "-h"}, "-h"},
 		{[]string{"task", "--", "list", "--", "--he"}, ""},
@@ -292,5 +310,20 @@ done
 `, dir)
 	if got != strings.Repeat("b_dir\n", 4) {
 		t.Fatalf("expected only directory suffixes, got %q", got)
+	}
+}
+
+func TestBashViewTaskOutputVersion(t *testing.T) {
+	var queries [][]string
+	for _, path := range []string{"task/title-123", "project/home-123", "filter/work-123", "label/home-456", "settings", "activity", "today", "completed", "inbox", "upcoming", "task/"} {
+		queries = append(queries, []string{"view", "https://app.todoist.com/app/" + path + "?x=1#anchor", "--task-o"})
+	}
+	for _, link := range []string{"https://example.org/app/task/123", "http://www.app.todoist.com:8080/app/task/123/trailing", "https://APP.TODOIST.COM/app/filter/abc/", "https://app.todoist.com/app/task//", "https://app.todoist.com/app/upcoming/", "https://app.todoist.com/app/PROJECT/p1"} {
+		queries = append(queries, []string{"view", link, "--task-o"})
+	}
+	for i, got := range bashReplies(t, queries) {
+		if want := taskResourceCommand(queries[i][:2]); want != slices.Contains(got, "--task-output-version") {
+			t.Errorf("%v got %v, want task output %t", queries[i], got, want)
+		}
 	}
 }

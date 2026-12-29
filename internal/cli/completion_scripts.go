@@ -31,6 +31,7 @@ _todoist() {
 
   local cur="${tokens[end]}" route="" pending="" word
   local children options switches operands=0 inbox_list=0 literal=0
+  local unsorted=0 direction=0 view_url="" blocked="" option
   local globals="--help -h --version --quiet -q --quiet-json --verbose -v --accessible --json --plain --ndjson --no-color --timeout --config --profile --fuzzy --no-fuzzy --progress-jsonl --base-url"
   local global_values="--timeout --config --profile --progress-jsonl --base-url --task-output-version"
   COMPREPLY=()
@@ -136,6 +137,7 @@ _todoist() {
     if (( i == end )); then break; fi
     word="${tokens[i]}"
     if [[ -n "$pending" ]]; then
+      if [[ "$pending" == --sort && "$word" == none ]]; then unsorted=1; fi
       pending=""
       continue
     fi
@@ -147,6 +149,26 @@ _todoist() {
     if [[ "$route" == inbox ]]; then
       case "${word%%=*}" in --sort|--sort-order) inbox_list=1 ;; esac
     fi
+    # Suppress incompatible modes and non-repeatable option names.
+    # A pending option can still receive value suggestions.
+    option="${word%%=*}"
+    case "$word" in
+      --sort=none) unsorted=1 ;;
+      --sort-order|--sort-order=*) direction=1 ;;
+      --dry-run|-n) blocked+=" --task-output-version" ;;
+      --plain|--ids-only) blocked+=" --task-output-version --json --ndjson --plain --ids-only" ;;
+      --json|--ndjson) blocked+=" --json --ndjson --plain --ids-only" ;;
+      --task-output-version|--task-output-version=*) blocked+=" --plain --ids-only --dry-run -n" ;;
+      --verbose|-v) blocked+=" --quiet -q" ;;
+      --quiet|-q) blocked+=" --verbose -v" ;;
+    esac
+    case "$option" in
+      --profile|--config|--base-url|--progress-jsonl) blocked+=" $option" ;;
+      --context-project|--context-label) ;;
+      --label)
+        case "$route" in "task list"|upcoming) blocked+=" --label" ;; esac ;;
+      *) if [[ " $options " == *" $option "* ]]; then blocked+=" $option"; fi ;;
+    esac
     case "$word" in
       --*=*) continue ;;
       --)
@@ -180,13 +202,31 @@ _todoist() {
       route="${route:+$route }$word"
     else
       operands=1
+      if [[ "$route" == view ]]; then view_url="$word"; fi
     fi
   done
 
   # Apply task output eligibility to both the flag and its values.
-  if [[ -n "$globals" ]]; then
+  if [[ -n "$globals" && "$blocked " != *" --task-output-version "* ]]; then
     case "$route" in
-      ""|help|today|upcoming|completed|add|inbox|"inbox add"|view|task|filter|"filter show"|"task list"|"task view"|"task add"|"task update"|"task reschedule")
+      view)
+        # Match task-producing Todoist links without fetching the URL.
+        local base="${view_url%%[?#]*}"
+        # Keep nocasematch and BASH_REMATCH private to this URL check.
+        if (( ! operands )) || (
+          local host="${base%%/app/*}" resource="${base#*/app/}"
+          local todoist_host='^https?://(www[.])?app[.]todoist[.]com(:[0-9]+)?$'
+          [[ "$base" == */app/* ]] || exit 1
+          case "${resource%/}" in
+            inbox|today|upcoming|completed) ;;
+            *)
+              shopt -s nocasematch
+              [[ "$resource" =~ ^(task|filter|label)/[^/]+ ]] || exit 1 ;;
+          esac
+          shopt -s nocasematch
+          [[ "$host" =~ $todoist_host ]]
+        ); then globals+=" --task-output-version"; fi ;;
+      ""|help|today|upcoming|completed|add|inbox|"inbox add"|task|filter|"filter show"|"task list"|"task view"|"task add"|"task update"|"task reschedule")
         globals+=" --task-output-version" ;;
     esac
   fi
@@ -224,8 +264,10 @@ _todoist() {
         fi
         return 0 ;;
       --reference) candidates="true false" ;;
-      --sort) candidates="due deadline priority added updated completed content order none" ;;
-      --sort-order) candidates="asc desc" ;;
+      --sort)
+        candidates="due deadline priority added updated completed content order"
+        if (( ! direction )); then candidates+=" none"; fi ;;
+      --sort-order) if (( ! unsorted )); then candidates="asc desc"; fi ;;
       --completed-by) candidates="completion due" ;;
       --priority)
         candidates="1 2 3 4"
@@ -284,6 +326,8 @@ _todoist() {
   # Only static, space-separated words are candidates. Never evaluate input.
   local IFS=' '
   for word in $candidates; do
+    if [[ "$blocked " == *" $word "* ]]; then continue; fi
+    if (( unsorted )) && [[ "$word" == --sort-order ]]; then continue; fi
     if [[ "$word" == "$cur"* ]]; then COMPREPLY+=("$prefix$word"); fi
   done
   return 0
