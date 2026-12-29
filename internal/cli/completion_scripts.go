@@ -566,16 +566,17 @@ local option_name
 local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
-local -i command_words=0
+local -i command_words=0 preview=0 scanning_globals=1
 local destination editing_flag= next_argument=
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
   case $word in
-    --) if (( command_words >= 2 )); then break; fi ;;
+    --) scanning_globals=0; if (( command_words >= 2 )); then break; fi ;;
+    --dry-run|-n) if (( scanning_globals )); then preview=1; fi ;;
     --out|-out|--out=*|-out=*)
       if [[ $word == *=* ]]; then destination=${word#*=}
       else (( ++i )); destination=${(Q)words[i]}; fi
-      if [[ -n $destination && $destination != - ]]; then has_export=1; break; fi ;;
+      if [[ -n $destination && $destination != - ]]; then has_export=1; fi ;;
     --profile|--config|--base-url|--timeout|--task-output-version) (( ++i )) ;;
     --progress-jsonl) if [[ ${(Q)words[i+1]} != -* ]]; then (( ++i )); fi ;;
     -?*)
@@ -783,6 +784,15 @@ local -i dry_run=${leading[(I)--dry-run]} local_write=0
 case $route in
   planner|'agent planner'|'agent plan'|'profile use'|'profile remove'|'auth login'|'auth logout'|'auth migrate'|'auth repair') local_write=1 ;;
 esac
+# Local writes and agent plan exports can happen before a preview.
+# Do not complete even global options that change the target or confirm it.
+if (( (preview || dry_run) && ! help_flag && ! topic )); then
+  if (( local_write )); then return 1; fi
+  case $route in
+    'agent run') if (( has_export )); then return 1; fi ;;
+    'completion install'|'completion uninstall'|'skill '*) return 1 ;;
+  esac
+fi
 local -i check_view=0
 local -a operands
 local operand_name=target
@@ -1149,7 +1159,10 @@ if (( trailing_help >= 0 )); then help_flag=$trailing_help; fi
 # Local writes have no preview. A manually entered command must not
 # invite settings or credential changes under a leading or trailing dry run.
 if (( before_command )); then switches=(); valued=(); fi
-if (( (local_write && dry_run) || ($#operands && blocked_operand && ! help_flag && ! topic) )); then
+if (( dry_run && ! help_flag && ! topic )); then
+  if (( local_write || $#operands )) || [[ $route == 'agent run' && $has_export == 1 ]]; then return 1; fi
+fi
+if (( $#operands && blocked_operand && ! help_flag && ! topic )); then
   switches=()
   valued=()
   if (( ! globals && local_help )); then switches=(--help -h); fi
