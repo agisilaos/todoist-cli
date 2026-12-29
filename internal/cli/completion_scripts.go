@@ -37,7 +37,7 @@ _todoist() {
   done
 
   local cur="${tokens[end]}" route="" pending="" word
-  local children options switches operands=0 inbox_list=0 literal=0
+  local children options switches operands=0 inbox_list=0 literal=0 flags_only=0
   local unsorted=0 direction=0 view_url="" blocked="" option selected=" "
   local ids_only=0 versioned=0 dry_run=0 force=0 no_input=0 help_flag=0 help_topic=0
   local globals="--help -h --version --quiet -q --quiet-json --verbose -v --accessible --json --plain --ndjson --no-color --timeout --config --profile --fuzzy --no-fuzzy --progress-jsonl --base-url"
@@ -231,7 +231,10 @@ _todoist() {
         ;;
       -?*)
         # Progress output defaults to stderr if the next token is an option.
-        if [[ "$word" == --progress-jsonl && "${tokens[i+1]}" == -* ]]; then continue; fi
+        if [[ "$word" == --progress-jsonl ]]; then
+          if (( i+1 == end )) && [[ -z "$cur" ]]; then flags_only=1; continue; fi
+          if [[ "${tokens[i+1]}" == -* ]]; then continue; fi
+        fi
         if [[ " $options $global_values " == *" $word "* ]]; then pending="$word"; fi
         continue
         ;;
@@ -284,7 +287,7 @@ _todoist() {
       if [[ "$selected" == *" --completed "* ]]; then
         conflict+=" --preset --label --id --all-projects"
       else
-        exclusive=("--filter --preset")
+        exclusive=("--filter --preset" "--completed --preset" "--completed --label" "--completed --id" "--completed --all-projects")
         for option in --project --section --parent --label --id; do
           exclusive+=("--filter $option" "--preset $option")
         done
@@ -330,7 +333,9 @@ _todoist() {
           local host="${base%%/app/*}" resource="${base#*/app/}"
           local todoist_host='^https?://(www[.])?app[.]todoist[.]com(:[0-9]+)?$'
           [[ "$base" == */app/* ]] || exit 1
-          case "${resource%/}" in
+          while [[ "$host" == */ ]]; do host="${host%/}"; done
+          while [[ "$resource" == */ ]]; do resource="${resource%/}"; done
+          case "$resource" in
             inbox|today|upcoming|completed) ;;
             *)
               shopt -s nocasematch
@@ -457,9 +462,11 @@ _todoist() {
         ""|help|today|upcoming|completed|activity|inbox|task|project|section|label|comment|filter|workspace|reminder|notification|\
         "task list"|"project list"|"section list"|"label list"|"comment list"|"filter list"|"workspace list"|"reminder list"|"notification list"|"project collaborators"|"filter show")
           globals+=" --ids-only" ;;
+        *) if (( help_topic || help_flag )); then globals+=" --ids-only"; fi ;;
       esac
     fi
     if [[ -z "$route" ]] && (( help_topic || help_flag )); then children+=" examples"; fi
+    if (( flags_only )); then children=""; fi
     candidates="$children $switches $options $globals"
   fi
   # Readline supplies the surrounding quotes for static candidates.

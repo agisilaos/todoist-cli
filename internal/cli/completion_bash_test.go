@@ -324,12 +324,20 @@ done
 	}
 }
 
+func TestBashOptionalProgressPath(t *testing.T) {
+	queries := [][]string{{"agent", "run", "--progress-jsonl", ""}, {"task", "--progress-jsonl", ""}}
+	replies := bashReplies(t, queries)
+	if !slices.Contains(replies[0], "--policy") || !slices.Contains(replies[1], "--json") || slices.Contains(replies[1], "list") {
+		t.Errorf("unexpected progress suggestions: %v", replies)
+	}
+}
+
 func TestBashViewTaskOutputVersion(t *testing.T) {
 	var queries [][]string
 	for _, path := range []string{"task/title-123", "project/home-123", "filter/work-123", "label/home-456", "settings", "activity", "today", "completed", "inbox", "upcoming", "task/"} {
 		queries = append(queries, []string{"view", "https://app.todoist.com/app/" + path + "?x=1#anchor", "--task-o"})
 	}
-	for _, link := range []string{"https://example.org/app/task/123", "http://www.app.todoist.com:8080/app/task/123/trailing", "https://APP.TODOIST.COM/app/filter/abc/", "https://app.todoist.com/app/task//", "https://app.todoist.com/app/upcoming/", "https://app.todoist.com/app/PROJECT/p1"} {
+	for _, link := range []string{"https://app.todoist.com/app/today//", "https://app.todoist.com///app/inbox///", "https://example.org/app/task/123", "http://www.app.todoist.com:8080/app/task/123/trailing", "https://APP.TODOIST.COM/app/filter/abc/", "https://app.todoist.com/app/task//", "https://app.todoist.com/app/upcoming/", "https://app.todoist.com/app/PROJECT/p1"} {
 		queries = append(queries, []string{"view", link, "--task-o"})
 	}
 	for i, got := range bashReplies(t, queries) {
@@ -344,6 +352,12 @@ func TestBashConflictingSelectors(t *testing.T) {
 		words []string
 		want  string
 	}{
+		{[]string{"task", "add", "--help", "--ids"}, "--ids-only"},
+		{[]string{"help", "task", "add", "--ids"}, "--ids-only"},
+		{[]string{"task", "list", "--label", "home", "--completed"}, "--completed-by"},
+		{[]string{"task", "list", "--id=1", "--completed"}, "--completed-by"},
+		{[]string{"task", "list", "--all-projects", "--completed"}, "--completed-by"},
+		{[]string{"task", "list", "--preset", "today", "--completed"}, "--completed-by"},
 		{[]string{"agent", "run", "--plan", "plan.json", "--ins"}, ""},
 		{[]string{"agent", "run", "do", "something", "--plan"}, "--planner --plan-version"},
 		{[]string{"agent", "apply", "organize", "--pla"}, "--planner --plan-version --plain"},
