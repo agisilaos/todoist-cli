@@ -617,7 +617,7 @@ if (( CURRENT > 1 && CURRENT < $#words )); then
     esac
     editing_flag=$word
     next_argument=${(Q)words[CURRENT+1]}
-    if [[ $next_argument != -?* || $next_argument == -[0-9]* || $next_argument == -- ]]; then separate_value=1; fi
+    separate_value=1
   fi
   if [[ $word == -* ]] || (( start < CURRENT )); then
     while (( stop < $#words )); do
@@ -879,7 +879,7 @@ if (( globals )); then
   specs+=(--help -h --version --quiet -q --quiet-json --verbose -v --accessible
           --json --plain --ndjson --no-color --fuzzy --no-fuzzy
           '--timeout=:timeout:' '--config=:configuration:_files' '--profile=:profile:'
-          '--base-url=:URL:' '--progress-jsonl=::progress log:_files')
+          '--base-url=:URL:' '--progress-jsonl=::progress log:_path_files -/')
   [[ $route == review ]] || specs+=(--no-input)
   case $route in
     review) specs+=(--dry-run -n) ;;
@@ -1126,7 +1126,7 @@ for (( i=2; i<CURRENT; ++i )); do
       (( globals )) || continue
       if [[ $words[i+1] != -* ]]; then
         if (( i+1 == CURRENT )); then
-          _files
+          _path_files -/
           return
         fi
         (( ++i ))
@@ -1261,7 +1261,10 @@ for flag in "${valued[@]}"; do
     --type) if [[ $route == activity ]]; then action='(task comment project)'; fi ;;
     --scope) action='(local global)' ;;
     --credential-store) action='(native file)' ;;
-    --path) action='_path_files -/' ;;
+    --path)
+      if [[ $route != 'skill '* || $PREFIX == /* || $PREFIX == --path=/* ]]; then
+        action='_path_files -/'
+      fi ;;
     --out)
       if [[ $route == 'agent run' ]] && (( dry_run )); then continue; fi
       # Review rejects existing files and agent exports can overwrite them.
@@ -1279,7 +1282,13 @@ for flag in "${valued[@]}"; do
       fi ;;
     --on-error) action='(fail continue)' ;;
   esac
-  specs+=("$repeatable$flag=:${flag#--}:$action")
+  # Empty values can select default paths or clear fields. Require a value
+  # after Tab, while still parsing an equals sign supplied by the user.
+  if [[ ( $flag == --path || $route == 'task update' ) && $PREFIX != "$flag"=* && $separate_value == 0 && ${words[(I)$flag=*]} == 0 ]]; then
+    specs+=("$repeatable$flag:${flag#--}:$action")
+  else
+    specs+=("$repeatable$flag=:${flag#--}:$action")
+  fi
 done
 # Native exclusion lists retain option parsing even when a flag is no
 # longer a valid suggestion. Overlapping groups express pairwise conflicts.
@@ -1317,13 +1326,16 @@ esac
 local group
 local -aU exclude
 for (( i=1; i<=$#specs; ++i )); do
-  flag=${specs[i]%%[=\[]*}
+  flag=${specs[i]%%[=:\[]*}
   flag=${flag#\*}
   # A following word might be the target of an update, uninstall or
   # export. Never turn it into an option value by completing a prefix.
   if (( separate_value )) && [[ $flag == "$editing_flag"* && $specs[i] == *=* && $specs[i] != *'=-'* ]]; then
-    specs[i]=''
-    continue
+    # Read-only list filters can safely precede another long option.
+    if [[ $route != 'task list' || $next_argument != --?* || ${valued[(Ie)$flag]} == 0 ]]; then
+      specs[i]=''
+      continue
+    fi
   fi
   exclude=()
   for group in "${groups[@]}"; do
