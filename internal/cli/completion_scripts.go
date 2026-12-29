@@ -338,7 +338,9 @@ _todoist() {
     case "$route" in
       view)
         # Match task-producing Todoist links without fetching the URL.
-        local base="${view_url%%[?#]*}"
+        local base="${view_url#"${view_url%%[![:space:]]*}"}"
+        base="${base%"${base##*[![:space:]]}"}"
+        base="${base%%[?#]*}"
         # Keep nocasematch and BASH_REMATCH private to this URL check.
         if (( ! operands )) || (
           local host="${base%%/app/*}" resource="${base#*/app/}"
@@ -350,7 +352,7 @@ _todoist() {
             inbox|today|upcoming|completed) ;;
             *)
               shopt -s nocasematch
-              [[ "$resource" =~ ^(task|filter|label)/[^/]+ ]] || exit 1 ;;
+              [[ "$resource" =~ ^[[:space:]]*(task|filter|label)[[:space:]]*/[[:space:]]*[^/[:space:]] ]] || exit 1 ;;
           esac
           shopt -s nocasematch
           [[ "$host" =~ $todoist_host ]]

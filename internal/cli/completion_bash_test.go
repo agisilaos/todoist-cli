@@ -333,11 +333,16 @@ func TestBashOptionalProgressPath(t *testing.T) {
 }
 
 func TestBashViewTaskOutputVersion(t *testing.T) {
+	for _, got := range bashReplies(t, [][]string{{"view", "' https://app.todoist.com/app/task/123 '", "--task-o"}, {"view", `" https://app.todoist.com/app/today "`, "--task-o"}}) {
+		if !slices.Contains(got, "--task-output-version") {
+			t.Errorf("quoted URL with surrounding spaces: %v", got)
+		}
+	}
 	var queries [][]string
-	for _, path := range []string{"task/title-123", "project/home-123", "filter/work-123", "label/home-456", "settings", "activity", "today", "completed", "inbox", "upcoming", "task/"} {
+	for _, path := range []string{"task/title-123", " task /123", "task/  /extra", "project/home-123", "filter/work-123", "label/home-456", "settings", "activity", "today", "completed", "inbox", "upcoming", "task/"} {
 		queries = append(queries, []string{"view", "https://app.todoist.com/app/" + path + "?x=1#anchor", "--task-o"})
 	}
-	for _, link := range []string{"https://app.todoist.com/app/today//", "https://app.todoist.com///app/inbox///", "https://example.org/app/task/123", "http://www.app.todoist.com:8080/app/task/123/trailing", "https://APP.TODOIST.COM/app/filter/abc/", "https://app.todoist.com/app/task//", "https://app.todoist.com/app/upcoming/", "https://app.todoist.com/app/PROJECT/p1"} {
+	for _, link := range []string{" https://app.todoist.com/app/task/123 ", "\thttps://app.todoist.com/app/today  ", "https://app.todoist.com/app/today//", "https://app.todoist.com///app/inbox///", "https://example.org/app/task/123", "http://www.app.todoist.com:8080/app/task/123/trailing", "https://APP.TODOIST.COM/app/filter/abc/", "https://app.todoist.com/app/task//", "https://app.todoist.com/app/upcoming/", "https://app.todoist.com/app/PROJECT/p1"} {
 		queries = append(queries, []string{"view", link, "--task-o"})
 	}
 	for i, got := range bashReplies(t, queries) {
