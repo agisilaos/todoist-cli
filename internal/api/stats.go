@@ -102,7 +102,7 @@ func parseProductivityStats(raw map[string]any) ProductivityStats {
 	goals := mapAny(raw["goals"])
 	out := ProductivityStats{
 		Karma:           intAny(raw["karma"]),
-		KarmaTrend:      strings.TrimSpace(fmt.Sprintf("%v", raw["karma_trend"])),
+		KarmaTrend:      statsText(raw["karma_trend"]),
 		KarmaLastUpdate: int64Any(raw["karma_last_update"]),
 		CompletedCount:  intAny(raw["completed_count"]),
 		Goals: StatsGoals{
@@ -123,7 +123,7 @@ func parseProductivityStats(raw map[string]any) ProductivityStats {
 			continue
 		}
 		out.DaysItems = append(out.DaysItems, StatsDayItem{
-			Date:           strings.TrimSpace(fmt.Sprintf("%v", m["date"])),
+			Date:           statsText(m["date"]),
 			TotalCompleted: intAny(m["total_completed"]),
 		})
 	}
@@ -133,12 +133,22 @@ func parseProductivityStats(raw map[string]any) ProductivityStats {
 			continue
 		}
 		out.WeekItems = append(out.WeekItems, StatsWeekItem{
-			From:           strings.TrimSpace(fmt.Sprintf("%v", m["from"])),
-			To:             strings.TrimSpace(fmt.Sprintf("%v", m["to"])),
+			From:           statsText(m["from"]),
+			To:             statsText(m["to"]),
 			TotalCompleted: intAny(m["total_completed"]),
 		})
 	}
 	return out
+}
+
+func statsText(value any) string {
+	if value == nil {
+		return ""
+	}
+	if s, ok := value.(string); ok {
+		return strings.TrimSpace(s)
+	}
+	return strings.TrimSpace(fmt.Sprint(value))
 }
 
 func parseStatsStreak(v any) StatsStreak {
@@ -148,8 +158,8 @@ func parseStatsStreak(v any) StatsStreak {
 	}
 	return StatsStreak{
 		Count: intAny(m["count"]),
-		Start: strings.TrimSpace(fmt.Sprintf("%v", m["start"])),
-		End:   strings.TrimSpace(fmt.Sprintf("%v", m["end"])),
+		Start: statsText(m["start"]),
+		End:   statsText(m["end"]),
 	}
 }
 

@@ -202,6 +202,9 @@ func writeError(ctx *Context, err error) {
 			"error": safeErrorText(ctx, err),
 			"meta":  meta,
 		}
+		if errors.Is(err, errStdout) {
+			payload["code"] = "OUTPUT_WRITE_FAILED"
+		}
 		var authorizationErr *authorization.Error
 		if errors.As(err, &authorizationErr) {
 			payload["code"] = authorizationErr.Code

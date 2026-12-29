@@ -142,8 +142,14 @@ func ExecuteWithEnvironment(args []string, stdout, stderr io.Writer, env Environ
 		printRootHelp(stderr)
 		return exitUsage
 	}
+	out := &stdoutWriter{reportWriter{dest: stdout}}
 	if opts.Version {
-		fmt.Fprintf(stdout, "todoist %s (%s) %s\n", Version, Commit, Date)
+		fmt.Fprintf(out, "todoist %s (%s) %s\n", Version, Commit, Date)
+		if out.err != nil {
+			ctx := &Context{Stderr: stderr, Global: opts, Mode: skillErrorMode(opts)}
+			writeError(ctx, errStdout)
+			return exitError
+		}
 		return exitOK
 	}
 	mode, err := output.DetectMode(opts.JSON, opts.Plain, opts.NDJSON, opts.IDsOnly, isTTYFile(stdout))
@@ -163,7 +169,7 @@ func ExecuteWithEnvironment(args []string, stdout, stderr io.Writer, env Environ
 	ctx := &Context{
 		local:            env.local,
 		OperationContext: env.OperationContext,
-		Stdout:           stdout,
+		Stdout:           out,
 		Stderr:           stderr,
 		Stdin:            env.Stdin,
 		Global:           opts,
@@ -171,6 +177,18 @@ func ExecuteWithEnvironment(args []string, stdout, stderr io.Writer, env Environ
 		Now:              env.Now,
 		Getenv:           env.Getenv,
 	}
+	code := executeParsed(ctx, rest)
+	// Some human receipts are written after changes have already taken effect.
+	// Keep any primary failure and avoid echoing potentially sensitive writer errors.
+	if code == exitOK && out.err != nil {
+		writeError(ctx, errStdout)
+		return exitError
+	}
+	return code
+}
+
+func executeParsed(ctx *Context, rest []string) int {
+	opts := ctx.Global
 	if opts.IDsOnly && !idsOnlyEligible(rest, opts.Help) {
 		idsErr := fmt.Errorf("--ids-only is only supported by stable-ID list commands (see 'todoist schema --name ids_only')")
 		if len(rest) > 0 && rest[0] == "skill" {
@@ -209,7 +227,7 @@ func ExecuteWithEnvironment(args []string, stdout, stderr io.Writer, env Environ
 	if opts.DryRun && len(rest) > 1 && rest[0] == "completion" && (rest[1] == "install" || rest[1] == "uninstall") {
 		return dispatch(ctx, rest)
 	}
-	sink, err := newProgressSink(opts.ProgressJSONL, stderr)
+	sink, err := newProgressSink(opts.ProgressJSONL, ctx.Stderr)
 	if err != nil {
 		writeError(ctx, fmt.Errorf("open progress log: %w", err))
 		return exitError
@@ -224,8 +242,7 @@ func ExecuteWithEnvironment(args []string, stdout, stderr io.Writer, env Environ
 		ctx.ConfigErr = err
 	}
 
-	code := dispatch(ctx, rest)
-	return code
+	return dispatch(ctx, rest)
 }
 
 type repeatedGlobalOption string

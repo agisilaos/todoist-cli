@@ -91,3 +91,16 @@ func TestUpdateGoalsBuildsSyncCommand(t *testing.T) {
 		t.Fatalf("UpdateGoals: %v", err)
 	}
 }
+
+func TestMissingStatsTextIsEmpty(t *testing.T) {
+	raw := map[string]any{
+		"karma_trend": nil,
+		"days_items":  []any{map[string]any{"total_completed": 2}},
+		"week_items":  []any{map[string]any{"from": nil, "total_completed": 5}},
+		"goals":       map[string]any{"current_daily_streak": map[string]any{"count": 3, "end": nil}},
+	}
+	got := parseProductivityStats(raw)
+	if got.KarmaTrend != "" || got.DaysItems[0] != (StatsDayItem{TotalCompleted: 2}) || got.WeekItems[0] != (StatsWeekItem{TotalCompleted: 5}) || got.Goals.CurrentDailyStreak != (StatsStreak{Count: 3}) {
+		t.Fatalf("%+v", got)
+	}
+}

@@ -571,6 +571,11 @@ the corresponding inputs are absent.
 
 ## Errors
 
+- If stdout fails on an otherwise successful command, the CLI exits 1. A lost
+  receipt can follow a completed mutation. Verify the result before retrying.
+  The generic JSON diagnostic uses `OUTPUT_WRITE_FAILED`. Existing command
+  failures and specialized error codes take precedence.
+
 - Human errors include `request_id` when available.
 - JSON errors retain `{"error":"...", "meta":{"request_id":"..."}}`. Authorization failures additionally expose a stable `code` and safe `details` containing profile, source, and authorization; they exit 3 and remain on stderr. `--json --quiet-json` compacts the same payload.
 - `READ_ONLY`: `Todoist mutation blocked: the active credential is read-only.`
