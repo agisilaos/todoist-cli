@@ -809,7 +809,7 @@ local operand=''
 for flag in "${switches[@]}"; do switch_names+=("${flag%%[=\[]*}"); done
 required=("${valued[@]}")
 if (( globals )); then required+=(--config --profile --timeout --base-url --task-output-version); fi
-local -i unsorted=0 direction=0 position=1 completed_mode=0 j
+local -i unsorted=0 direction=0 position=1 completed_mode=0 blank_filter=0 j
 for (( i=2; i<CURRENT; ++i )); do
   word=$words[i]
   if [[ $word == -[^-]* ]]; then
@@ -819,16 +819,11 @@ for (( i=2; i<CURRENT; ++i )); do
       words[i]=$word
     fi
   fi
-  # PlanList trims a blank filter before considering presets.
+  # A blank filter does not select a mode, but still occupies its flag.
   if [[ $route == 'task list' && ${word%%=*} == --filter ]]; then
     local filter_value=${word#*=}
     if [[ $word == --filter ]]; then filter_value=$words[i+1]; fi
-    if [[ $filter_value != *[^[:space:]]* && ( $word == *=* || i+1 -lt CURRENT ) ]]; then
-      if [[ $word == --filter ]]; then words[i+1]=(); (( --CURRENT )); fi
-      words[i]=()
-      (( --CURRENT, --i ))
-      continue
-    fi
+    if [[ $filter_value != *[^[:space:]]* ]]; then blank_filter=1; fi
   fi
   # Go boolean assignments have the same effect as a bare switch when true.
   flag=${word%%=*}
@@ -857,7 +852,13 @@ for (( i=2; i<CURRENT; ++i )); do
       fi
       return 1 ;;
     --progress-jsonl)
-      if [[ $words[i+1] != -* ]]; then (( ++i )); fi ;;
+      if [[ $words[i+1] != -* ]]; then
+        if (( i+1 == CURRENT )); then
+          _files
+          return
+        fi
+        (( ++i ))
+      fi ;;
     --completed) completed_mode=1 ;;
     --completed=*) completed_mode=0 ;;
     -?*) ;;
@@ -964,10 +965,11 @@ groups=('--json --plain --ndjson --ids-only' '--quiet -q --verbose -v'
         '--task-output-version --plain --ids-only' '--task-output-version --dry-run -n')
 case $route in
   'task list')
-    groups+=('--preset --filter --all-projects')
+    groups+=('--preset --all-projects')
+    if (( ! blank_filter )); then groups+=('--preset --filter --all-projects'); fi
     for flag in --project --section --parent --label --id; do
       groups+=("--preset --all-projects $flag")
-      if (( ! completed_mode )); then groups+=("--filter $flag"); fi
+      if (( ! completed_mode && ! blank_filter )); then groups+=("--filter $flag"); fi
     done
     for flag in --completed --completed-by --since --until; do
       groups+=("$flag --preset --all-projects" "$flag --label" "$flag --id")
