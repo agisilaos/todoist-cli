@@ -1221,7 +1221,10 @@ for flag in "${valued[@]}"; do
     --path)
       if [[ $route == 'skill '* ]]; then action='_files -/'
       else action='_files'; fi ;;
-    --out|--plan) action='_files' ;;
+    --out)
+      if [[ $route == 'agent run' ]] && (( dry_run )); then continue; fi
+      action='_files' ;;
+    --plan) action='_files' ;;
     --time-format) action='(12 12h 24 24h)' ;;
     --date-format) action='(us mm-dd-yyyy mdy intl dd-mm-yyyy dmy)' ;;
     --start-day|--next-week) action='(monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun)' ;;
@@ -1269,14 +1272,16 @@ case $route in
              '--clear-description --description' '--clear-labels --label'
              '--clear-deadline --deadline' '--clear-assignee --assignee') ;;
 esac
+if [[ $route == 'agent run' ]]; then groups+=('--out --dry-run -n'); fi
 local group
 local -aU exclude
 for (( i=1; i<=$#specs; ++i )); do
   flag=${specs[i]%%[=\[]*}
   flag=${flag#\*}
   if (( separate_value )) && [[ $flag == "$editing_flag"* && $specs[i] != *'=-'* ]]; then
-    # A partial --path must not consume a shell name or skill target.
-    if [[ $flag == --path ]] && (( ${operands[(Ie)$next_argument]} )); then specs[i]=''; continue; fi
+    # A value-taking option can consume the target and turn a scoped
+    # uninstall into an uninstall of every shell. Leave that slot alone.
+    if (( $#operands )) && [[ $specs[i] == *=* ]]; then specs[i]=''; continue; fi
     specs[i]=${specs[i]/=/}
   fi
   exclude=()
