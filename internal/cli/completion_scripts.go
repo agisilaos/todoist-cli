@@ -558,6 +558,25 @@ local route='' children='' word flag action repeatable
 local -i i slot=1 globals=1 topic=0 versioned=0
 local -a leading
 local -i help_flag=0 ids_help=0
+# For mid-line option edits, present the rest of the invocation to the
+# parser first. Keep a value with its flag and never move past a delimiter.
+# Only the completion context changes, not the editor buffer.
+if (( CURRENT > 1 && CURRENT < $#words )); then
+  local -i start=$CURRENT stop=$CURRENT
+  local previous=${(Q)words[CURRENT-1]}
+  case $previous in
+    --sort|--sort-order|--preset|--priority|--duration-unit|--completed-by|--visibility|--scope|--credential-store|--on-error|--type|--name)
+      (( --start )) ;;
+  esac
+  if [[ $words[CURRENT] == -* ]] || (( start < CURRENT )); then
+    while (( stop < $#words )) && [[ ${(Q)words[stop+1]} != -- ]]; do (( ++stop )); done
+    if (( stop > CURRENT )); then
+      local -a editing=("${(@)words[start,CURRENT]}")
+      words[start,stop]=("${(@)words[CURRENT+1,stop]}" "${editing[@]}")
+      CURRENT=$stop
+    fi
+  fi
+fi
 # Match the literal arguments seen by Go without evaluating expansions.
 # Leave the cursor word intact for Zsh's own quoting and insertion logic.
 for (( i=2; i<CURRENT; ++i )); do
@@ -647,15 +666,21 @@ done
 # Mid-line edits must respect modes to the right of the cursor too.
 # Skip values belonging to global options and local write operations.
 local following=''
+local -i trailing_help=-1 trailing_boundary=0
 if (( globals )); then
   for (( i=CURRENT+1; i<=$#words; ++i )); do
     word=${(Q)words[i]}
     case $word in
-      --) break ;;
+      --) trailing_boundary=1; break ;;
       --profile|--config|--base-url|--timeout|--cmd|--path|--scope|--credential-store|--client-id|\
       --oauth-authorize-url|--oauth-token-url|--oauth-device-url|--oauth-listen|--oauth-redirect-uri)
         (( ++i )) ;;
       --progress-jsonl) if [[ $words[i+1] != -* ]]; then (( ++i )); fi ;;
+      -h|--help|-h=*|--help=*)
+        case $word in
+          -h|--help|*=true|*=True|*=TRUE|*=1|*=t|*=T) trailing_help=1 ;;
+          *) trailing_help=0 ;;
+        esac ;;
       --task-output-version) versioned=1; (( ++i )) ;;
       --task-output-version=*) versioned=1 ;;
       -n|--dry-run) leading+=(--dry-run) ;;
@@ -666,6 +691,7 @@ if (( globals )); then
     esac
   done
 fi
+if (( trailing_help >= 0 )); then help_flag=$trailing_help; fi
 local -i dry_run=${leading[(I)--dry-run]} local_write=0
 case $route in
   planner|'agent planner'|'profile use'|'profile remove'|'auth login'|'auth logout'|'auth migrate'|'auth repair') local_write=1 ;;
@@ -745,7 +771,10 @@ if (( globals )); then
     completion|'completion install'|'completion uninstall') specs+=(--force -f) ;;
     *)
       specs+=(--force -f)
-      if (( ! local_write )); then specs+=(--dry-run -n); fi ;;
+      # A command beyond a routing delimiter may still perform local writes.
+      if (( ! local_write )) && ! [[ $trailing_boundary == 1 && -n $children ]]; then
+        specs+=(--dry-run -n)
+      fi ;;
   esac
   case $route in
     ''|today|upcoming|completed|activity|inbox|task|project|section|label|comment|filter|workspace|reminder|notification|\
@@ -1002,6 +1031,7 @@ for (( i=2; i<CURRENT; ++i )); do
     if [[ $words[i] == -* ]]; then words[i]=value; fi
   fi
 done
+if (( trailing_help >= 0 )); then help_flag=$trailing_help; fi
 # Local writes have no preview. A manually entered command must not
 # invite settings or credential changes under a leading or trailing dry run.
 if (( (local_write && dry_run) || ($#operands && blocked_operand && ! help_flag && ! topic) )); then
