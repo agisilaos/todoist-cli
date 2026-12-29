@@ -4,15 +4,32 @@ package cli
 
 const bashCompletion = `# todoist completion
 _todoist() {
-  local cur="${COMP_WORDS[COMP_CWORD]}" route="" pending="" word i
-  local children options switches operands=0 joined=0 inbox_list=0
+  # Readline splits assignments and URLs. Only join adjacent fragments:
+  # --description= followed by a space is already a complete argument.
+  local -a tokens
+  local line="${COMP_LINE-}" part prev="" i end=-1
+  for ((i=0; i<=COMP_CWORD; i++)); do
+    part="${COMP_WORDS[i]}"
+    if (( end >= 0 )) && [[ "$part" == "=" || "$part" == ":" || "$prev" == "=" || "$prev" == ":" ]] &&
+       [[ -z "${COMP_LINE-}" || ( -n "$part" && "$line" == "$part"* ) ]]; then
+      tokens[end]+="$part"
+    else
+      end=$((end+1))
+      tokens[end]="$part"
+    fi
+    line="${line#*"$part"}"
+    prev="$part"
+  done
+
+  local cur="${tokens[end]}" route="" pending="" word
+  local children options switches operands=0 inbox_list=0
   local globals="--help -h --version --quiet -q --quiet-json --verbose -v --accessible --json --plain --ndjson --ids-only --task-output-version --no-color --no-input --timeout --config --profile --dry-run -n --force -f --fuzzy --no-fuzzy --progress-jsonl --base-url"
   local global_values="--timeout --config --profile --progress-jsonl --base-url --task-output-version"
   COMPREPLY=()
 
   # Walk only words before the cursor. A flag value can itself look like
   # a command, another flag or the end of options.
-  for ((i=1; i<=COMP_CWORD; i++)); do
+  for ((i=1; i<=end; i++)); do
     children="" options="" switches=""
     case "$route" in
       "inbox")
@@ -108,26 +125,22 @@ _todoist() {
       "today") options="--sort --sort-order" ;;
       "upcoming") switches="--wide"; options="--days --project --label --sort --truncate-width --sort-order" ;;
     esac
-    if (( i == COMP_CWORD )); then break; fi
-    word="${COMP_WORDS[i]}"
-    # A local sort selects the listing form of inbox, which has no children.
-    if [[ "$route" == inbox && -z "$pending" ]]; then
-      case "${word%%=*}" in --sort|--sort-order|-sort|-sort-order) inbox_list=1 ;; esac
-    fi
-    if [[ -n "$pending" || "$word" == --*=* ]]; then
-      # Readline also splits URLs, ports and embedded assignments. Keep
-      # their remaining fragments out of the command path.
-      while (( i+1 < COMP_CWORD )); do
-        case "${COMP_WORDS[i+1]}" in
-          :|=) i=$((i+2)) ;;
-          *) break ;;
-        esac
-      done
-      if (( i >= COMP_CWORD )); then return 0; fi
+    if (( i == end )); then break; fi
+    word="${tokens[i]}"
+    if [[ -n "$pending" ]]; then
       pending=""
       continue
     fi
+    # Go accepts single-dash spellings of local flags.
+    if [[ "$word" == -[!-]* && " $options $switches " == *" -${word%%=*} "* ]]; then
+      word="-$word"
+    fi
+    # A local sort selects the listing form of inbox, which has no children.
+    if [[ "$route" == inbox ]]; then
+      case "${word%%=*}" in --sort|--sort-order) inbox_list=1 ;; esac
+    fi
     case "$word" in
+      --*=*) continue ;;
       --)
         # Before a subcommand only global parsing ends. At a leaf the
         # remaining words are literal operands.
@@ -137,19 +150,8 @@ _todoist() {
         ;;
       -*)
         # Progress output defaults to stderr if the next token is an option.
-        if [[ "$word" == --progress-jsonl && "${COMP_WORDS[i+1]}" == -* ]]; then continue; fi
-        # Readline normally splits --name=value into three words.
-        if [[ "${COMP_WORDS[i+1]}" == "=" ]]; then
-          pending="$word"
-          if (( i+1 == COMP_CWORD )); then
-            cur=""
-          else
-            i=$((i+1))
-          fi
-          joined=1
-        elif [[ " $options $global_values " == *" $word "* ]]; then
-          pending="$word"
-        fi
+        if [[ "$word" == --progress-jsonl && "${tokens[i+1]}" == -* ]]; then continue; fi
+        if [[ " $options $global_values " == *" $word "* ]]; then pending="$word"; fi
         continue
         ;;
     esac
@@ -166,13 +168,15 @@ _todoist() {
     fi
   done
 
-  # Some shells keep the flag and value in one word.
+  # Preserve the flag prefix only if Readline replaces the entire word.
   local prefix=""
-  if [[ -z "$pending" && "$cur" == --*=* ]]; then
+  if [[ -z "$pending" && "$cur" == -*=* ]]; then
     pending="${cur%%=*}"
     cur="${cur#*=}"
-    joined=1
     if [[ "$COMP_WORDBREAKS" != *"="* ]]; then prefix="$pending="; fi
+    if [[ "$pending" == -[!-]* && " $options $switches " == *" -$pending "* ]]; then
+      pending="-$pending"
+    fi
   fi
 
   local candidates=""
@@ -184,10 +188,19 @@ _todoist() {
       --credential-store) candidates="native file" ;;
       --path)
         if [[ "$route" == "skill "* ]]; then
-          while IFS= read -r word; do COMPREPLY+=("$prefix$word"); done < <(compgen -d -- "$cur")
+          # Search using the full directory, but Readline replaces only
+          # the fragment after the last word break.
+          local tail="$cur" kept
+          if [[ "$COMP_WORDBREAKS" == *":"* ]]; then tail="${tail##*:}"; fi
+          if [[ "$COMP_WORDBREAKS" == *"="* ]]; then tail="${tail##*=}"; fi
+          kept="${cur%"$tail"}"
+          if [[ -n "$kept" ]]; then prefix=""; fi
+          while IFS= read -r word; do
+            COMPREPLY+=("$prefix${word#"$kept"}")
+          done < <(compgen -d -- "$cur")
         fi
         return 0 ;;
-      --reference) if (( joined )); then candidates="true false"; fi ;;
+      --reference) candidates="true false" ;;
       --sort) candidates="due deadline priority added updated completed content order none" ;;
       --sort-order) candidates="asc desc" ;;
       --completed-by) candidates="completion due" ;;

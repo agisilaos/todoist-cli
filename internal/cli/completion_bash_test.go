@@ -15,9 +15,7 @@ import (
 	appsettings "github.com/agisilaos/todoist-cli/internal/app/settings"
 )
 
-// Run the actual script once per batch. Pass tokens as arguments so the shell
-// never parses an operand or a completion prefix as source.
-func bashReplies(t *testing.T, queries [][]string) [][]string {
+func runBashCompletion(t *testing.T, body string, params ...string) string {
 	t.Helper()
 	// Exercise the system Bash 3.2 on macOS even with Homebrew first on PATH.
 	shell := "bash"
@@ -28,26 +26,7 @@ func bashReplies(t *testing.T, queries [][]string) [][]string {
 	if err != nil {
 		t.Skip("bash unavailable")
 	}
-	script := filepath.Join(t.TempDir(), "todoist.bash")
-	if err := os.WriteFile(script, []byte(bashCompletion), 0600); err != nil {
-		t.Fatal(err)
-	}
-	args := []string{"--noprofile", "--norc", "-c", `
-source "$1" || exit 1
-shift
-while (( $# )); do
-  n=$1
-  shift
-  COMP_WORDS=(todoist "${@:1:n}")
-  COMP_CWORD=$n
-  _todoist || exit 1
-  printf '%s\n' "${COMPREPLY[*]}"
-  shift "$n"
-done`, "test", script}
-	for _, q := range queries {
-		args = append(args, strconv.Itoa(len(q)))
-		args = append(args, q...)
-	}
+	args := append([]string{"--noprofile", "--norc", "-c", bashCompletion + body, "test"}, params...)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bash, args...)
@@ -57,7 +36,29 @@ done`, "test", script}
 	if err != nil {
 		t.Fatalf("bash: %v: %s%s", err, output, diagnostics.String())
 	}
-	lines := strings.Split(strings.TrimSuffix(string(output), "\n"), "\n")
+	return string(output)
+}
+
+// Run the actual script once per batch. Pass tokens as arguments so the shell
+// never parses an operand or a completion prefix as source.
+func bashReplies(t *testing.T, queries [][]string) [][]string {
+	t.Helper()
+	var args []string
+	for _, q := range queries {
+		args = append(args, strconv.Itoa(len(q)))
+		args = append(args, q...)
+	}
+	output := runBashCompletion(t, `
+while (( $# )); do
+  n=$1
+  shift
+  COMP_WORDS=(todoist "${@:1:n}")
+  COMP_CWORD=$n
+  _todoist || exit 1
+  printf '%s\n' "${COMPREPLY[*]}"
+  shift "$n"
+done`, args...)
+	lines := strings.Split(strings.TrimSuffix(output, "\n"), "\n")
 	if len(lines) != len(queries) {
 		t.Fatalf("got %d replies for %d queries: %s", len(lines), len(queries), output)
 	}
@@ -176,6 +177,8 @@ func TestBashCommandTraversal(t *testing.T) {
 		{[]string{"inbox", "--sort", "=", "due", "--sort-o"}, "--sort-order"},
 		{[]string{"inbox", "--", "a"}, "add"},
 		{[]string{"inbox", "--profile", "--sort", "a"}, "add"},
+		{[]string{"task", "add", "-content", "--", "--pri"}, "--priority"},
+		{[]string{"task", "ls", "-sort", "pri"}, "priority"},
 		{[]string{"--profile", "task", "agent", "schedule", "p"}, "print"},
 		{[]string{"--config", "=", "config.json", "task", "--json", "show", "--sort", "pri"}, "priority"},
 		{[]string{"--profile=demo", "project", "create", "--work"}, "--workspace"},
@@ -198,5 +201,49 @@ func TestBashCommandTraversal(t *testing.T) {
 		if strings.Join(got, " ") != cases[i].want {
 			t.Errorf("%v got %q want %q", queries[i], got, cases[i].want)
 		}
+	}
+}
+
+func TestBashEmptyAssignment(t *testing.T) {
+	got := runBashCompletion(t, `
+COMP_LINE='todoist task update 123 --description= --pri'
+COMP_WORDS=(todoist task update 123 --description = --pri)
+COMP_CWORD=6
+_todoist
+printf '%s\n' "${COMPREPLY[*]}"
+COMP_LINE='todoist task update 123 --description= -- --pri'
+COMP_WORDS=(todoist task update 123 --description = -- --pri)
+COMP_CWORD=7
+_todoist
+printf '%s\n' "${COMPREPLY[*]}"
+`)
+	if got != "--priority\n\n" {
+		t.Fatalf("empty assignment: %q", got)
+	}
+}
+
+func TestBashSkillDirectoryWordBreaks(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a:b_dir", "a=b_dir"} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := runBashCompletion(t, `
+cd "$1" || exit 1
+for sep in : =; do
+  COMP_LINE="todoist skill install --path a${sep}b"
+  COMP_WORDS=(todoist skill install --path a "$sep" b)
+  COMP_CWORD=6
+  _todoist
+  printf '%s\n' "${COMPREPLY[*]}"
+  COMP_WORDS=(todoist skill install --path "a${sep}b")
+  COMP_CWORD=4
+  _todoist
+  printf '%s\n' "${COMPREPLY[*]}"
+done
+`, dir)
+	if got != strings.Repeat("b_dir\n", 4) {
+		t.Fatalf("expected only directory suffixes, got %q", got)
 	}
 }
