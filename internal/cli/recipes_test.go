@@ -28,13 +28,15 @@ var recipeReads = map[int]string{
 	14: "/tasks?project_id=200", 15: "/tasks?label=errands", 16: "/tasks/101",
 	17: "/tasks/completed/by_completion_date?since=2026-03-01&until=2026-03-07",
 	18: "/tasks/completed/by_due_date?since=2026-03-01&until=2026-03-07",
-	19: "/tasks/completed/by_completion_date?project_id=200",
+	19: "/tasks/completed/by_completion_date?project_id=200&since=2026-03-06&until=2026-03-07",
 	20: "/tasks/completed/by_completion_date",
 	21: "/activities?object_type=item&event_type=completed", 22: "/activities?object_type=note&parent_project_id=200",
 	23: "/activities?object_type=project&date_from=2026-03-01&date_to=2026-03-07", 24: "/activities?initiator_id=401&limit=10",
 	57: "/projects/archived", 58: "/projects/200/collaborators", 59: "/sections?project_id=200",
 	68: "/labels", 77: "/comments?task_id=101", 78: "/comments?project_id=200",
 }
+
+func recipeNow() time.Time { return time.Date(2026, 3, 7, 12, 0, 0, 0, time.UTC) }
 
 func recipeAPI(w http.ResponseWriter, r *http.Request, paginate bool) {
 	w.Header().Set("Content-Type", "application/json")
@@ -58,7 +60,7 @@ func recipeAPI(w http.ResponseWriter, r *http.Request, paginate bool) {
 		} else if paginate {
 			next = "more"
 		}
-		day := time.Now().UTC().Format(time.DateOnly)
+		day := recipeNow().Format(time.DateOnly)
 		row := map[string]any{"id": name, "content": name, "name": name, "event_type": name, "object_id": name, "due": map[string]string{"date": day}}
 		json.NewEncoder(w).Encode(map[string]any{key: []any{row}, "next_cursor": next})
 	}
@@ -133,9 +135,6 @@ func TestDocumentationRecipes(t *testing.T) {
 							t.Errorf("want %s, got %s", wantRead, r.URL)
 						}
 					}
-					if id == 19 && (q.Get("since") == "" || q.Get("until") == "") {
-						t.Error("missing relative history window")
-					}
 					if (id == 2 || id == 11) && q.Has("project_id") {
 						t.Error("unexpected project scope")
 					}
@@ -144,7 +143,7 @@ func TestDocumentationRecipes(t *testing.T) {
 			}))
 			defer server.Close()
 			t.Setenv("TODOIST_BASE_URL", server.URL)
-			code, out, stderr := executeAuthorization(t, config, append([]string{"--no-input"}, args...)...)
+			code, out, stderr := executeAuthorizationWithEnvironment(t, config, Environment{Now: recipeNow}, append([]string{"--no-input"}, args...)...)
 			if code != 0 {
 				t.Fatalf("exit %d: %s", code, stderr)
 			}
