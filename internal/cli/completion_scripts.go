@@ -39,7 +39,7 @@ _todoist() {
   local cur="${tokens[end]}" route="" pending="" word
   local children options switches operands=0 inbox_list=0 literal=0 flags_only=0
   local unsorted=0 direction=0 view_url="" blocked="" option selected=" "
-  local ids_only=0 versioned=0 dry_run=0 force=0 no_input=0 help_flag=0 help_topic=0
+  local ids_only=0 versioned=0 dry_run=0 force=0 no_input=0 help_flag=0 help_topic=0 ids_help=0
   local globals="--help -h --version --quiet -q --quiet-json --verbose -v --accessible --json --plain --ndjson --no-color --timeout --config --profile --fuzzy --no-fuzzy --progress-jsonl --base-url"
   local global_values="--timeout --config --profile --progress-jsonl --base-url --task-output-version"
   COMPREPLY=()
@@ -242,6 +242,10 @@ _todoist() {
     if [[ -n "$children" ]]; then
       if [[ "$word" == help && "$route" != "agent schedule" ]]; then
         help_topic=1
+        # ID eligibility is checked before group-local help dispatch.
+        case "$route" in
+          ""|inbox|task|project|section|label|comment|filter|workspace|reminder|notification) ids_help=1 ;;
+        esac
         continue
       fi
       case "$route $word" in
@@ -462,7 +466,7 @@ _todoist() {
         ""|help|today|upcoming|completed|activity|inbox|task|project|section|label|comment|filter|workspace|reminder|notification|\
         "task list"|"project list"|"section list"|"label list"|"comment list"|"filter list"|"workspace list"|"reminder list"|"notification list"|"project collaborators"|"filter show")
           globals+=" --ids-only" ;;
-        *) if (( help_topic || help_flag )); then globals+=" --ids-only"; fi ;;
+        *) if (( ids_help || help_flag )); then globals+=" --ids-only"; fi ;;
       esac
     fi
     if [[ -z "$route" ]] && (( help_topic || help_flag )); then children+=" examples"; fi
@@ -473,10 +477,10 @@ _todoist() {
   case "${cur:0:1}" in "'"|'"') cur="${cur:1}"; prefix="" ;; esac
   # Only static, space-separated words are candidates. Never evaluate input.
   for word in $candidates; do
-    if (( ! help_flag && ! help_topic )) && [[ -z "$pending" && "$word" != -* ]]; then
+    if (( ! help_flag )) && [[ -z "$pending" && "$word" != -* ]]; then
       # Leading globals constrain the commands that can follow them.
       local next="${route:+$route }$word"
-      if (( ids_only )); then
+      if (( ids_only && ! ids_help )); then
         case "$next" in
           help|today|upcoming|completed|activity|inbox|task|project|section|label|comment|filter|workspace|reminder|notification|\
           "task list"|"task ls"|"project list"|"project ls"|"project collaborators"|"section list"|"section ls"|\
@@ -485,6 +489,8 @@ _todoist() {
           *) continue ;;
         esac
       fi
+    fi
+    if (( ! help_flag && ! help_topic )) && [[ -z "$pending" && "$word" != -* ]]; then
       if (( versioned )); then
         case "$next" in
           help|today|upcoming|completed|add|inbox|"inbox add"|view|task|filter|"filter show"|"task list"|"task ls"|"task view"|"task show"|"task add"|"task update"|"task reschedule") ;;
