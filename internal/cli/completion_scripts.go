@@ -39,7 +39,7 @@ _todoist() {
   local cur="${tokens[end]}" route="" pending="" word
   local children options switches operands=0 inbox_list=0 literal=0
   local unsorted=0 direction=0 view_url="" blocked="" option selected=" "
-  local ids_only=0 versioned=0 dry_run=0 force=0 no_input=0
+  local ids_only=0 versioned=0 dry_run=0 force=0 no_input=0 help_flag=0 help_topic=0
   local globals="--help -h --version --quiet -q --quiet-json --verbose -v --accessible --json --plain --ndjson --no-color --timeout --config --profile --fuzzy --no-fuzzy --progress-jsonl --base-url"
   local global_values="--timeout --config --profile --progress-jsonl --base-url --task-output-version"
   COMPREPLY=()
@@ -146,9 +146,6 @@ _todoist() {
     word="${tokens[i]}"
     if [[ -n "$pending" ]]; then
       if [[ "$pending" == --sort && "$word" == none ]]; then unsorted=1; fi
-      if [[ "$route" == "task list" && ( "$pending" == --filter || "$pending" == --preset ) && "$word" != *[![:space:]]* ]]; then
-        selected="${selected// $pending / }"
-      fi
       pending=""
       continue
     fi
@@ -168,11 +165,24 @@ _todoist() {
         selected="${selected// $option / }"
         case "$word" in *=false|*=False|*=FALSE|*=f|*=F|*=0) continue ;; esac
       fi
-      selected+="$option "
-      if [[ "$route" == "task list" && ( "$option" == --filter || "$option" == --preset ) &&
-            "$word" == *=* && "${word#*=}" != *[![:space:]]* ]]; then
-        selected="${selected// $option / }"
+      # Empty list selectors do not conflict, but their names are
+      # still non-repeatable. Only filter and preset trim whitespace.
+      if [[ "$route" == "task list" && " $options " == *" $option "* ]]; then
+        value="${tokens[i+1]}"
+        if [[ "$word" == *=* ]]; then value="${word#*=}"; fi
+        case "$option" in
+          --filter|--preset) if [[ "$value" == *[![:space:]]* ]]; then selected+="$option "; fi ;;
+          *) if [[ -n "$value" ]]; then selected+="$option "; fi ;;
+        esac
+      else
+        selected+="$option "
       fi
+    fi
+    if [[ -n "$globals" ]]; then
+      case "$word" in
+        -h|--help|-h=1|--help=1|-h=t|--help=t|-h=T|--help=T|-h=true|--help=true|-h=True|--help=True|-h=TRUE|--help=TRUE) help_flag=1 ;;
+        -h=*|--help=*) help_flag=0 ;;
+      esac
     fi
     case "$word" in
       --ids-only) ids_only=1 ;;
@@ -227,6 +237,10 @@ _todoist() {
         ;;
     esac
     if [[ -n "$children" ]]; then
+      if [[ "$word" == help && "$route" != "agent schedule" ]]; then
+        help_topic=1
+        continue
+      fi
       case "$route $word" in
         "task show"|"project show") word=view ;;
         "project create") word=add ;;
@@ -411,11 +425,12 @@ _todoist() {
           globals+=" --ids-only" ;;
       esac
     fi
+    if [[ -z "$route" ]] && (( help_topic || help_flag )); then children+=" examples"; fi
     candidates="$children $switches $options $globals"
   fi
   # Only static, space-separated words are candidates. Never evaluate input.
   for word in $candidates; do
-    if [[ -z "$pending" && "$word" != -* ]]; then
+    if (( ! help_flag && ! help_topic )) && [[ -z "$pending" && "$word" != -* ]]; then
       # Leading globals constrain the commands that can follow them.
       local next="${route:+$route }$word"
       if (( ids_only )); then
