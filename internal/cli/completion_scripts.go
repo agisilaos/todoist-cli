@@ -745,6 +745,26 @@ case $route in
   'upcoming') switches=(--wide); valued=(--days --project --label --sort --truncate-width --sort-order) ;;
   inbox) valued=(--sort --sort-order) ;;
 esac
+# Protect separate values that look like flags from _arguments, including
+# a literal --. Only adjust the completion parser's copy of earlier words.
+local -a required
+required=("${valued[@]}")
+if (( globals )); then required+=(--config --profile --timeout --base-url --task-output-version); fi
+local -i unsorted=0 direction=0
+for (( i=2; i<CURRENT; ++i )); do
+  word=$words[i]
+  case $word in
+    --) break ;;
+    -h=*|--help=*) words[i]=${word%%=*} ;;
+    --sort=none) unsorted=1 ;;
+    --sort) if [[ $words[i+1] == none ]]; then unsorted=1; fi ;;
+    --sort-order|--sort-order=*) direction=1 ;;
+  esac
+  if (( ${required[(Ie)$word]} && i+1 < CURRENT )); then
+    (( ++i ))
+    if [[ $words[i] == -* ]]; then words[i]=value; fi
+  fi
+done
 specs+=("${switches[@]}")
 for flag in "${valued[@]}"; do
   action='' repeatable=''
@@ -755,11 +775,11 @@ for flag in "${valued[@]}"; do
   case $flag in
     --sort)
       action='(due deadline priority added updated completed content order none)'
-      if (( ${words[(I)--sort-order]} || ${words[(I)--sort-order=*]} )); then
+      if (( direction )); then
         action='(due deadline priority added updated completed content order)'
       fi ;;
     --sort-order)
-      if (( ${words[(I)--sort=none]} )) || [[ ${words[words[(i)--sort]+1]} == none ]]; then continue; fi
+      if (( unsorted )); then continue; fi
       action='(asc desc)' ;;
     --completed-by) action='(completion due)' ;;
     --preset) action='(today overdue next7)' ;;
@@ -789,7 +809,7 @@ for flag in "${valued[@]}"; do
   esac
   specs+=("$repeatable$flag=:${flag#--}:$action")
 done
-_arguments -S "${specs[@]}" '*:argument:'
+_arguments -S "${specs[@]}" '*:argument:()'
 `
 
 const fishCompletion = `# todoist completion

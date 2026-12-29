@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,16 @@ import (
 // Run the real Zsh line editor in an isolated pseudo-terminal. Observe
 // matches through compadd without executing any of the command lines.
 func zshReplies(t *testing.T, queries [][]string) [][]string {
+	t.Helper()
+	lines := runZshEditor(t, queries, false)
+	got := make([][]string, len(lines))
+	for i, line := range lines {
+		got[i] = strings.Fields(line)
+	}
+	return got
+}
+
+func runZshEditor(t *testing.T, queries [][]string, insert bool) []string {
 	t.Helper()
 	shell, err := exec.LookPath("zsh")
 	if err != nil {
@@ -39,15 +50,20 @@ compadd() {
   found+=("${matches[@]}")
   builtin compadd "$@"
 }
+if [[ $INSERT == true ]]; then unfunction compadd; fi
 probe() {
-  local -a found
+  local -aU found
   local query
   while IFS= read -r query; do
     found=()
     BUFFER="todoist $query"
     CURSOR=$#BUFFER
     zle complete-word
-    print -r -- "${(uj: :)found}" >>results
+    if [[ $INSERT == true ]]; then
+      print -r -- "$BUFFER" >>results
+    else
+      print -r -- "${found[*]}" >>results
+    fi
   done <queries.txt
   BUFFER=''
   print -r -- FINISHED
@@ -76,7 +92,7 @@ cat results
 	defer cancel()
 	cmd := exec.CommandContext(ctx, shell, "-f", "-c", harness)
 	cmd.Dir = dir
-	cmd.Env = []string{"HOME=" + dir, "TERM=dumb", "PATH=" + filepath.Dir(shell) + ":/usr/bin:/bin"}
+	cmd.Env = []string{"INSERT=" + strconv.FormatBool(insert), "HOME=" + dir, "TERM=dumb", "PATH=" + filepath.Dir(shell) + ":/usr/bin:/bin"}
 	buf, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("zsh: %v %s", err, buf)
@@ -85,17 +101,29 @@ cat results
 	if len(lines) != len(queries) {
 		t.Fatalf("got %d replies for %d queries", len(lines), len(queries))
 	}
-	got := make([][]string, len(lines))
-	for i, line := range lines {
-		seen := map[string]bool{}
-		for _, word := range strings.Fields(line) {
-			if !seen[word] {
-				got[i] = append(got[i], word)
-				seen[word] = true
-			}
+	return lines
+}
+
+// Inspect the resulting line with the original compadd builtin. An
+// intermediate candidate alone does not guarantee Tab inserts it.
+func TestZshTabInsertion(t *testing.T) {
+	cases := []struct{ query, want string }{
+		{"task list --pre", "task list --preset="},
+		{"task add --content -- --pri", "task add --content -- --priority="},
+		{"task list --filter --sort=none --sort-o", "task list --filter --sort=none --sort-order="},
+		{"task -h=true vi", "task -h=true view"},
+		{"task list --sort=pr", "task list --sort=priority"},
+		{"agent schedule pr", "agent schedule print"},
+	}
+	var queries [][]string
+	for _, tc := range cases {
+		queries = append(queries, strings.Split(tc.query, " "))
+	}
+	for i, line := range runZshEditor(t, queries, true) {
+		if strings.TrimSpace(line) != "todoist "+cases[i].want {
+			t.Errorf("%q got %q want %q", cases[i].query, line, cases[i].want)
 		}
 	}
-	return got
 }
 
 func TestZshOperandFlagsMatchParsers(t *testing.T) { checkOperandFlags(t, zshReplies) }
