@@ -1116,7 +1116,8 @@ for (( i=2; i<CURRENT; ++i )); do
   fi
   case $word in
     --)
-      if (( ! has_following && position == slot && i+1 == CURRENT && $#operands && (! blocked_operand || help_flag || topic) )); then
+      # After a leaf delimiter every remaining word is an operand.
+      if (( CURRENT == $#words && position == slot && i+1 == CURRENT && $#operands && (! blocked_operand || help_flag || topic) )); then
         compadd -- "${operands[@]}"
         return
       fi
@@ -1260,9 +1261,7 @@ for flag in "${valued[@]}"; do
     --type) if [[ $route == activity ]]; then action='(task comment project)'; fi ;;
     --scope) action='(local global)' ;;
     --credential-store) action='(native file)' ;;
-    --path)
-      if [[ $route == 'skill '* ]]; then action='_path_files -/'
-      else action='_files'; fi ;;
+    --path) action='_path_files -/' ;;
     --out)
       if [[ $route == 'agent run' ]] && (( dry_run )); then continue; fi
       # Review rejects existing files and agent exports can overwrite them.
