@@ -557,6 +557,11 @@ local -a specs switches valued
 local route='' children='' word flag action repeatable
 local -i i slot=1 globals=1 topic=0 versioned=0
 local -a leading
+# Match the literal arguments seen by Go without evaluating expansions.
+# Leave the cursor word intact for Zsh's own quoting and insertion logic.
+for (( i=2; i<CURRENT; ++i )); do
+  words[i]=${(Q)words[i]}
+done
 for (( i=2; ; ++i )); do
   children=''
   case $route in
@@ -788,7 +793,7 @@ for (( i=2; i<CURRENT; ++i )); do
     --completed) completed_mode=1 ;;
     --completed=*) completed_mode=0 ;;
     -?*) ;;
-    *) operand=${(Q)word}; (( ++position )) ;;
+    *) operand=$word; (( ++position )) ;;
   esac
   case $word in
     -h=*|--help=*) words[i]=${word%%=*} ;;
@@ -804,6 +809,7 @@ done
 # A positional selector already fills the corresponding option slot.
 if (( position > slot )); then
   case $route in
+    upcoming) valued=(${valued:#--days}) ;;
     'agent apply') valued=(${valued:#--plan}) ;;
     'agent run') valued=(${valued:#--plan}); valued=(${valued:#--instruction}) ;;
     add|'task add'|'inbox add') valued=(${valued:#--content}) ;;

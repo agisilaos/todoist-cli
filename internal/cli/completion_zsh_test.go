@@ -109,6 +109,13 @@ cat results
 func TestZshTabInsertion(t *testing.T) {
 	cases := []struct{ query, want string }{
 		{"task list --pre", "task list --preset="},
+		{`"notification" li`, `"notification" list`},
+		{`task "show" --ful`, `task "show" --full`},
+		{`task list --sort "none" --sort-o`, `task list --sort "none" --sort-o`},
+		{`task list --sort='none' --sort-o`, `task list --sort='none' --sort-o`},
+		{`task list --completed="true" --pre`, `task list --completed="true" --pre`},
+		{"upcoming 3 --da", "upcoming 3 --da"},
+		{"upcoming --project Home --da", "upcoming --project Home --days="},
 		{"task move id:123 --fil", "task move id:123 --fil"},
 		{"notification read id:123 --al", "notification read id:123 --al"},
 		{"task view id:123 --id", "task view id:123 --id"},
