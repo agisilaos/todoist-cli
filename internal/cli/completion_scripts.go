@@ -805,8 +805,18 @@ case $route in
   'upcoming') switches=(--wide); valued=(--days --project --label --sort --truncate-width --sort-order) ;;
   inbox) valued=(--sort --sort-order) ;;
 esac
+# Global ID validation runs before local help. A group followed by
+# --help is no longer a bare resource, unlike a list or the Inbox.
+local -i local_help=1
+if (( ${leading[(I)--ids-only]} && ! help_flag && ! ids_help )); then
+  case $route in
+    today|upcoming|completed|activity|inbox|'task list'|'project list'|'project collaborators'|\
+    'section list'|'label list'|'comment list'|'filter list'|'filter show'|'workspace list'|'reminder list'|'notification list') ;;
+    *) local_help=0 ;;
+  esac
+fi
 # After a routing delimiter only locally registered flags remain.
-if (( ! globals )); then
+if (( ! globals && local_help )); then
   case $route in
     'agent schedule print') switches+=(--dry-run --force --help -h) ;;
     skill|'skill '*|'task reopen'|'project archive'|'project unarchive'|'project delete'|'comment delete'|'section delete'|'label delete') ;;
@@ -979,12 +989,16 @@ if (( position > slot )); then
       done
       resource+=$rest
       local todoist_host='^(www[.])?app[.]todoist[.]com(:[0-9]*)?$'
+      # Entity parsing strips the literal www. prefix before lowercasing.
+      local entity_host=${host#www.}
+      local entity_domain='^app[.]todoist[.]com(:[0-9]*)?$'
       local url_form='^([a-zA-Z][a-zA-Z0-9+.-]*:)?//'
       local app_prefix='^/+app/'
       local task_page='^/+app/(today|upcoming|completed|inbox)/*$'
       local entity='^/+app/[[:space:]]*(task|filter|label)[[:space:]]*/[[:space:]]*[^/[:space:]]'
       if ! [[ $url =~ $url_form && ${host:l} =~ $todoist_host && $resource =~ $app_prefix &&
-              ( $resource =~ $task_page || ( ( ${scheme:l} == http || ${scheme:l} == https ) && ${resource:l} =~ $entity ) ) ]]; then
+              ( $resource =~ $task_page || ( ${entity_host:l} =~ $entity_domain &&
+                ( ${scheme:l} == http || ${scheme:l} == https ) && ${resource:l} =~ $entity ) ) ]]; then
         specs=("${(@)specs:#--task-output-version*}")
       fi ;;
   esac
