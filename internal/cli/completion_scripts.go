@@ -291,7 +291,14 @@ _todoist() {
       if [[ "$selected" == *" --completed "* ]]; then
         conflict+=" --preset --label --id --all-projects"
       else
-        exclusive=("--filter --preset" "--completed --preset" "--completed --label" "--completed --id" "--completed --all-projects")
+        exclusive=("--filter --preset")
+        # History options only take effect with --completed.
+        case "$selected" in
+          *" --preset "*|*" --label "*|*" --id "*|*" --all-projects "*)
+            conflict+=" --completed --completed-by --since --until" ;;
+          *" --completed-by "*|*" --since "*|*" --until "*)
+            conflict+=" --preset --label --id --all-projects" ;;
+        esac
         for option in --project --section --parent --label --id; do
           exclusive+=("--filter $option" "--preset $option")
         done
