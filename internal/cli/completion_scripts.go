@@ -108,13 +108,27 @@ _todoist() {
     esac
     if (( i == COMP_CWORD )); then break; fi
     word="${COMP_WORDS[i]}"
-    if [[ -n "$pending" ]]; then
+    if [[ -n "$pending" || "$word" == --*=* ]]; then
+      # Readline also splits URLs, ports and embedded assignments. Keep
+      # their remaining fragments out of the command path.
+      while (( i+1 < COMP_CWORD )); do
+        case "${COMP_WORDS[i+1]}" in
+          :|=) i=$((i+2)) ;;
+          *) break ;;
+        esac
+      done
+      if (( i >= COMP_CWORD )); then return 0; fi
       pending=""
       continue
     fi
     case "$word" in
-      --) return 0 ;;
-      --*=*) continue ;;
+      --)
+        # Before a subcommand only global parsing ends. At a leaf the
+        # remaining words are literal operands.
+        if [[ -z "$children" || -z "$globals" ]]; then return 0; fi
+        globals="" global_values=""
+        continue
+        ;;
       -*)
         # Readline normally splits --name=value into three words.
         if [[ "${COMP_WORDS[i+1]}" == "=" ]]; then
@@ -194,6 +208,9 @@ _todoist() {
         "skill "*) children="` + completionSkillTargets + `" ;;
         "completion install"|"completion uninstall") children="bash zsh fish powershell pwsh" ;;
       esac
+    fi
+    if [[ -z "$globals" && "$route" == "agent schedule print" ]]; then
+      switches+=" --force --dry-run"
     fi
     candidates="$children $switches $options $globals"
   fi

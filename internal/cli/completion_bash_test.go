@@ -161,6 +161,12 @@ func TestBashCommandTraversal(t *testing.T) {
 		words []string
 		want  string
 	}{
+		{[]string{"--", "task", "list", "--all-p"}, "--all-projects"},
+		{[]string{"task", "--", "list", "--all-p"}, "--all-projects"},
+		{[]string{"task", "--", "list", "--prof"}, ""},
+		{[]string{"agent", "schedule", "--", "print", "--dry"}, "--dry-run"},
+		{[]string{"--base-url", "=", "https", ":", "//example.org", ":", "8080/api", "task", "show", "--sort", "pri"}, "priority"},
+		{[]string{"task", "--base-url", "https", ":", "//example.org", "list", "--all-p"}, "--all-projects"},
 		{[]string{"--profile", "task", "agent", "schedule", "p"}, "print"},
 		{[]string{"--config", "=", "config.json", "task", "--json", "show", "--sort", "pri"}, "priority"},
 		{[]string{"--profile=demo", "project", "create", "--work"}, "--workspace"},
