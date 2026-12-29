@@ -432,6 +432,32 @@ func TestCompletionScriptsIncludeFuzzyGlobalFlags(t *testing.T) {
 	}
 }
 
+// Keep the route inventory covered even on hosts without Zsh.
+func TestZshIDsOnlyInventory(t *testing.T) {
+	before, _, ok := strings.Cut(zshCompletion, "specs+=('--ids-only[")
+	if !ok {
+		t.Fatal("missing Zsh --ids-only option")
+	}
+	const marker = "case $route in"
+	start := strings.LastIndex(before, marker)
+	if start < 0 {
+		t.Fatal("missing Zsh --ids-only routes")
+	}
+	routes := map[string]bool{}
+	for _, name := range strings.Split(before[start+len(marker):], "|") {
+		routes[strings.Trim(name, " \\'\n\t)")] = true
+	}
+	for _, cmd := range commandCatalog {
+		route := cmd.path
+		if route == "help" {
+			route = ""
+		} // Help starts at the root and consumes topic words.
+		if idsOnlyEligible(strings.Fields(cmd.path), false) && !routes[route] {
+			t.Errorf("missing --ids-only for %s", cmd.path)
+		}
+	}
+}
+
 func TestZshIDsOnlySupportedContexts(t *testing.T) {
 	var queries [][]string
 	for _, command := range []string{"inbox", "today", "upcoming", "completed", "task", "project", "filter", "workspace", "section", "label", "comment", "reminder", "notification", "activity"} {

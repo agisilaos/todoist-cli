@@ -753,6 +753,10 @@ case $route in
   'upcoming') switches=(--wide); valued=(--days --project --label --sort --truncate-width --sort-order) ;;
   inbox) valued=(--sort --sort-order) ;;
 esac
+# Schedule print also registers these as local switches.
+if (( ! globals )) && [[ $route == 'agent schedule print' ]]; then
+  switches+=(--dry-run --force)
+fi
 # Protect separate values that look like flags from _arguments, including
 # a literal --. Only adjust the completion parser's copy of earlier words.
 local -a required switch_names
@@ -760,7 +764,7 @@ local operand=''
 for flag in "${switches[@]}"; do switch_names+=("${flag%%[=\[]*}"); done
 required=("${valued[@]}")
 if (( globals )); then required+=(--config --profile --timeout --base-url --task-output-version); fi
-local -i unsorted=0 direction=0 position=1 completed_mode=0
+local -i unsorted=0 direction=0 position=1 completed_mode=0 j
 for (( i=2; i<CURRENT; ++i )); do
   word=$words[i]
   if [[ $word == -[^-]* ]]; then
@@ -776,8 +780,16 @@ for (( i=2; i<CURRENT; ++i )); do
     case $word in
       *=true|*=True|*=TRUE|*=1|*=t|*=T) word=$flag; words[i]=$flag ;;
       *=false|*=False|*=FALSE|*=0|*=f|*=F)
-        words[i]=()
-        (( --CURRENT, --i ))
+        # A final false overrides every earlier occurrence. Flag-shaped
+        # values have already been protected, so only switches match.
+        if [[ $flag == --completed ]]; then completed_mode=0; fi
+        words[i]=$flag
+        for (( j=i; j>=2; --j )); do
+          if [[ $words[j] == "$flag" ]]; then
+            words[j]=()
+            (( --CURRENT, --i ))
+          fi
+        done
         continue ;;
     esac
   fi
