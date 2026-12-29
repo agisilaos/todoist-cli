@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/agisilaos/todoist-cli/internal/api"
 	"github.com/agisilaos/todoist-cli/internal/app/notifications"
@@ -66,6 +68,24 @@ func TestReportFailuresReachCaller(t *testing.T) {
 			ctx.Stdout = rejectLine(tc.match)
 			if err := tc.run(ctx); !errors.Is(err, io.ErrClosedPipe) {
 				t.Fatalf("expected output failure, got %v", err)
+			}
+		})
+	}
+}
+
+func TestFailedAgentPreviewDoesNotReportSuccess(t *testing.T) {
+	for _, operation := range []string{"apply", "run"} {
+		t.Run(operation, func(t *testing.T) {
+			var progress bytes.Buffer
+			ctx := &Context{Stdout: rejectLine("Confirm:"), Stderr: io.Discard, Mode: output.ModeHuman, Now: time.Now, Global: GlobalOptions{DryRun: true}, Progress: &progressSink{out: &progress}}
+			ctx.Stdin = strings.NewReader(`{"version":1,"instruction":"noop","confirm_token":"abcd","actions":[]}`)
+			err := agentCommand(ctx, []string{operation, "--plan", "-", "--confirm", "abcd"})
+			if !errors.Is(err, io.ErrClosedPipe) {
+				t.Fatal(err)
+			}
+			events := progressLines(t, progress.String())
+			if !containsEvent(events, "agent_"+operation+"_error") || containsEvent(events, "agent_"+operation+"_complete") || containsEvent(events, "agent_apply_summary") {
+				t.Fatal(eventTypes(events))
 			}
 		})
 	}

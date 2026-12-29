@@ -43,3 +43,18 @@ func checkOperand(fs *flag.FlagSet, alternative string, multiword bool) error {
 	}
 	return nil
 }
+
+func singleSelector(command, name string) bool {
+	switch name {
+	case "id", "task", "project", "section", "parent", "workspace", "to-workspace", "filter", "assignee", "content", "instruction", "plan", "path":
+		return true
+	case "label":
+		return command == "task list" || command == "upcoming"
+	}
+	return false
+}
+
+// A trailing delimiter alone supplies no operands to a flagless command.
+func hasExtraOperands(args []string) bool {
+	return len(args) > 1 || len(args) == 1 && args[0] != "--"
+}

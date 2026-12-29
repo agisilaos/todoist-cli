@@ -417,6 +417,7 @@ func parseFlagSetInterspersed(fs *flag.FlagSet, args []string) error {
 func normalizeInterspersedArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 	flagArgs := make([]string, 0, len(args)+1)
 	var positional []string
+	selectors := map[string]bool{}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
@@ -435,6 +436,12 @@ func normalizeInterspersedArgs(fs *flag.FlagSet, args []string) ([]string, error
 		f := fs.Lookup(name)
 		if f == nil {
 			return nil, fmt.Errorf("flag provided but not defined: %s", arg)
+		}
+		if singleSelector(fs.Name(), name) {
+			if selectors[name] {
+				return nil, fmt.Errorf("--%s cannot be repeated", name)
+			}
+			selectors[name] = true
 		}
 		flagArgs = append(flagArgs, arg)
 		if hasValue || isFlagBool(f.Value) {

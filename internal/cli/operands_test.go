@@ -23,6 +23,14 @@ func TestInvalidOperandsStopBeforeDispatch(t *testing.T) {
 	config := filepath.Join(t.TempDir(), "config.json")
 	tests := [][]string{
 		{"activity", "stray"},
+		{"agent", "status", "stray"},
+		{"agent", "examples", "stray"},
+		{"project", "delete", "--id", "123", "--id=456", "--force"},
+		{"task", "move", "id:12", "--project", "1", "--project", "2"},
+		{"task", "list", "--id=1", "--id=2"},
+		{"notification", "read", "--id=1", "--id", "2"},
+		{"reminder", "list", "--task", "one", "--task", "two"},
+		{"task", "complete", "--filter", "p1", "--filter", "p2", "--yes"},
 		{"agent", "planner", "stray"},
 		{"agent", "schedule", "print", "--weekly=sat 09:00", "--instruction=plan", "stray"},
 		{"comment", "list", "--task", "t1", "stray"},
@@ -129,6 +137,23 @@ func TestImplicitInboxBypassesProjectNameCollision(t *testing.T) {
 		code, out, stderr := executeAuthorization(t, filepath.Join(t.TempDir(), "config.json"), cmd...)
 		if code != 0 || out != "t1\n" {
 			t.Errorf("%v: exit %d %q %q", cmd, code, out, stderr)
+		}
+	}
+}
+
+func TestOperandValidationPreservesHelpDelimiterAndRepeatableFlags(t *testing.T) {
+	t.Setenv("TODOIST_TOKEN", "fixture")
+	t.Setenv("TODOIST_BASE_URL", "http://127.0.0.1:1")
+	config := filepath.Join(t.TempDir(), "config.json")
+	for _, args := range [][]string{
+		{"agent", "status", "--help"}, {"agent", "examples", "-h"}, {"agent", "examples", "--"}, {"completion", "bash", "--"},
+		{"agent", "schedule", "print", "--weekly", "sat 09:00", "--cron", "--instruction", "test", "--context-project", "a", "--context-project", "b", "--context-label", "c", "--context-label", "d"},
+		{"task", "add", "--content", "x", "--label", "a", "--label", "b", "--dry-run", "--json"},
+		{"add", "--dry-run", "--", "--content", "--content"},
+	} {
+		code, out, stderr := executeAuthorization(t, config, args...)
+		if code != 0 || out == "" {
+			t.Errorf("%v: exit %d %q", args, code, stderr)
 		}
 	}
 }

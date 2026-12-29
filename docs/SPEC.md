@@ -507,7 +507,10 @@ the existing nonhuman path. No general presentation framework is introduced.
 Commands that accept only flags reject stray operands with usage exit 2.
 Pass one target to project and notification commands, and quote multiword
 project names. Supply a positional reference or the corresponding selector
-flag once, even when the flag value is empty. The same choice applies to
+flag once, even when the flag value is empty. Repeating a single target
+flag such as `--id` is a usage error. Use comma-separated IDs for
+`task list --id`. Repeatable task labels and agent context filters still
+accept multiple occurrences. The same choice applies to
 capture text and `agent run` instructions. `notification read --all` excludes
 individual IDs. Completion installation and removal reject `--dry-run`
 before changing files.

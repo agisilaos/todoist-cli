@@ -18,6 +18,9 @@ func agentCommand(ctx *Context, args []string) error {
 		printAgentHelp(ctx.Stdout)
 		return nil
 	}
+	if (args[0] == "status" || args[0] == "examples") && hasExtraOperands(args[1:]) {
+		return &CodeError{Code: exitUsage, Err: fmt.Errorf("agent %s accepts no arguments", args[0])}
+	}
 	switch args[0] {
 	case "plan":
 		return agentPlan(ctx, args[1:])
@@ -163,9 +166,13 @@ func agentApply(ctx *Context, args []string) error {
 	}
 	emitAgentPlanLoaded(ctx, "agent apply", len(plan.Actions), source)
 	if ctx.Global.DryRun {
+		if err := writePlanPreview(ctx, plan, true); err != nil {
+			emitProgress(ctx, "agent_apply_error", map[string]any{"error": err.Error()})
+			return err
+		}
 		emitAgentApplySummary(ctx, "agent apply", nil, true, nil)
 		emitProgress(ctx, "agent_apply_complete", map[string]any{"dry_run": true, "action_count": len(plan.Actions)})
-		return writePlanPreview(ctx, plan, true)
+		return nil
 	}
 	if err := ensureClient(ctx); err != nil {
 		emitProgress(ctx, "agent_apply_error", map[string]any{"error": err.Error()})

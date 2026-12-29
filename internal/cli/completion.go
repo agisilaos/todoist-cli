@@ -34,7 +34,7 @@ func completionCommand(ctx *Context, args []string) error {
 			parent: "completion", input: args[0], message: err.Error(),
 		}}
 	}
-	if len(args) > 1 {
+	if hasExtraOperands(args[1:]) {
 		return &CodeError{Code: exitUsage, Err: fmt.Errorf("completion accepts one shell")}
 	}
 	_, err = fmt.Fprint(ctx.Stdout, script)
