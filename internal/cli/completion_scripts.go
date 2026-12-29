@@ -622,14 +622,17 @@ for (( i=2; ; ++i )); do
   (( ++slot ))
 done
 
+local -a operands
+local operand_name=target
 if (( topic )) && [[ -z $route ]]; then children+=' examples'; fi
 if [[ -n $children ]]; then
   specs+=("${slot}:command:($children)")
 else
   case $route in
-    'skill '*) specs+=("${slot}:target:(` + completionSkillTargets + `)") ;;
-    'completion install'|'completion uninstall') specs+=("${slot}:shell:(bash zsh fish powershell pwsh)") ;;
+    'skill '*) operands=(` + completionSkillTargets + `) ;;
+    'completion install'|'completion uninstall') operand_name=shell; operands=(bash zsh fish powershell pwsh) ;;
   esac
+  if (( $#operands )); then specs+=("${slot}:${operand_name}:($operands[*])"); fi
 fi
 
 if (( globals )); then
@@ -750,11 +753,38 @@ esac
 local -a required
 required=("${valued[@]}")
 if (( globals )); then required+=(--config --profile --timeout --base-url --task-output-version); fi
-local -i unsorted=0 direction=0
+local -i unsorted=0 direction=0 position=1 completed_mode=0
 for (( i=2; i<CURRENT; ++i )); do
   word=$words[i]
+  if [[ $word == -[^-]* ]]; then
+    flag="-${word%%=*}"
+    if (( ${valued[(Ie)$flag]} || ${switches[(Ie)$flag]} )); then
+      word="-$word"
+      words[i]=$word
+    fi
+  fi
+  # Go boolean assignments have the same effect as a bare switch when true.
+  flag=${word%%=*}
+  if (( ${switches[(Ie)$flag]} )); then
+    case $word in
+      *=true|*=True|*=TRUE|*=1|*=t|*=T) word=$flag; words[i]=$flag ;;
+    esac
+  fi
   case $word in
-    --) break ;;
+    --)
+      if (( position == slot && i+1 == CURRENT && $#operands )); then
+        compadd -- "${operands[@]}"
+        return
+      fi
+      return 1 ;;
+    --progress-jsonl)
+      if [[ $words[i+1] != -* ]]; then (( ++i )); fi ;;
+    --completed) completed_mode=1 ;;
+    --completed=*) completed_mode=0 ;;
+    -*) ;;
+    *) (( ++position )) ;;
+  esac
+  case $word in
     -h=*|--help=*) words[i]=${word%%=*} ;;
     --sort=none) unsorted=1 ;;
     --sort) if [[ $words[i+1] == none ]]; then unsorted=1; fi ;;
@@ -808,6 +838,52 @@ for flag in "${valued[@]}"; do
     --on-error) action='(fail continue)' ;;
   esac
   specs+=("$repeatable$flag=:${flag#--}:$action")
+done
+# Native exclusion lists retain option parsing even when a flag is no
+# longer a valid suggestion. Overlapping groups express pairwise conflicts.
+local -a groups
+groups=('--json --plain --ndjson --ids-only' '--quiet -q --verbose -v'
+        '--task-output-version --plain --ids-only' '--task-output-version --dry-run -n')
+case $route in
+  'task list')
+    groups+=('--preset --filter --all-projects')
+    for flag in --project --section --parent --label --id; do
+      groups+=("--preset --all-projects $flag")
+      if (( ! completed_mode )); then groups+=("--filter $flag"); fi
+    done
+    for flag in --completed --completed-by --since --until; do
+      groups+=("$flag --preset --all-projects" "$flag --label" "$flag --id")
+    done ;;
+  'agent run'|'agent schedule print') groups+=('--instruction --plan') ;;
+  'notification read') groups+=('--all --id') ;;
+  'notification list') groups+=('--read --unread') ;;
+  'stats vacation') groups+=('--on --off') ;;
+  'reminder add'|'reminder update') groups+=('--before --at') ;;
+  'filter update'|'label update') groups+=('--favorite --unfavorite') ;;
+  'project move') groups+=('--to-personal --to-workspace' '--to-personal --visibility') ;;
+  'auth login') groups+=('--oauth --oauth-device --token-stdin' '--token-stdin --read-only') ;;
+  'task complete') groups+=('--id --filter') ;;
+  'task move')
+    groups+=('--id --filter' '--project --parent --clear-parent' '--section --parent --clear-parent'
+             '--project --parent --clear-section' '--section --parent --clear-section') ;;
+  'task reschedule') groups+=('--due-date --due-datetime --due-local-datetime') ;;
+  'task add'|'inbox add') groups+=('--due --due-date --due-datetime') ;;
+  'task update')
+    groups+=('--due --due-date --due-datetime --clear-due' '--clear-due --due-lang'
+             '--clear-description --description' '--clear-labels --label'
+             '--clear-deadline --deadline' '--clear-assignee --assignee') ;;
+esac
+local group
+local -aU exclude
+for (( i=1; i<=$#specs; ++i )); do
+  flag=${specs[i]%%[=\[]*}
+  flag=${flag#\*}
+  exclude=()
+  for group in "${groups[@]}"; do
+    if [[ " $group " == *" $flag "* ]]; then exclude+=(${=group}); fi
+  done
+  exclude=("${(@)exclude:#$flag}")
+  if (( $#exclude )); then specs[i]="($exclude[*])$specs[i]"; fi
 done
 _arguments -S "${specs[@]}" '*:argument:()'
 `
