@@ -603,7 +603,7 @@ for (( i=2; ; ++i )); do
     --progress-jsonl)
       if [[ $words[i+1] != -* ]]; then (( ++i )); fi
       continue ;;
-    --sort|--sort=*|--sort-order|--sort-order=*)
+    -sort|-sort=*|-sort-order|-sort-order=*|--sort|--sort=*|--sort-order|--sort-order=*)
       if [[ $route == inbox ]]; then children=''; break; fi
       continue ;;
     -*) continue ;;
@@ -750,7 +750,9 @@ case $route in
 esac
 # Protect separate values that look like flags from _arguments, including
 # a literal --. Only adjust the completion parser's copy of earlier words.
-local -a required
+local -a required switch_names
+local operand=''
+for flag in "${switches[@]}"; do switch_names+=("${flag%%[=\[]*}"); done
 required=("${valued[@]}")
 if (( globals )); then required+=(--config --profile --timeout --base-url --task-output-version); fi
 local -i unsorted=0 direction=0 position=1 completed_mode=0
@@ -758,16 +760,20 @@ for (( i=2; i<CURRENT; ++i )); do
   word=$words[i]
   if [[ $word == -[^-]* ]]; then
     flag="-${word%%=*}"
-    if (( ${valued[(Ie)$flag]} || ${switches[(Ie)$flag]} )); then
+    if (( ${valued[(Ie)$flag]} || ${switch_names[(Ie)$flag]} )); then
       word="-$word"
       words[i]=$word
     fi
   fi
   # Go boolean assignments have the same effect as a bare switch when true.
   flag=${word%%=*}
-  if (( ${switches[(Ie)$flag]} )); then
+  if (( ${switch_names[(Ie)$flag]} )); then
     case $word in
       *=true|*=True|*=TRUE|*=1|*=t|*=T) word=$flag; words[i]=$flag ;;
+      *=false|*=False|*=FALSE|*=0|*=f|*=F)
+        words[i]=()
+        (( --CURRENT, --i ))
+        continue ;;
     esac
   fi
   case $word in
@@ -781,8 +787,8 @@ for (( i=2; i<CURRENT; ++i )); do
       if [[ $words[i+1] != -* ]]; then (( ++i )); fi ;;
     --completed) completed_mode=1 ;;
     --completed=*) completed_mode=0 ;;
-    -*) ;;
-    *) (( ++position )) ;;
+    -?*) ;;
+    *) operand=${(Q)word}; (( ++position )) ;;
   esac
   case $word in
     -h=*|--help=*) words[i]=${word%%=*} ;;
@@ -795,6 +801,44 @@ for (( i=2; i<CURRENT; ++i )); do
     if [[ $words[i] == -* ]]; then words[i]=value; fi
   fi
 done
+# A positional selector already fills the corresponding option slot.
+if (( position > slot )); then
+  case $route in
+    'agent apply') valued=(${valued:#--plan}) ;;
+    'agent run') valued=(${valued:#--plan}); valued=(${valued:#--instruction}) ;;
+    add|'task add'|'inbox add') valued=(${valued:#--content}) ;;
+    'reminder list'|'reminder add') valued=(${valued:#--task}) ;;
+    'task complete'|'task move') valued=(${valued:#--id}); valued=(${valued:#--filter}) ;;
+    'notification read') valued=(${valued:#--id}); switches=(${switches:#--all}) ;;
+    'task view'|'task update'|'task reschedule'|'task reopen'|'task delete'|'filter update'|'filter delete'|\
+    'project move'|'project view'|'project browse'|'project collaborators'|'reminder update'|'reminder delete'|\
+    'notification view'|'notification accept'|'notification reject'|'notification unread') valued=(${valued:#--id}) ;;
+    view)
+      # Match taskResourceURL locally. Only decode validated path bytes.
+      local url=${operand#"${operand%%[![:space:]]*}"}
+      url=${url%"${url##*[![:space:]]}"}
+      local rest=${url#*://} host resource='' hex byte
+      host="${url%%://*}://${rest%%/*}"
+      rest=${url#"$host"}
+      rest=${rest%%[?#]*}
+      while [[ $rest == *%* ]]; do
+        resource+=${rest%%[%]*}
+        rest=${rest#*%}
+        hex=${rest[1,2]}
+        if [[ $hex != [[:xdigit:]][[:xdigit:]] || $hex == 00 ]]; then rest=''; resource=''; break; fi
+        printf -v byte '%b' "\\x$hex"
+        resource+=$byte
+        rest=${rest[3,-1]}
+      done
+      resource+=$rest
+      local todoist_host='^https?://(www[.])?app[.]todoist[.]com(:[0-9]+)?$'
+      local task_page='^/+app/(today|upcoming|completed|inbox)/*$'
+      local entity='^/+app/[[:space:]]*(task|filter|label)[[:space:]]*/[[:space:]]*[^/[:space:]]'
+      if ! [[ ${host:l} =~ $todoist_host && ( $resource =~ $task_page || ( $resource == */app/* && ${resource:l} =~ $entity ) ) ]]; then
+        specs=("${(@)specs:#--task-output-version*}")
+      fi ;;
+  esac
+fi
 specs+=("${switches[@]}")
 for flag in "${valued[@]}"; do
   action='' repeatable=''

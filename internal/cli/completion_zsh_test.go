@@ -109,6 +109,17 @@ cat results
 func TestZshTabInsertion(t *testing.T) {
 	cases := []struct{ query, want string }{
 		{"task list --pre", "task list --preset="},
+		{"task move id:123 --fil", "task move id:123 --fil"},
+		{"notification read id:123 --al", "notification read id:123 --al"},
+		{"task view id:123 --id", "task view id:123 --id"},
+		{"task add test --cont", "task add test --cont"},
+		{"skill update --backup=true co", "skill update --backup=true codex"},
+		{"skill update --backup=false co", "skill update --backup=false codex"},
+		{"skill uninstall --keep-modified=true co", "skill uninstall --keep-modified=true codex"},
+		{"inbox -sort due --sort-o", "inbox -sort due --sort-order="},
+		{"view https://app.todoist.com/app/project/123 --json --task-o", "view https://app.todoist.com/app/project/123 --json --task-o"},
+		{"view https://app.todoist.com/app/task/123 --json --task-o", "view https://app.todoist.com/app/task/123 --json --task-output-version="},
+		{"view https://app.todoist.com/app/%74ask/123 --json --task-o", "view https://app.todoist.com/app/%74ask/123 --json --task-output-version="},
 		{"skill list -- co", "skill list -- codex"},
 		{"completion install -- zs", "completion install -- zsh"},
 		{"skill list codex -- co", "skill list codex -- co"},
