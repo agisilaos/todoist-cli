@@ -230,8 +230,15 @@ _todoist() {
         "completion install"|"completion uninstall") children="bash zsh fish powershell pwsh" ;;
       esac
     fi
-    if [[ -z "$globals" && "$route" == "agent schedule print" ]]; then
-      switches+=" --force --dry-run"
+    if [[ -z "$globals" ]]; then
+      # After a routing delimiter only locally handled flags remain.
+      case "$route" in
+        "agent schedule print") switches+=" --help -h --force --dry-run" ;;
+        "skill"|"skill "*|"task reopen"|"project archive"|"project unarchive"|"project delete"|"comment delete"|"section delete"|"label delete") ;;
+        "auth status"|"auth logout"|"auth repair"|"profile "*|"settings view"|"settings themes"|"filter list"|"workspace list"|"view")
+          switches+=" --help -h" ;;
+        *) if [[ -n "$route" && -n "$children$options$switches" ]]; then switches+=" --help -h"; fi ;;
+      esac
     fi
     candidates="$children $switches $options $globals"
   fi
