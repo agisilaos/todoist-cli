@@ -248,7 +248,7 @@ func parseGlobalFlags(args []string, stderr io.Writer) (GlobalOptions, []string,
 		}
 		target, _, _ := strings.Cut(arg, "=")
 		switch target {
-		case "--profile", "--config", "--base-url":
+		case "--profile", "--config", "--base-url", "--progress-jsonl":
 			if seenTargets[target] {
 				recordError(fmt.Errorf("%s cannot be repeated", target))
 			}

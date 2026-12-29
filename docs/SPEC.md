@@ -504,13 +504,13 @@ the existing nonhuman path. No general presentation framework is introduced.
 
 ## Parsing Rules
 
-Supply global `--profile`, `--config` and `--base-url` at most once each.
+Supply global `--profile`, `--config`, `--base-url` and `--progress-jsonl` at most once each.
 Choose a saved plan or an instruction for agent run, apply and schedule print.
 Commands that accept only flags reject stray operands with usage exit 2.
 Pass one target to project and notification commands, and quote multiword
 project names. Supply a positional reference or the corresponding selector
-flag once, even when the flag value is empty. Repeating a single target
-flag such as `--id` or `schema --name` is a usage error. Use comma-separated IDs for
+flag once, even when the flag value is empty. Repeating a non-repeatable value-taking
+command flag such as `--id` or `schema --name` is a usage error. Use comma-separated IDs for
 `task list --id`. Repeatable task labels and agent context filters still
 accept multiple occurrences. The same choice applies to
 capture text and `agent run` instructions. `notification read --all` excludes

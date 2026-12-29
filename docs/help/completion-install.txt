@@ -9,6 +9,7 @@ Global flags:
   See 'todoist --help' for all global flags and output modes.
 
 Notes:
+  Installation rejects --dry-run before writing files.
   Omitting the shell uses shell detection; pass it explicitly if detection fails.
   Writes a completion file and prints activation instructions; does not edit shell startup files.
 

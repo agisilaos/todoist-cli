@@ -9,6 +9,7 @@ Global flags:
   See 'todoist --help' for all global flags and output modes.
 
 Notes:
+  Uninstallation rejects --dry-run before removing files.
   Omitting the shell removes default scripts for supported shells. --path selects an explicit file.
   Unrecognized PowerShell files are preserved; shell startup files are not edited.
 

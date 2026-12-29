@@ -934,6 +934,7 @@ var leafHelpPages = map[string]commandHelp{
   --bin <path>                      Path to todoist binary (defaults to current executable)`,
 		examples: `  todoist agent schedule print --weekly "sat 09:00" --instruction "Review overdue tasks" --force --dry-run --cron`,
 		notes: `  Prints launchd XML by default or a cron line with --cron; it does not install or run the schedule.
+  Choose either --plan or --instruction.
   Confirmation, profile, config, and preview selections are carried into the generated command.
   Config, policy, and plan file paths are made absolute so the schedule can run from another directory.`,
 		globals: `  -n, --dry-run          Preview without Todoist mutations (reads may occur)
@@ -943,14 +944,16 @@ var leafHelpPages = map[string]commandHelp{
 		usage:    `[bash|zsh|fish|powershell|pwsh] [--path <file>]`,
 		flags:    `  --path <file>                     Install path override`,
 		examples: `  todoist completion install zsh`,
-		notes: `  Omitting the shell uses shell detection; pass it explicitly if detection fails.
+		notes: `  Installation rejects --dry-run before writing files.
+  Omitting the shell uses shell detection; pass it explicitly if detection fails.
   Writes a completion file and prints activation instructions; does not edit shell startup files.`,
 	},
 	"completion uninstall": {
 		usage:    `[bash|zsh|fish|powershell|pwsh] [--path <file>]`,
 		flags:    `  --path <file>                     Uninstall path override`,
 		examples: `  todoist completion uninstall zsh`,
-		notes: `  Omitting the shell removes default scripts for supported shells. --path selects an explicit file.
+		notes: `  Uninstallation rejects --dry-run before removing files.
+  Omitting the shell removes default scripts for supported shells. --path selects an explicit file.
   Unrecognized PowerShell files are preserved; shell startup files are not edited.`,
 	},
 	"completion bash": {
@@ -990,7 +993,10 @@ var leafHelpPages = map[string]commandHelp{
   --assignee <ref>                  Assignee ID`,
 		examples: `  todoist inbox add --content "Review launch notes" --due tomorrow`,
 		notes: `  Adds to Inbox using configured label/due defaults where not explicitly supplied.
-  Positional text is also accepted; --content - reads stdin. Priority is numeric 1-4 (4 is highest).
+  Supply nonblank text either positionally or with --content. Use --content - for stdin.
+  Labels must be nonblank. Priority is numeric 1-4 (4 is highest).
+  Choose at most one of --due, --due-date and --due-datetime.
+  Pair a positive --duration with --duration-unit minute or day.
   Human capture prints returned task details and a view command, except with --quiet.
   Receipt priority matches Todoist p1-p4; machine output retains API priorities.
   --dry-run shows proposed fields, not a saved task; due expressions still need Todoist interpretation.`,

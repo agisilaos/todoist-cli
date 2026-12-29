@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -167,5 +168,42 @@ func TestOperandValidationPreservesHelpDelimiterAndRepeatableFlags(t *testing.T)
 		if code != 0 || out == "" {
 			t.Errorf("%v: exit %d %q", args, code, stderr)
 		}
+	}
+}
+
+func TestDuplicateDestinationsStopBeforeAccess(t *testing.T) {
+	dir := t.TempDir()
+	plan := filepath.Join(dir, "plan.json")
+	if err := os.WriteFile(plan, []byte(`{"version":1,"instruction":"noop","confirm_token":"abcd","actions":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	existing := filepath.Join(dir, "existing.json")
+	if err := os.WriteFile(existing, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(dir, "new")
+	t.Setenv("TODOIST_TOKEN", "fixture")
+	t.Setenv("TODOIST_BASE_URL", "http://127.0.0.1:1")
+	for _, tc := range []struct {
+		flag string
+		args []string
+	}{
+		{"out", []string{"agent", "run", "--plan", plan, "--dry-run", "--force", "--out", other, "--out=" + existing}},
+		{"policy", []string{"agent", "apply", "--plan", plan, "--dry-run", "--force", "--policy", other, "--policy="}},
+		{"by", []string{"activity", "--by", "a", "--by=b"}},
+		{"preset", []string{"task", "list", "--preset=today", "--preset", "overdue"}},
+		{"scope", []string{"skill", "install", "codex", "--scope", "local", "--scope=global", "--path", other}},
+		{"progress-jsonl", []string{"--progress-jsonl", other, "agent", "examples", "--progress-jsonl=" + existing}},
+	} {
+		code, out, stderr := executeAuthorization(t, filepath.Join(dir, "config.json"), append([]string{"--json", "--no-input"}, tc.args...)...)
+		if code != exitUsage || out != "" || !strings.Contains(stderr, "--"+tc.flag+" cannot be repeated") {
+			t.Errorf("%s: %d %q %q", tc.flag, code, out, stderr)
+		}
+	}
+	if data, err := os.ReadFile(existing); err != nil || string(data) != "original" {
+		t.Fatalf("output changed: %q, %v", data, err)
+	}
+	if _, err := os.Stat(other); !os.IsNotExist(err) {
+		t.Fatalf("unexpected destination: %v", err)
 	}
 }

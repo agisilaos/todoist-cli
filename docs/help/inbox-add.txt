@@ -24,7 +24,10 @@ Global flags:
 
 Notes:
   Adds to Inbox using configured label/due defaults where not explicitly supplied.
-  Positional text is also accepted; --content - reads stdin. Priority is numeric 1-4 (4 is highest).
+  Supply nonblank text either positionally or with --content. Use --content - for stdin.
+  Labels must be nonblank. Priority is numeric 1-4 (4 is highest).
+  Choose at most one of --due, --due-date and --due-datetime.
+  Pair a positive --duration with --duration-unit minute or day.
   Human capture prints returned task details and a view command, except with --quiet.
   Receipt priority matches Todoist p1-p4; machine output retains API priorities.
   --dry-run shows proposed fields, not a saved task; due expressions still need Todoist interpretation.

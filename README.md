@@ -174,7 +174,7 @@ Flag parsing notes:
 
 - Global flags can appear before or after commands/subcommands.
 - Subcommand flags can be mixed with positional refs/content (for example `todoist add "Buy milk" --project Home --dry-run`).
-- Supply each of `--profile`, `--config` and `--base-url` at most once. Choose a saved plan or a new instruction for agent commands.
+- Supply each of `--profile`, `--config`, `--base-url` and `--progress-jsonl` at most once. Supply each value-taking command flag once unless it is repeatable. Choose a saved plan or a new instruction for agent commands.
 - Quote multiword project names. Choose either a positional target or its flag, even if a script supplies an empty flag value. Commands that take only flags reject stray arguments.
 - Completion install and uninstall reject `--dry-run` before touching files. Use `todoist completion bash` to inspect the generated script.
 - After a command's `--` delimiter, operands remain literal, including names such as `--priority` or `--help`.
@@ -883,6 +883,7 @@ todoist inbox add --content <text> [--label <name> ...] [--due <string>|--due-da
 
 Notes:
 - Reads content from stdin with `--content -`.
+- For `inbox add`, choose one due field at most. Supply a positive duration with its unit (`minute` or `day`).
 - Applies defaults from config: `default_inbox_labels`, `default_inbox_due`.
 - `todoist add <text>` uses Todoist quick add parsing for `#Project`, `@label`, `p1..p4`, and natural language dates.
 - In quick-add mode, `--section` and project IDs are rejected; use `--strict` to fall back to REST add.
