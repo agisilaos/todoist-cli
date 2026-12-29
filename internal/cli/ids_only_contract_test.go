@@ -249,6 +249,24 @@ func TestContractIDsOnlyGlobalDelimiter(t *testing.T) {
 	}
 }
 
+func TestRepeatedProfileHonorsTrailingJSON(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := executeTest([]string{"--profile=a", "--profile=b", "--json"}, &stdout, &stderr)
+	if code != exitUsage || stdout.Len() != 0 || !json.Valid(stderr.Bytes()) || !strings.Contains(stderr.String(), "--profile cannot be repeated") {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	}
+}
+
+func TestJSONPreservesGlobalParseHelp(t *testing.T) {
+	var stdout, stderr, want bytes.Buffer
+	code := executeTest([]string{"--json", "--timeout=bad"}, &stdout, &stderr)
+	want.WriteString("invalid value for --timeout: bad\n")
+	printRootHelp(&want)
+	if code != exitUsage || stdout.Len() != 0 || stderr.String() != want.String() {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	}
+}
+
 func TestContractGlobalParsingPreservesFirstError(t *testing.T) {
 	for _, missing := range []string{"--timeout", "--config", "--profile", "--base-url"} {
 		var stdout, stderr bytes.Buffer

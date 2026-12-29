@@ -54,7 +54,7 @@ func agentSchedulePrint(ctx *Context, args []string) error {
 	fs.StringVar(&planner, "planner", "", "Planner command")
 	fs.StringVar(&instruction, "instruction", "", "Instruction to plan/apply")
 	fs.StringVar(&policyPath, "policy", "", "Policy file path")
-	fs.StringVar(&planPath, "plan", "", "Plan file (or - for stdin)")
+	fs.StringVar(&planPath, "plan", "", "Plan file for the scheduled run (stdin unavailable)")
 	fs.StringVar(&confirm, "confirm", "", "Confirmation token")
 	fs.BoolVar(&force, "force", false, "Skip confirmation prompts")
 	fs.BoolVar(&dryRun, "dry-run", false, "Preview only")
@@ -82,6 +82,9 @@ func agentSchedulePrint(ctx *Context, args []string) error {
 	if strings.TrimSpace(planPath) == "" && strings.TrimSpace(instruction) == "" {
 		return &CodeError{Code: exitUsage, Err: errors.New("schedule requires a nonblank --plan or --instruction")}
 	}
+	if planPath == "-" {
+		return &CodeError{Code: exitUsage, Err: errors.New("schedule requires a plan file instead of stdin (--plan -)")}
+	}
 	spec, err := parseWeeklySpec(weekly)
 	if err != nil {
 		return err
@@ -105,7 +108,7 @@ func agentSchedulePrint(ctx *Context, args []string) error {
 		}
 		policyPath = absolute
 	}
-	if planPath != "" && planPath != "-" {
+	if planPath != "" {
 		absolute, err := filepath.Abs(planPath)
 		if err != nil {
 			return err

@@ -128,7 +128,9 @@ func ExecuteWithEnvironment(args []string, stdout, stderr io.Writer, env Environ
 			writeError(&Context{Stderr: stderr, Global: opts, Mode: skillErrorMode(opts)}, skillUsage(err.Error()))
 			return exitUsage
 		}
-		if opts.JSON || opts.IDsOnly {
+		// Existing global parse failures include root help even with --json.
+		var repeated repeatedGlobalOption
+		if opts.IDsOnly || (opts.JSON && errors.As(err, &repeated)) {
 			mode := output.ModeJSON
 			if opts.IDsOnly {
 				mode = output.ModeIDsOnly
@@ -226,6 +228,12 @@ func ExecuteWithEnvironment(args []string, stdout, stderr io.Writer, env Environ
 	return code
 }
 
+type repeatedGlobalOption string
+
+func (name repeatedGlobalOption) Error() string {
+	return string(name) + " cannot be repeated"
+}
+
 func parseGlobalFlags(args []string, stderr io.Writer) (GlobalOptions, []string, error) {
 	var opts GlobalOptions
 	var parseErr error
@@ -254,7 +262,7 @@ func parseGlobalFlags(args []string, stderr io.Writer) (GlobalOptions, []string,
 		switch target {
 		case "--profile", "--config", "--base-url", "--progress-jsonl":
 			if seenTargets[target] {
-				recordError(fmt.Errorf("%s cannot be repeated", target))
+				recordError(repeatedGlobalOption(target))
 			}
 			seenTargets[target] = true
 		}

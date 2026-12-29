@@ -923,7 +923,7 @@ var leafHelpPages = map[string]commandHelp{
   --planner <command>               Planner command
   --instruction <text>              Instruction to plan/apply
   --policy <file>                   Policy file path
-  --plan <file>                     Plan file (or - for stdin)
+  --plan <file>                     Plan file for the scheduled run (stdin unavailable)
   --confirm <token>                 Confirmation token
   --on-error <fail|continue>        On error: fail|continue
   --plan-version <n>                Expected plan version

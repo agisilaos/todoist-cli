@@ -13,6 +13,16 @@ import (
 	"testing"
 )
 
+func TestScheduleRejectsStdinPlan(t *testing.T) {
+	for _, format := range [][]string{nil, {"--cron"}} {
+		args := []string{"agent", "schedule", "print", "--weekly", "sat 09:00", "--plan", "-", "--force"}
+		code, out, diagnostic := executeAuthorization(t, filepath.Join(t.TempDir(), "config.json"), append(args, format...)...)
+		if code != exitUsage || out != "" || !strings.Contains(diagnostic, "stdin") {
+			t.Fatalf("%v: %d %q %q", format, code, out, diagnostic)
+		}
+	}
+}
+
 func TestScheduleRequiresPlanSource(t *testing.T) {
 	for _, source := range [][]string{nil, {"--plan", " "}, {"--instruction="}} {
 		for _, format := range [][]string{nil, {"--cron"}} {
