@@ -42,11 +42,11 @@ func (c *Client) FetchReminders(ctx context.Context) ([]Reminder, string, error)
 		return nil, requestID, err
 	}
 	out := make([]Reminder, 0, len(resp.Reminders))
-	for _, reminder := range resp.Reminders {
-		if reminder.IsDeleted {
+	for i := range resp.Reminders {
+		if resp.Reminders[i].IsDeleted {
 			continue
 		}
-		out = append(out, reminder)
+		out = append(out, resp.Reminders[i])
 	}
 	return out, requestID, nil
 }

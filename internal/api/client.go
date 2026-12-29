@@ -257,12 +257,8 @@ func isRetrySafe(method string, explicitlyRetrySafe bool) bool {
 }
 
 func retryDelay(attempt int, retryAfter string) time.Duration {
-	if secs, err := strconv.Atoi(strings.TrimSpace(retryAfter)); err == nil && secs >= 0 {
-		delay := time.Duration(secs) * time.Second
-		if delay > 3*time.Second {
-			return 3 * time.Second
-		}
-		return delay
+	if secs, err := strconv.ParseInt(strings.TrimSpace(retryAfter), 10, 64); err == nil && secs >= 0 {
+		return time.Duration(min(secs, 3)) * time.Second
 	}
 	delay := 200 * time.Millisecond
 	for i := 0; i < attempt; i++ {

@@ -19,7 +19,8 @@ func (c *Client) FetchFilters(ctx context.Context) ([]Filter, string, error) {
 		return nil, requestID, err
 	}
 	filters := make([]Filter, 0, len(resp.Filters))
-	for _, item := range resp.Filters {
+	for i := range resp.Filters {
+		item := &resp.Filters[i]
 		if !item.IsDeleted {
 			filters = append(filters, item.Filter)
 		}
@@ -80,7 +81,8 @@ func (c *Client) filterCommand(ctx context.Context, kind string, args map[string
 }
 
 func filterFromSync(resp syncResponse, id string) (Filter, error) {
-	for _, item := range resp.Filters {
+	for i := range resp.Filters {
+		item := &resp.Filters[i]
 		if item.ID == id && !item.IsDeleted {
 			return item.Filter, nil
 		}

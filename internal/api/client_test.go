@@ -289,6 +289,7 @@ func TestRetryDelay(t *testing.T) {
 	}{
 		{name: "retry-after seconds", retryAfter: "2", want: 2 * time.Second},
 		{name: "retry-after capped to 3s", retryAfter: "99", want: 3 * time.Second},
+		{name: "cap before duration overflow", retryAfter: "9223372036854775807", want: 3 * time.Second},
 		{name: "attempt0 backoff", attempt: 0, want: 200 * time.Millisecond},
 		{name: "attempt1 backoff", attempt: 1, want: 400 * time.Millisecond},
 		{name: "attempt2 backoff", attempt: 2, want: 800 * time.Millisecond},

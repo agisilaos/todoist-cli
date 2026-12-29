@@ -201,3 +201,37 @@ func TestTaskIntegralFactsAgainstExactArithmetic(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectionPreservesWireOrderAndExactFacts(t *testing.T) {
+	var task Task
+	data := []byte(`{"description":"original","DESCRIPTION":null,"note_count":1234,"NOTE_COUNT":5,"checked":true,"CHECKED":null,"due":{"timezone":"UTC","is_recurring":false},"child_order":-1.20e3,"labels":["home"]}`)
+	if err := json.Unmarshal(data, &task); err != nil {
+		t.Fatal(err)
+	}
+	clear(data)
+	if task.Returned.Description || task.Returned.Checked || !task.Returned.NoteCount || task.NoteCount != 5 {
+		t.Fatal(task)
+	}
+	resource := task.FaithfulResource()
+	if resource["description"] != "original" || resource["checked"] != true || resource["note_count"] != json.Number("1234") || resource["child_order"] != json.Number("-1.20e3") {
+		t.Fatal(resource)
+	}
+	resource["due"].(map[string]any)["timezone"] = "changed"
+	resource["labels"].([]any)[0] = "changed"
+	*task.Due.Timezone = "elsewhere"
+	task.Labels[0] = "edited"
+	again := task.FaithfulResource()
+	if again["due"].(map[string]any)["timezone"] != "UTC" || again["labels"].([]any)[0] != "home" {
+		t.Fatal(again)
+	}
+}
+
+func TestProjectionRejectsNullLabelElements(t *testing.T) {
+	var task Task
+	if err := json.Unmarshal([]byte(`{"labels":["a",null],"due":{"is_recurring":"no","timezone":true}}`), &task); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := task.FaithfulResource()["labels"]; ok || task.Due.IsRecurring != nil || task.Due.Timezone != nil || len(task.ResponseIssues()) != 3 {
+		t.Fatalf("%#v %v", task.FaithfulResource(), task.ResponseIssues())
+	}
+}

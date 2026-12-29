@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"sort"
 	"strconv"
 	"strings"
@@ -88,10 +89,10 @@ type ResponseIssue struct {
 // Maps and slices are private and never modified after decoding. Task copies
 // safely share this snapshot, without sharing mutable resource data with callers.
 type responseFacts struct {
-	decoded  []string
-	resource string
-	facts    map[string]storedFact
-	issues   []ResponseIssue
+	decoded []string
+
+	facts  map[string]storedFact
+	issues []ResponseIssue
 }
 
 // Keep a single string header per field. Only escaped or invalid UTF-8
@@ -129,47 +130,51 @@ func sortedFactTypes(text, integers, booleans string, fields ...factType) []fact
 	return fields
 }
 
-func decodeResponseFacts(data []byte, types []factType, task *Task) *responseFacts {
-	facts := &responseFacts{facts: make(map[string]storedFact)}
-	var fields map[string]json.RawMessage
-	_ = json.Unmarshal(data, &fields) // The established decoder already checks JSON.
-	resource := facts.collect(fields, types, "", task)
-	encoded, _ := json.Marshal(resource)
-	facts.resource = string(encoded)
+func decodeResponseFacts(fields map[string]json.RawMessage, types []factType, task *Task) *responseFacts {
+	facts := &responseFacts{facts: make(map[string]storedFact, min(len(fields), len(types)))}
+	facts.collect(fields, types, "", task)
 	return facts
 }
 
+// Only nested objects need a sanitized JSON representation for ResponseFact.JSON.
+// Top-level resources are built on demand from the immutable facts.
 func (f *responseFacts) collect(fields map[string]json.RawMessage, types []factType, prefix string, task *Task) map[string]json.RawMessage {
-	result := make(map[string]json.RawMessage)
-	for _, typeOf := range types {
-		name := typeOf.name
+	var result map[string]json.RawMessage
+	if prefix != "" {
+		result = make(map[string]json.RawMessage, min(len(fields), len(types)))
+	}
+	for i := range types {
+		spec := &types[i]
+		name := spec.name
 		raw, present := fields[name]
 		if !present {
 			continue
 		}
 		raw = bytes.TrimSpace(raw)
 		path := prefix + name
-		fact := storedFact{state: ResponseValue, raw: string(raw)}
-		if bytes.Equal(raw, []byte("null")) {
+		fact := storedFact{state: ResponseValue}
+		switch {
+		case bytes.Equal(raw, []byte("null")):
 			fact.state = ResponseNull
-		} else if !matchesFactType(raw, typeOf.kind) {
+			fact.raw = "null"
+		case !matchesFactType(raw, spec.kind):
 			fact.state = ResponseInvalid
-			fact.raw = ""
-			f.issues = append(f.issues, ResponseIssue{Path: path, Expected: typeOf.kind, Actual: jsonValueType(raw)})
-		} else if typeOf.kind == "string" {
-			if bytes.IndexByte(raw, '\\') >= 0 || !utf8.Valid(raw) {
+			f.issues = append(f.issues, ResponseIssue{Path: path, Expected: spec.kind, Actual: jsonValueType(raw)})
+		case spec.members != nil:
+			var nested map[string]json.RawMessage
+			_ = json.Unmarshal(raw, &nested)
+			cleaned := f.collect(nested, spec.members, path+".", nil)
+			raw, _ = json.Marshal(cleaned)
+			fact.raw = string(raw)
+		default:
+			fact.raw = string(raw)
+			if spec.kind == "string" && (bytes.IndexByte(raw, '\\') >= 0 || !utf8.Valid(raw)) {
 				f.decoded = append(f.decoded, decodedFactText(raw, task, fields, name))
 				fact.decodedIndex = uint32(len(f.decoded))
 			}
-		} else if typeOf.members != nil {
-			var nested map[string]json.RawMessage
-			_ = json.Unmarshal(raw, &nested)
-			cleaned := f.collect(nested, typeOf.members, path+".", nil)
-			raw, _ = json.Marshal(cleaned)
-			fact.raw = string(raw)
 		}
 		f.facts[path] = fact
-		if fact.state != ResponseInvalid {
+		if result != nil && fact.state != ResponseInvalid {
 			result[name] = raw
 		}
 	}
@@ -209,17 +214,22 @@ func matchesFactType(raw []byte, kind string) bool {
 		if actual != "array" {
 			return false
 		}
-		var elements []json.RawMessage
-		_ = json.Unmarshal(raw, &elements)
-		for _, element := range elements {
-			if jsonValueType(bytes.TrimSpace(element)) != "string" {
-				return false
-			}
-		}
-		return true
+		var elements []stringElement
+		return json.Unmarshal(raw, &elements) == nil
 	default:
 		return actual == kind
 	}
+}
+
+// Decoding into []string would also accept null elements. Check each
+// validated token without copying it or retaining its contents.
+type stringElement struct{}
+
+func (*stringElement) UnmarshalJSON(raw []byte) error {
+	if jsonValueType(raw) != "string" {
+		return errors.New("expected string element")
+	}
+	return nil
 }
 
 // JSON Schema integers are whole numeric values, including 1.0 and 1e2.
@@ -294,18 +304,48 @@ func (t Task) ResponseIssues() []ResponseIssue {
 // presence from typed fields or change the legacy Task serialization. The map is
 // owned by the caller; json.Number preserves integer values without float rounding.
 func (t Task) FaithfulResource() map[string]any {
-	resource := make(map[string]any)
-	if t.response != nil {
-		decoder := json.NewDecoder(strings.NewReader(t.response.resource))
-		decoder.UseNumber()
-		_ = decoder.Decode(&resource)
-	}
+	resource := t.response.project(taskFactTypes, "")
 	if content, ok := t.ResponseFact("content").Text(); ok {
 		resource["reference_item"] = map[string]any{
 			"is_reference": strings.HasPrefix(content, "* "), "source": "content_prefix",
 		}
 	}
 	return resource
+}
+
+// Each caller owns the map, its nested objects and the labels slice.
+func (f *responseFacts) project(types []factType, prefix string) map[string]any {
+	if f == nil {
+		return map[string]any{}
+	}
+	out := make(map[string]any, min(len(f.facts), len(types)))
+	for i := range types {
+		spec := &types[i]
+		path := prefix + spec.name
+		fact := factAt(f, path)
+		switch fact.State {
+		case ResponseAbsent, ResponseInvalid:
+			continue
+		case ResponseNull:
+			out[spec.name] = nil
+			continue
+		}
+		switch spec.kind {
+		case "string":
+			out[spec.name] = fact.text
+		case "integer":
+			out[spec.name] = json.Number(fact.raw)
+		case "boolean":
+			out[spec.name] = fact.raw == "true"
+		case "object":
+			out[spec.name] = f.project(spec.members, path+".")
+		case "string array":
+			var labels []any
+			_ = json.Unmarshal([]byte(fact.raw), &labels)
+			out[spec.name] = labels
+		}
+	}
+	return out
 }
 
 func decodedFactText(raw []byte, task *Task, fields map[string]json.RawMessage, name string) string {

@@ -10,6 +10,12 @@ func (t *Task) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	// The legacy struct accepts folded keys, including duplicates in wire
+	// order. Use its decoder when any key can be a noncanonical spelling.
 	var fields struct {
 		Due         json.RawMessage `json:"due"`
 		Description json.RawMessage `json:"description"`
@@ -19,8 +25,18 @@ func (t *Task) UnmarshalJSON(data []byte) error {
 		CompletedAt json.RawMessage `json:"completed_at"`
 		NoteCount   json.RawMessage `json:"note_count"`
 	}
-	if err := json.Unmarshal(data, &fields); err != nil {
-		return err
+	if needsFoldedKeys(raw) {
+		if err := json.Unmarshal(data, &fields); err != nil {
+			return err
+		}
+	} else {
+		fields.Due = raw["due"]
+		fields.Description = raw["description"]
+		fields.SectionID = raw["section_id"]
+		fields.ParentID = raw["parent_id"]
+		fields.Checked = raw["checked"]
+		fields.CompletedAt = raw["completed_at"]
+		fields.NoteCount = raw["note_count"]
 	}
 	*t = Task(value)
 	t.DueReturned = len(fields.Due) > 0
@@ -35,7 +51,7 @@ func (t *Task) UnmarshalJSON(data []byte) error {
 		CompletedAt: len(fields.CompletedAt) > 0,
 		NoteCount:   valueReturned(fields.NoteCount),
 	}
-	t.response = decodeResponseFacts(data, taskFactTypes, t)
+	t.response = decodeResponseFacts(raw, taskFactTypes, t)
 	return nil
 }
 
@@ -45,28 +61,33 @@ func (d *Due) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &value); err != nil {
 		return err
 	}
-	var facts struct {
-		Timezone    *string `json:"timezone"`
-		IsRecurring *bool   `json:"is_recurring"`
-	}
-	// These previously ignored fields are advisory. A malformed optional fact
-	// stays unknown rather than turning an accepted creation into a failure.
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return err
 	}
-	if err := json.Unmarshal(fields["timezone"], &facts.Timezone); err != nil {
-		facts.Timezone = nil
-	}
-	if err := json.Unmarshal(fields["is_recurring"], &facts.IsRecurring); err != nil {
-		facts.IsRecurring = nil
-	}
 	*d = Due(value)
-	d.Timezone = facts.Timezone
-	d.IsRecurring = facts.IsRecurring
-	d.response = decodeResponseFacts(data, dueFactTypes, nil)
+	d.response = decodeResponseFacts(fields, dueFactTypes, nil)
+	// Malformed optional facts stay unknown rather than rejecting a creation.
+	if zone, ok := d.ResponseFact("timezone").Text(); ok {
+		d.Timezone = &zone
+	}
+	if recurring, ok := d.ResponseFact("is_recurring").Bool(); ok {
+		d.IsRecurring = &recurring
+	}
 	if language, ok := d.ResponseFact("lang").Text(); ok {
 		d.Lang = &language
 	}
 	return nil
+}
+
+func needsFoldedKeys(fields map[string]json.RawMessage) bool {
+	for name := range fields {
+		for i := 0; i < len(name); i++ {
+			c := name[i]
+			if c >= 'A' && c <= 'Z' || c >= 0x80 {
+				return true
+			}
+		}
+	}
+	return false
 }
