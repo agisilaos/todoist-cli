@@ -606,6 +606,10 @@ for (( i=2; ; ++i )); do
       continue ;;
     --task-output-version=*) versioned=1; continue ;;
     --ids-only|--force|-f|--dry-run|-n|--no-input)
+      case $word in
+        -f) word=--force ;;
+        -n) word=--dry-run ;;
+      esac
       leading+=("$word")
       continue ;;
     --profile|--config|--base-url|--timeout|--task-output-version)
@@ -667,8 +671,8 @@ if [[ -n $children ]]; then
       esac
       choices=("${(@)choices:*eligible}")
     fi
-    local -i dry_run=${leading[(I)--dry-run]}+${leading[(I)-n]}
-    local -i force=${leading[(I)--force]}+${leading[(I)-f]}
+    local -i dry_run=${leading[(I)--dry-run]}
+    local -i force=${leading[(I)--force]}
     if (( dry_run || force )); then
       case $route in
         '') choices=(${choices:#skill}) ;;
@@ -819,10 +823,10 @@ for flag in "${switches[@]}"; do switch_names+=("${flag%%[=\[]*}"); done
 required=("${valued[@]}")
 if (( globals )); then required+=(--config --profile --timeout --base-url --task-output-version); fi
 local -i blocked_operand=0
-if (( ${leading[(I)--dry-run]} || ${leading[(I)-n]} || ${leading[(I)--ids-only]} || versioned )); then
+if (( ${leading[(I)--dry-run]} || ${leading[(I)--ids-only]} || versioned )); then
   blocked_operand=1
 fi
-if [[ $route == 'skill '* ]] && (( ${leading[(I)--force]} || ${leading[(I)-f]} )); then blocked_operand=1; fi
+if [[ $route == 'skill '* ]] && (( ${leading[(I)--force]} )); then blocked_operand=1; fi
 local -i unsorted=0 direction=0 position=1 completed_mode=0 j
 for (( i=2; i<CURRENT; ++i )); do
   word=$words[i]
@@ -848,8 +852,29 @@ for (( i=2; i<CURRENT; ++i )); do
   # the final effective occurrence, including across help aliases.
   case $word in
     -h|-h=*) word="--help${word#-h}" ;;
+    -q) word=--quiet ;;
+    -v) word=--verbose ;;
+    -n) word=--dry-run ;;
+    -f) word=--force ;;
   esac
+  words[i]=$word
   flag=${word%%=*}
+  # These two globals accept repeated values. Collapse completed pairs
+  # so a superseded value cannot be counted as a command by _arguments.
+  if [[ $flag == --timeout || $flag == --task-output-version ]]; then
+    if [[ $word == "$flag" ]] && (( i+1 < CURRENT )); then
+      word="$flag=$words[i+1]"
+      words[i]=$word
+      words[i+1]=()
+      (( --CURRENT ))
+    fi
+    for (( j=i-1; j>=2; --j )); do
+      if [[ $words[j] == "$flag="* ]]; then
+        words[j]=()
+        (( --CURRENT, --i ))
+      fi
+    done
+  fi
   if [[ $flag == --help ]] || (( ${switch_names[(Ie)$flag]} )); then
     case $word in
       *=true|*=True|*=TRUE|*=1|*=t|*=T) word=$flag; words[i]=$flag ;;
@@ -868,7 +893,6 @@ for (( i=2; i<CURRENT; ++i )); do
         continue ;;
     esac
   fi
-  if [[ $word == --help ]]; then words[i]=$word; fi
   if [[ $word == -?* && $word != -- && $word != *=* && $word != --progress-jsonl ]] && (( ! ${required[(Ie)$word]} )); then
     for (( j=i-1; j>=2; --j )); do
       if [[ $words[j] == "$word" ]]; then
@@ -935,10 +959,15 @@ if (( position > slot )); then
       # Match taskResourceURL locally. Only decode validated path bytes.
       local url=${operand#"${operand%%[![:space:]]*}"}
       url=${url%"${url##*[![:space:]]}"}
-      local rest=${url#*://} host resource='' hex byte
-      host="${url%%://*}://${rest%%/*}"
-      rest=${url#"$host"}
-      rest=${rest%%[?#]*}
+      local rest=${url%%[?#]*} host scheme='' resource='' hex byte
+      if [[ $rest == *://* ]]; then
+        scheme=${rest%%://*}
+        rest=${rest#*:}
+      fi
+      host=${rest#//}
+      host=${host%%/*}
+      rest=${rest#"//$host"}
+      host=${host##*@}
       while [[ $rest == *%* ]]; do
         resource+=${rest%%[%]*}
         rest=${rest#*%}
@@ -949,10 +978,13 @@ if (( position > slot )); then
         rest=${rest[3,-1]}
       done
       resource+=$rest
-      local todoist_host='^https?://(www[.])?app[.]todoist[.]com(:[0-9]+)?$'
+      local todoist_host='^(www[.])?app[.]todoist[.]com(:[0-9]*)?$'
+      local url_form='^([a-zA-Z][a-zA-Z0-9+.-]*:)?//'
+      local app_prefix='^/+app/'
       local task_page='^/+app/(today|upcoming|completed|inbox)/*$'
       local entity='^/+app/[[:space:]]*(task|filter|label)[[:space:]]*/[[:space:]]*[^/[:space:]]'
-      if ! [[ ${host:l} =~ $todoist_host && ( $resource =~ $task_page || ( $resource == */app/* && ${resource:l} =~ $entity ) ) ]]; then
+      if ! [[ $url =~ $url_form && ${host:l} =~ $todoist_host && $resource =~ $app_prefix &&
+              ( $resource =~ $task_page || ( ( ${scheme:l} == http || ${scheme:l} == https ) && ${resource:l} =~ $entity ) ) ]]; then
         specs=("${(@)specs:#--task-output-version*}")
       fi ;;
   esac
