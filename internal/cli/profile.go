@@ -139,7 +139,7 @@ func profileListCommand(ctx *Context, args []string) error {
 	}
 	payload := map[string]any{"profiles": rows, "selected_profile": ctx.Profile, "selection_source": profileSelectionSource(ctx), "environment_token_active": ctx.getenv("TODOIST_TOKEN") != ""}
 	if ctx.Mode == output.ModeJSON || ctx.Mode == output.ModeNDJSON {
-		if err := writeStructuredValue(ctx, payload); err != nil {
+		if err := writeStructuredValue(ctx, payload); err != nil && !invalid {
 			return err
 		}
 	} else {
@@ -204,7 +204,7 @@ func profileCurrentCommand(ctx *Context, args []string) error {
 		payload["error"] = problem
 	}
 	if ctx.Mode == output.ModeJSON || ctx.Mode == output.ModeNDJSON {
-		if err := writeStructuredValue(ctx, payload); err != nil {
+		if err := writeStructuredValue(ctx, payload); err != nil && resultErr == nil {
 			return err
 		}
 	} else {

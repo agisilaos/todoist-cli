@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/agisilaos/todoist-cli/internal/output"
 )
 
 type failedOutput struct {
@@ -74,5 +76,26 @@ func TestCheckedOutputErrorIsSafeJSON(t *testing.T) {
 	}
 	if code != exitError || json.Unmarshal(diagnostic.Bytes(), &envelope) != nil || envelope.Code != "OUTPUT_WRITE_FAILED" || envelope.Error != errStdout.Error() {
 		t.Fatalf("%d: %s", code, diagnostic.String())
+	}
+}
+
+func TestLostJSONDoesNotMaskProfileError(t *testing.T) {
+	t.Setenv("TODOIST_TOKEN", "")
+	var diagnostic bytes.Buffer
+	code := executeTest([]string{"--json", "profile", "current"}, &failedOutput{}, &diagnostic)
+	var envelope struct{ Code string }
+	if code != exitNotFound || json.Unmarshal(diagnostic.Bytes(), &envelope) != nil || envelope.Code != "PROFILE_NOT_FOUND" {
+		t.Fatalf("%d: %s", code, diagnostic.String())
+	}
+}
+
+func TestLostJSONDoesNotMaskIncompleteWrites(t *testing.T) {
+	ctx := &Context{Mode: output.ModeJSON, Stdout: &failedOutput{}}
+	cause := errors.New("update rejected")
+	if err := writePartialTaskEdit(ctx, "123", nil, cause); !errors.Is(err, cause) || !strings.Contains(err.Error(), "inspect id:123") {
+		t.Errorf("partial: %v", err)
+	}
+	if err := writeTaskBatch(ctx, "today", "task move", nil, cause); err == nil || !strings.Contains(err.Error(), "task batch incomplete; report delivery failed") {
+		t.Errorf("batch: %v", err)
 	}
 }

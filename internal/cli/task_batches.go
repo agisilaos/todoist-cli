@@ -288,28 +288,33 @@ func writeTaskBatch(ctx *Context, filter, operation string, targets []taskBatchT
 	} else {
 		result["completed"] = counts["accepted"]
 	}
+	incomplete := preflight != nil || counts["accepted"] != len(targets)
 	if preflight != nil {
 		result["preflight_error"] = safeErrorText(ctx, preflight)
 	}
+	var reportErr error
 	if ctx.Mode == output.ModeJSON || ctx.Mode == output.ModeNDJSON {
-		if err := writeStructuredValue(ctx, result); err != nil {
-			return err
-		}
+		reportErr = writeStructuredValue(ctx, result)
 	} else {
-		fmt.Fprintf(ctx.Stdout, "%s batch: accepted=%d rejected=%d uncertain=%d unattempted=%d dispatched=%d unchanged=%d\n", operation, counts["accepted"], counts["rejected"], counts["uncertain"], counts["unattempted"], dispatched, unchanged)
+		out := &reportWriter{dest: ctx.Stdout}
+		fmt.Fprintf(out, "%s batch: accepted=%d rejected=%d uncertain=%d unattempted=%d dispatched=%d unchanged=%d\n", operation, counts["accepted"], counts["rejected"], counts["uncertain"], counts["unattempted"], dispatched, unchanged)
 		for _, target := range targets {
-			fmt.Fprintf(ctx.Stdout, "ID: %s · %s · dispatched=%t", captureText(target.ID), target.Outcome, target.Dispatched)
+			fmt.Fprintf(out, "ID: %s · %s · dispatched=%t", captureText(target.ID), target.Outcome, target.Dispatched)
 			if target.RequestID != "" {
-				fmt.Fprintf(ctx.Stdout, " · request_id=%s", captureText(target.RequestID))
+				fmt.Fprintf(out, " · request_id=%s", captureText(target.RequestID))
 			}
 			if target.Error != "" {
-				fmt.Fprintf(ctx.Stdout, " · %s", captureText(target.Error))
+				fmt.Fprintf(out, " · %s", captureText(target.Error))
 			}
-			fmt.Fprintln(ctx.Stdout)
+			fmt.Fprintln(out)
 		}
+		reportErr = out.err
 	}
-	if preflight != nil || counts["accepted"] != len(targets) {
+	if incomplete {
+		if reportErr != nil {
+			return &CodeError{Code: exitError, Err: errors.New("task batch incomplete; report delivery failed, verify affected tasks before resubmitting")}
+		}
 		return &CodeError{Code: exitError, Err: errors.New("task batch incomplete; inspect target accounting before resubmitting")}
 	}
-	return nil
+	return reportErr
 }

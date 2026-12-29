@@ -356,6 +356,7 @@ func authStatus(ctx *Context) error {
 		return ctx.CredentialErr
 	}
 	report := currentAuthorization(ctx)
+	credentialErr := report.CheckCredential()
 	source := ctx.TokenSource
 	configured := configuredCredential(ctx)
 	if source == "" && configured {
@@ -369,7 +370,7 @@ func authStatus(ctx *Context) error {
 		} else {
 			err = output.WriteJSON(ctx.Stdout, payload)
 		}
-		if err != nil {
+		if err != nil && credentialErr == nil {
 			return err
 		}
 	} else if configured {
@@ -380,7 +381,7 @@ func authStatus(ctx *Context) error {
 	if ctx.CredentialInfo.Recovery != "" && ctx.Mode != output.ModeJSON && ctx.Mode != output.ModeNDJSON {
 		fmt.Fprintf(ctx.Stdout, "credential recovery: %s; run todoist auth repair\n", ctx.CredentialInfo.Recovery)
 	}
-	return report.CheckCredential()
+	return credentialErr
 }
 
 func authLogout(ctx *Context) error {

@@ -209,7 +209,7 @@ func applyReviewAndReport(ctx *Context, plan Plan, path, onError, command string
 	} else {
 		emitProgress(ctx, event+"_complete", map[string]any{"action_count": len(plan.Actions)})
 	}
-	if err := writeReviewReport(ctx, plan, results, "applied", path, applyErr); err != nil {
+	if err := writeReviewReport(ctx, plan, results, "applied", path, applyErr); err != nil && applyErr == nil {
 		return err
 	}
 	return applyErr

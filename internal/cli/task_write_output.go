@@ -80,9 +80,8 @@ func taskPath(id string) string { return "/tasks/" + url.PathEscape(id) }
 func writePartialTaskEdit(ctx *Context, id string, steps []taskWriteStep, err error) error {
 	result := map[string]any{"id": id, "status": "partial", "operation": "task_update", "steps": steps}
 	if ctx.Mode == output.ModeJSON || ctx.Mode == output.ModeNDJSON {
-		if writeErr := writeStructuredValue(ctx, result); writeErr != nil {
-			return writeErr
-		}
+		// The partial edit takes precedence over a failure to deliver its report.
+		_ = writeStructuredValue(ctx, result)
 	} else {
 		fmt.Fprintf(ctx.Stdout, "Task edit partially applied. Inspect id:%s before further edits.\n", captureText(id))
 		for _, step := range steps {

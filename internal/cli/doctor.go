@@ -46,13 +46,11 @@ func doctorCommand(ctx *Context, args []string) error {
 		}
 	}
 
-	if err := writeDoctorReport(ctx, checks, warnCount, failCount); err != nil {
-		return err
-	}
+	reportErr := writeDoctorReport(ctx, checks, warnCount, failCount)
 	if failCount > 0 || (strict && warnCount > 0) {
 		return &CodeError{Code: exitError, Err: fmt.Errorf("doctor checks failed (warn=%d fail=%d)", warnCount, failCount)}
 	}
-	return nil
+	return reportErr
 }
 
 func runDoctorChecks(ctx *Context) []doctorCheck {

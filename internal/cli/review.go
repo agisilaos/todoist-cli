@@ -158,11 +158,9 @@ func runReview(ctx *Context, filter, out string, input *reviewInput) error {
 		plan.Review.Tasks = append(plan.Review.Tasks, coreagent.ReviewTask{ID: appreview.Text(task, "id"), Content: appreview.Text(task, "content"), Snapshot: task, Actions: []int{}})
 	}
 	finish := func(phase string, cause error) error {
-		if reportErr := writeReviewReport(ctx, plan, nil, phase, "", cause); reportErr != nil {
+		reportErr := writeReviewReport(ctx, plan, nil, phase, "", cause)
+		if cause == nil || errors.Is(cause, errReviewCancelled) {
 			return reportErr
-		}
-		if errors.Is(cause, errReviewCancelled) {
-			return nil
 		}
 		return cause
 	}
