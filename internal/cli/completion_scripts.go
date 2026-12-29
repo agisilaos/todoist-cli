@@ -740,13 +740,14 @@ done
 # Mid-line edits must respect modes to the right of the cursor too.
 # Skip values belonging to global options and local write operations.
 local following=''
-local -i has_following=0
+local -i following_count=0
 local -i trailing_help=-1 trailing_boundary=0 literal_tail=0
 local -i trailing_globals=$globals
 for (( i=CURRENT+1; i<=$#words; ++i )); do
   word=${(Q)words[i]}
   if (( trailing_boundary )) && [[ -z $children ]]; then
-    if (( ! has_following )); then following=$word; has_following=1; fi
+    (( ++following_count ))
+    if (( following_count == 1 )); then following=$word; fi
     continue
   fi
   if [[ $word == -- ]]; then
@@ -755,7 +756,8 @@ for (( i=CURRENT+1; i<=$#words; ++i )); do
     continue
   fi
   if [[ $word != -* ]]; then
-    if (( ! has_following )); then following=$word; has_following=1; fi
+    (( ++following_count ))
+    if (( following_count == 1 )); then following=$word; fi
     continue
   fi
   option_name=${word#-}
@@ -838,6 +840,15 @@ if [[ -n $children ]]; then
         *) eligible=() ;;
       esac
       choices=("${(@)choices:*eligible}")
+    fi
+    if [[ -z $route ]] && (( following_count )); then
+      choices=(${choices:#today})
+      choices=(${choices:#completed})
+      choices=(${choices:#activity})
+      local positive_days='^[[:space:]]*[+]?0*[1-9][0-9]*[[:space:]]*$'
+      if (( following_count > 1 )) || ! [[ $following =~ $positive_days ]]; then
+        choices=(${choices:#upcoming})
+      fi
     fi
     local -i force=${leading[(I)--force]}
     if (( dry_run || force )); then
@@ -1179,7 +1190,7 @@ if (( $#operands && blocked_operand && ! help_flag && ! topic )); then
   valued=()
   if (( ! globals && local_help )); then switches=(--help -h); fi
 fi
-if (( ! has_following && $#operands && (! blocked_operand || help_flag || topic) )); then
+if (( ! following_count && $#operands && (! blocked_operand || help_flag || topic) )); then
   specs+=("${slot}:${operand_name}:($operands[*])")
 fi
 if (( literal_tail && position == slot )) && [[ -z $children ]]; then
@@ -1207,6 +1218,11 @@ if (( check_view )) || [[ $route == view && $position -gt $slot ]]; then
   # Match taskResourceURL locally. Only decode validated path bytes.
   local url=${operand#"${operand%%[![:space:]]*}"}
   url=${url%"${url##*[![:space:]]}"}
+  # Go validates fragment escapes but leaves the raw query untouched.
+  if [[ $url == *'#'* ]]; then
+    local fragment=${url#*[#]}
+    if [[ ${fragment//[%][[:xdigit:]][[:xdigit:]]/} == *%* ]]; then url=''; fi
+  fi
   local rest=${url%%[?#]*} host scheme='' resource='' hex byte
   if [[ $rest == *://* ]]; then
     scheme=${rest%%://*}
