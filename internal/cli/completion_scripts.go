@@ -853,12 +853,24 @@ if [[ -n $children ]]; then
       local -a no_operands
       case $route in
         task|workspace|notification) no_operands=(list ls) ;;
-        project|section|comment|label) no_operands=(list ls add create update) ;;
+        '') no_operands=(review schema doctor planner) ;;
+        auth) no_operands=(login status logout migrate repair) ;;
+        profile) no_operands=(list current) ;;
+        agent) no_operands=(planner status examples) ;;
+        completion) no_operands=(bash zsh fish powershell pwsh) ;;
+        project|section|comment|label) no_operands=(list ls add create update archive unarchive delete del rm) ;;
         filter) no_operands=(list ls add) ;;
         settings) no_operands=(view themes update) ;;
         stats) no_operands=(goals vacation) ;;
         'agent schedule') no_operands=(print) ;;
       esac
+      if (( following_count > 1 )); then
+        case $route in
+          project|profile|notification|completion|skill) no_operands=("${choices[@]}") ;;
+          reminder) no_operands+=(update delete del rm) ;;
+          '') no_operands+=(view) ;;
+        esac
+      fi
       choices=("${(@)choices:|no_operands}")
     fi
     local -i force=${leading[(I)--force]}
