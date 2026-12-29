@@ -145,10 +145,10 @@ todoist completed --all --completed-by due --since 2026-03-01 --until 2026-03-07
 todoist completed --all --project id:p200 --since yesterday
 ```
 
-### 20. Sort completed tasks oldest first
+### 20. Sort a week of completed tasks oldest first
 
 ```sh
-todoist task list --completed --all --sort completed --sort-order asc
+todoist task list --completed --all --since 2026-03-01 --until 2026-03-07 --sort completed --sort-order asc
 ```
 
 ### 21. Trace task completions

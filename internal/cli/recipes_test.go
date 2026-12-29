@@ -29,7 +29,7 @@ var recipeReads = map[int]string{
 	17: "/tasks/completed/by_completion_date?since=2026-03-01&until=2026-03-07",
 	18: "/tasks/completed/by_due_date?since=2026-03-01&until=2026-03-07",
 	19: "/tasks/completed/by_completion_date?project_id=p200&since=2026-03-06&until=2026-03-07",
-	20: "/tasks/completed/by_completion_date",
+	20: "/tasks/completed/by_completion_date?since=2026-03-01&until=2026-03-07",
 	21: "/activities?object_type=item&event_type=completed", 22: "/activities?object_type=note&parent_project_id=p200",
 	23: "/activities?object_type=project&date_from=2026-03-01&date_to=2026-03-07", 24: "/activities?initiator_id=u401&limit=10",
 	57: "/projects/archived", 58: "/projects/p200/collaborators", 59: "/sections?project_id=p200",
@@ -153,6 +153,9 @@ func TestDocumentationRecipes(t *testing.T) {
 				if r.URL.Path == path {
 					matched.Store(true)
 					q := r.URL.Query()
+					if !all && q.Has("cursor") {
+						t.Errorf("unexpected extra page: %s", r.URL)
+					}
 					for key := range selection {
 						if q.Get(key) != selection.Get(key) {
 							t.Errorf("want %s, got %s", wantRead, r.URL)
@@ -162,7 +165,7 @@ func TestDocumentationRecipes(t *testing.T) {
 						t.Error("unexpected project scope")
 					}
 				}
-				recipeAPI(w, r, all && r.URL.Path == path, id)
+				recipeAPI(w, r, r.URL.Path == path, id)
 			}))
 			defer server.Close()
 			t.Setenv("TODOIST_BASE_URL", server.URL)
