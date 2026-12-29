@@ -844,15 +844,20 @@ for (( i=2; i<CURRENT; ++i )); do
       --project|--section|--parent|--label|--id) if [[ -z $selector ]]; then blank_selectors+=("$flag"); fi ;;
     esac
   fi
-  # Go boolean assignments have the same effect as a bare switch when true.
+  # _arguments treats repeated switches as positional words. Keep only
+  # the final effective occurrence, including across help aliases.
+  case $word in
+    -h|-h=*) word="--help${word#-h}" ;;
+  esac
   flag=${word%%=*}
-  if (( ${switch_names[(Ie)$flag]} )); then
+  if [[ $flag == --help ]] || (( ${switch_names[(Ie)$flag]} )); then
     case $word in
       *=true|*=True|*=TRUE|*=1|*=t|*=T) word=$flag; words[i]=$flag ;;
       *=false|*=False|*=FALSE|*=0|*=f|*=F)
         # A final false overrides every earlier occurrence. Flag-shaped
         # values have already been protected, so only switches match.
         if [[ $flag == --completed ]]; then completed_mode=0; fi
+        if [[ $flag == --help ]]; then help_flag=0; fi
         words[i]=$flag
         for (( j=i; j>=2; --j )); do
           if [[ $words[j] == "$flag" ]]; then
@@ -862,6 +867,15 @@ for (( i=2; i<CURRENT; ++i )); do
         done
         continue ;;
     esac
+  fi
+  if [[ $word == --help ]]; then words[i]=$word; fi
+  if [[ $word == -?* && $word != -- && $word != *=* && $word != --progress-jsonl ]] && (( ! ${required[(Ie)$word]} )); then
+    for (( j=i-1; j>=2; --j )); do
+      if [[ $words[j] == "$word" ]]; then
+        words[j]=()
+        (( --CURRENT, --i ))
+      fi
+    done
   fi
   case $word in
     --)
@@ -1000,9 +1014,7 @@ case $route in
       if (( ! ${blank_selectors[(I)--preset]} )); then groups+=("--preset $flag"); fi
       if (( ! completed_mode && ! ${blank_selectors[(I)--filter]} )); then groups+=("--filter $flag"); fi
     done
-    for flag in --completed --completed-by --since --until; do
-      groups+=("$flag --preset" "$flag --label" "$flag --id")
-    done ;;
+    groups+=('--completed --preset' '--completed --label' '--completed --id') ;;
   'agent run'|'agent schedule print') groups+=('--instruction --plan') ;;
   'notification read') groups+=('--all --id') ;;
   'notification list') groups+=('--read --unread') ;;
