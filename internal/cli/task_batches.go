@@ -17,7 +17,6 @@ type taskActionOptions struct {
 }
 type plannedTaskAction struct {
 	id        string
-	before    *api.Task
 	body      map[string]any
 	native    string
 	unchanged bool
@@ -145,14 +144,10 @@ func taskAction(ctx *Context, args []string, move bool) error {
 	}
 	plans := make([]plannedTaskAction, 0, len(targets))
 	var preflight error
-	for _, task := range targets {
-		plan := plannedTaskAction{id: task.ID, before: before, body: destination}
-		if o.filter != "" {
-			copy := task
-			plan.before = &copy
-		}
+	for i := range targets {
+		plan := plannedTaskAction{id: targets[i].ID, body: destination}
 		if o.clearParent || o.clearSection {
-			plan.body, plan.unchanged, err = ancestry.clearDestination(task.ID, o.clearParent, o.clearSection)
+			plan.body, plan.unchanged, err = ancestry.clearDestination(plan.id, o.clearParent, o.clearSection)
 			if err != nil {
 				preflight = err
 			}
@@ -207,13 +202,13 @@ func taskAction(ctx *Context, args []string, move bool) error {
 			return err
 		}
 		if move {
-			return writeTaskMoveResult(ctx, plan.id, plan.before, plan.body, raw)
+			return writeTaskMoveResult(ctx, plan.id, before, plan.body, raw)
 		}
 		if o.forever && taskActionHuman(ctx) {
 			fmt.Fprintf(ctx.Stdout, "Permanent completion accepted\nID: %s\n", captureText(plan.id))
 			return nil
 		}
-		return writeTaskCompletionResult(ctx, plan.id, plan.before)
+		return writeTaskCompletionResult(ctx, plan.id, before)
 	}
 	results := make([]taskBatchTarget, 0, len(plans))
 	stop := false
@@ -266,8 +261,8 @@ func dispatchTaskAction(ctx *Context, plan plannedTaskAction, move bool) ([]byte
 }
 func writeBatchPreflightFailure(ctx *Context, filter string, tasks []api.Task, operation string, err error) error {
 	targets := make([]taskBatchTarget, 0, len(tasks))
-	for _, task := range tasks {
-		targets = append(targets, taskBatchTarget{ID: task.ID, Outcome: api.TaskWriteRejected, Error: "preflight rejected batch: " + safeErrorText(ctx, err)})
+	for i := range tasks {
+		targets = append(targets, taskBatchTarget{ID: tasks[i].ID, Outcome: api.TaskWriteRejected, Error: "preflight rejected batch: " + safeErrorText(ctx, err)})
 	}
 	return writeTaskBatch(ctx, filter, operation, targets, err)
 }

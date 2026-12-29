@@ -85,14 +85,26 @@ func taskResourceValue(ctx *Context, task api.Task) any {
 	return task
 }
 
-func writeTaskResponseIssues(ctx *Context, tasks []api.Task) error {
+func faithfulTasks(tasks []api.Task) []map[string]any {
+	items := make([]map[string]any, len(tasks))
+	for i := range tasks {
+		items[i] = tasks[i].FaithfulResource()
+	}
+	return items
+}
+
+func writeTaskResponseIssues(ctx *Context, groups ...[]api.Task) error {
 	if ctx.Global.TaskOutputVersion != 2 {
 		return nil
 	}
-	for index, task := range tasks {
-		for _, issue := range task.ResponseIssues() {
-			if _, err := fmt.Fprintf(ctx.Stderr, "Task result %d: %s unavailable (expected %s, returned %s); malformed fact omitted.\n", index+1, issue.Path, issue.Expected, issue.Actual); err != nil {
-				return err
+	index := 0
+	for _, tasks := range groups {
+		for i := range tasks {
+			index++
+			for _, issue := range tasks[i].ResponseIssues() {
+				if _, err := fmt.Fprintf(ctx.Stderr, "Task result %d: %s unavailable (expected %s, returned %s); malformed fact omitted.\n", index, issue.Path, issue.Expected, issue.Actual); err != nil {
+					return err
+				}
 			}
 		}
 	}

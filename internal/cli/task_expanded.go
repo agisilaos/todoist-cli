@@ -18,8 +18,10 @@ func writeExpandedTaskView(ctx *Context, task api.Task, full bool, sorting taskS
 	if err != nil {
 		return err
 	}
-	seen := map[string]bool{task.ID: true}
-	for _, child := range children {
+	seen := make(map[string]bool, len(children)+1)
+	seen[task.ID] = true
+	for i := range children {
+		child := &children[i]
 		if !apptasks.ValidTaskID(child.ID) || seen[child.ID] {
 			return errors.New("expanded children missing or duplicate identity")
 		}
@@ -29,10 +31,11 @@ func writeExpandedTaskView(ctx *Context, task api.Task, full bool, sorting taskS
 				return errors.New("expanded child contradicts active collection")
 			}
 		}
-		if parent, ok := child.ResponseFact("parent_id").Text(); ok && parent != task.ID {
+		parentFact := child.ResponseFact("parent_id")
+		if parent, ok := parentFact.Text(); ok && parent != task.ID {
 			return errors.New("expanded child returned contradictory parent")
 		}
-		if child.ResponseFact("parent_id").State == api.ResponseNull || child.ResponseFact("parent_id").State == api.ResponseInvalid {
+		if parentFact.State == api.ResponseNull || parentFact.State == api.ResponseInvalid {
 			return errors.New("expanded child returned no parent")
 		}
 	}
@@ -40,13 +43,12 @@ func writeExpandedTaskView(ctx *Context, task api.Task, full bool, sorting taskS
 		return err
 	}
 	if ctx.Mode == output.ModeJSON || ctx.Mode == output.ModeNDJSON {
-		all := append([]api.Task{task}, children...)
-		if err := writeTaskResponseIssues(ctx, all); err != nil {
+		if err := writeTaskResponseIssues(ctx, []api.Task{task}, children); err != nil {
 			return err
 		}
-		values := make([]any, 0, len(children))
-		for _, child := range children {
-			values = append(values, taskResourceValue(ctx, child))
+		var values any = children
+		if ctx.Global.TaskOutputVersion == 2 {
+			values = faithfulTasks(children)
 		}
 		return writeStructuredValue(ctx, map[string]any{"task": taskResourceValue(ctx, task), "children": values, "children_complete": true})
 	}

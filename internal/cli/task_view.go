@@ -135,9 +135,9 @@ func resolveTaskRef(ctx *Context, ref string) (api.Task, error) {
 
 	candidates := fuzzyCandidates(ref, tasks, func(t api.Task) string { return t.Content }, func(t api.Task) string { return t.ID })
 	if len(candidates) == 1 {
-		for _, task := range tasks {
-			if task.ID == candidates[0].ID {
-				return task, nil
+		for i := range tasks {
+			if tasks[i].ID == candidates[0].ID {
+				return tasks[i], nil
 			}
 		}
 	}
@@ -145,9 +145,9 @@ func resolveTaskRef(ctx *Context, ref string) (api.Task, error) {
 		if chosen, ok, err := promptAmbiguousTaskChoice(ctx, ref, candidates, tasks); err != nil {
 			return api.Task{}, err
 		} else if ok {
-			for _, task := range tasks {
-				if task.ID == chosen {
-					return task, nil
+			for i := range tasks {
+				if tasks[i].ID == chosen {
+					return tasks[i], nil
 				}
 			}
 		}
@@ -232,17 +232,14 @@ func parseNaturalTaskReference(ref string) (content string, dueHint string, ok b
 	if trimmed == "" {
 		return "", "", false
 	}
-	lower := strings.ToLower(trimmed)
-	for _, hint := range []string{"today", "tomorrow", "overdue"} {
-		suffix := " " + hint
-		if !strings.HasSuffix(lower, suffix) {
-			continue
-		}
-		content = strings.TrimSpace(trimmed[:len(trimmed)-len(suffix)])
-		if content == "" {
-			return "", "", false
-		}
-		return content, hint, true
+	i := strings.LastIndexByte(trimmed, ' ')
+	if i < 1 {
+		return "", "", false
+	}
+	hint := strings.ToLower(trimmed[i+1:])
+	switch hint {
+	case "today", "tomorrow", "overdue":
+		return strings.TrimSpace(trimmed[:i]), hint, true
 	}
 	return "", "", false
 }
@@ -264,13 +261,13 @@ func matchTasksWithDueHint(tasks []api.Task, ref, hint string, now time.Time) ta
 		// Check cheap date prefixes first, but defer legacy timestamp parsing
 		// until we know the title matches.
 		legacy := len(task.Due.Date) < len(time.DateOnly)
-		if !legacy && !matchesDueDate(taskDueDate(*task), hint, target) {
+		if !legacy && !matchesDueDate(taskDueDate(task.Due), hint, target) {
 			continue
 		}
 		if !strings.Contains(strings.ToLower(task.Content), ref) {
 			continue
 		}
-		if legacy && !matchesDueDate(taskDueDate(*task), hint, target) {
+		if legacy && !matchesDueDate(taskDueDate(task.Due), hint, target) {
 			continue
 		}
 		if matches.add(task) {
@@ -287,15 +284,15 @@ func matchesDueDate(date, hint, target string) bool {
 	return date == target
 }
 
-func taskDueDate(task api.Task) string {
-	if task.Due == nil {
+func taskDueDate(due *api.Due) string {
+	if due == nil {
 		return ""
 	}
-	if len(task.Due.Date) >= 10 {
-		return task.Due.Date[:10]
+	if len(due.Date) >= 10 {
+		return due.Date[:10]
 	}
-	if task.Due.Datetime != "" {
-		if t, err := time.Parse(time.RFC3339, task.Due.Datetime); err == nil {
+	if due.Datetime != "" {
+		if t, err := time.Parse(time.RFC3339, due.Datetime); err == nil {
 			return t.UTC().Format("2006-01-02")
 		}
 	}

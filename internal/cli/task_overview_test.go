@@ -114,7 +114,7 @@ func TestTaskOverviewDueFacts(t *testing.T) {
 		{"expression only", api.Task{Due: &api.Due{String: "every weekday"}}, "Due every weekday (date unavailable)", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, category := overviewDue(tc.task, "2026-09-29")
+			got, category := overviewDue(&tc.task, "2026-09-29")
 			if got != tc.want || category != tc.category {
 				t.Fatalf("got %q %q, want %q %q", got, category, tc.want, tc.category)
 			}
@@ -123,7 +123,7 @@ func TestTaskOverviewDueFacts(t *testing.T) {
 	// The date driving the label must remain visible across the UTC boundary,
 	// even when Todoist returns the instant on a different calendar date.
 	task := api.Task{Due: &api.Due{Date: "2026-09-30", Datetime: "2026-09-29T23:00:00Z"}}
-	if got, category := overviewDue(task, "2026-09-30"); got != "Today · 2026-09-30 · 2026-09-29T23:00:00Z" || category != "today" {
+	if got, category := overviewDue(&task, "2026-09-30"); got != "Today · 2026-09-30 · 2026-09-29T23:00:00Z" || category != "today" {
 		t.Fatalf("hidden classification date: %q %q", got, category)
 	}
 	ctx := overviewContext()

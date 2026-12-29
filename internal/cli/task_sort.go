@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"math/big"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -60,6 +62,7 @@ type taskSortKey struct {
 	available bool
 	text      string
 	instant   time.Time
+	integer   int
 	number    *big.Rat
 }
 
@@ -71,20 +74,21 @@ func explicitTaskSortKey(task api.Task, key string) taskSortKey {
 		if err != nil {
 			return result
 		}
-		result.text = evidence.Value.Format("2006-01-02")
+		layout := time.DateOnly
 		if evidence.Character != apptasks.DateOnly {
-			result.text += "T" + evidence.Value.Format("15:04:05.999999999")
+			layout = "2006-01-02T15:04:05.999999999"
 		}
+		result.text = evidence.Value.Format(layout)
 		result.available = true
 	case "deadline":
 		value, ok := task.ResponseFact("deadline.date").Text()
 		if !ok {
 			return result
 		}
-		t, err := time.Parse("2006-01-02", value)
+		_, err := time.Parse(time.DateOnly, value)
 		if err == nil {
 			result.available = true
-			result.text = t.Format("2006-01-02")
+			result.text = value
 		}
 	case "added", "updated", "completed":
 		value, ok := task.ResponseFact(key + "_at").Text()
@@ -107,8 +111,14 @@ func explicitTaskSortKey(task api.Task, key string) taskSortKey {
 		if fact.State != api.ResponseValue {
 			return result
 		}
+		raw := string(fact.JSON())
+		if n, err := strconv.Atoi(raw); err == nil {
+			result.integer = n
+			result.available = true
+			return result
+		}
 		result.number = new(big.Rat)
-		_, result.available = result.number.SetString(string(fact.JSON()))
+		_, result.available = result.number.SetString(raw)
 	}
 	return result
 }
@@ -117,10 +127,13 @@ func (s taskSortOptions) apply(tasks []api.Task) error {
 		return nil
 	}
 
-	for _, task := range tasks {
-		if !apptasks.ValidTaskID(task.ID) {
+	for i := range tasks {
+		if !apptasks.ValidTaskID(tasks[i].ID) {
 			return errors.New("sorting requires returned task IDs")
 		}
+	}
+	if len(tasks) < 2 {
+		return nil
 	}
 	direction := s.direction
 	if direction == "" {
@@ -136,8 +149,20 @@ func (s taskSortOptions) apply(tasks []api.Task) error {
 		key    taskSortKey
 	}
 	entries := make([]entry, len(tasks))
-	for i, task := range tasks {
-		entries[i] = entry{i, explicitTaskSortKey(task, s.key)}
+	promote := false
+	for i := range tasks {
+		key := explicitTaskSortKey(tasks[i], s.key)
+		entries[i] = entry{i, key}
+		promote = promote || key.number != nil
+	}
+	// Mixed integer spellings and out-of-range values require exact comparisons.
+	if promote {
+		for i := range entries {
+			key := &entries[i].key
+			if key.available && key.number == nil {
+				key.number = big.NewRat(int64(key.integer), 1)
+			}
+		}
 	}
 	sort.Slice(entries, func(i, j int) bool {
 		a, b := entries[i].key, entries[j].key
@@ -148,6 +173,8 @@ func (s taskSortOptions) apply(tasks []api.Task) error {
 		if a.available {
 			if a.number != nil {
 				comparison = a.number.Cmp(b.number)
+			} else if s.key == "priority" || s.key == "order" {
+				comparison = cmp.Compare(a.integer, b.integer)
 			} else if !a.instant.IsZero() || !b.instant.IsZero() {
 				if a.instant.Before(b.instant) {
 					comparison = -1

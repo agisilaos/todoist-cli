@@ -58,7 +58,7 @@ func taskChoiceContext(task api.Task, projects, sections map[string]string, task
 	}
 	// An empty reference day keeps due information absolute rather than relying
 	// on relative labels to distinguish otherwise identical tasks.
-	due, _ := overviewDue(task, "")
+	due, _ := overviewDue(&task, "")
 	parts = append(parts, due)
 	if task.Due != nil && task.Due.IsRecurring != nil && *task.Due.IsRecurring {
 		recurrence := "Repeats"

@@ -118,11 +118,7 @@ func writeTaskList(ctx *Context, tasks []api.Task, cursor string, wide bool) err
 			if err := writeTaskResponseIssues(ctx, tasks); err != nil {
 				return err
 			}
-			items := make([]any, 0, len(tasks))
-			for _, task := range tasks {
-				items = append(items, taskResourceValue(ctx, task))
-			}
-			return output.WriteJSON(ctx.Stdout, items)
+			return output.WriteJSON(ctx.Stdout, faithfulTasks(tasks))
 		}
 		return output.WriteJSON(ctx.Stdout, tasks)
 	}

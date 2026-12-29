@@ -113,13 +113,13 @@ func filterUpcomingTasks(tasks []api.Task, now time.Time, days int) []api.Task {
 	start := now.UTC().Format("2006-01-02")
 	end := now.UTC().AddDate(0, 0, days-1).Format("2006-01-02")
 	out := make([]api.Task, 0, len(tasks))
-	for _, task := range tasks {
-		date := taskDueDate(task)
+	for i := range tasks {
+		date := taskDueDate(tasks[i].Due)
 		if date == "" {
 			continue
 		}
 		if date >= start && date <= end {
-			out = append(out, task)
+			out = append(out, tasks[i])
 		}
 	}
 	return out

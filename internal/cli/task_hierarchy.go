@@ -14,7 +14,7 @@ type taskAncestry struct {
 }
 
 func newTaskAncestry(ctx *Context, tasks []api.Task) (*taskAncestry, error) {
-	out := &taskAncestry{ctx: ctx, tasks: map[string]api.Task{}, fetched: map[string]bool{}}
+	out := &taskAncestry{ctx: ctx, tasks: make(map[string]api.Task, len(tasks)), fetched: map[string]bool{}}
 	for _, task := range tasks {
 		if !apptasks.ValidTaskID(task.ID) {
 			return nil, errors.New("task selection contains missing ID")
@@ -28,8 +28,11 @@ func newTaskAncestry(ctx *Context, tasks []api.Task) (*taskAncestry, error) {
 }
 func (a *taskAncestry) load(id string) (api.Task, error) {
 	task, ok := a.tasks[id]
-	if ok && (task.ResponseFact("parent_id").State == api.ResponseNull || task.ResponseFact("parent_id").State == api.ResponseValue) {
-		return task, nil
+	if ok {
+		state := task.ResponseFact("parent_id").State
+		if state == api.ResponseNull || state == api.ResponseValue {
+			return task, nil
+		}
 	}
 	return a.fetch(id)
 }

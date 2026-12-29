@@ -66,7 +66,7 @@ func writeTaskOverview(ctx *Context, tasks []api.Task, cursor string, wide bool,
 			dueLabels = make([]string, len(tasks))
 		}
 		for i := range tasks {
-			due, category := overviewDue(tasks[i], view.ReferenceDate)
+			due, category := overviewDue(&tasks[i], view.ReferenceDate)
 			if !wide {
 				dueLabels[i] = due
 			}
@@ -91,8 +91,15 @@ func writeTaskOverview(ctx *Context, tasks []api.Task, cursor string, wide bool,
 		}
 	}
 	if !wide && len(tasks) > 0 {
-		projects := projectNameMap(ctx)
-		for i, task := range tasks {
+		var projects map[string]string
+		for i := range tasks {
+			if tasks[i].ProjectID != "" {
+				projects = projectNameMap(ctx)
+				break
+			}
+		}
+		for i := range tasks {
+			task := &tasks[i]
 			if i > 0 {
 				b.WriteByte('\n')
 			}
@@ -155,7 +162,7 @@ func activeTaskScope(project, section, parent, label, ids string) string {
 	return "Active tasks · " + strings.Join(parts, " · ")
 }
 
-func overviewDue(task api.Task, today string) (string, string) {
+func overviewDue(task *api.Task, today string) (string, string) {
 	if task.Due == nil {
 		if task.DueReturned {
 			return "No due date", ""
