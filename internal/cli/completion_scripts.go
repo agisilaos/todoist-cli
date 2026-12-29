@@ -1262,7 +1262,9 @@ for flag in "${valued[@]}"; do
     --scope) action='(local global)' ;;
     --credential-store) action='(native file)' ;;
     --path)
-      if [[ $route != 'skill '* || $PREFIX == /* || $PREFIX == --path=/* ]]; then
+      # Uninstall can remove even an empty directory.
+      if [[ $route == 'completion uninstall' ]]; then action=''
+      elif [[ $route != 'skill '* || $PREFIX == /* || $PREFIX == --path=/* ]]; then
         action='_path_files -/'
       fi ;;
     --out)
@@ -1334,7 +1336,7 @@ for (( i=1; i<=$#specs; ++i )); do
   # Empty values can clear fields or silently select a default profile,
   # policy or path. Only keep equals syntax when supplied by the user.
   if (( ! separate_value )) && [[ $flag == -* && $specs[i] == *=* && $specs[i] != *'=-'* &&
-        $PREFIX != "$flag"=* && ${words[(I)$flag=*]} == 0 ]]; then
+        $PREFIX != "$flag"=* && ( $specs[i] == \** || ${words[(I)$flag=*]} == 0 ) ]]; then
     specs[i]=${specs[i]/=/}
   fi
   exclude=()
