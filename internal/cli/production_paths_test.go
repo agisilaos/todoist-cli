@@ -6,10 +6,25 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/agisilaos/todoist-cli/internal/output"
 )
+
+func TestCompletionDryRunCannotCreateTargetViaProgressLog(t *testing.T) {
+	for _, op := range []string{"install", "uninstall"} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "script")
+		code, out, diagnostic := executeAuthorization(t, filepath.Join(dir, "config.json"), "--progress-jsonl="+path, "--dry-run", "completion", op, "bash", "--path", path)
+		if code != exitUsage || out != "" || !strings.Contains(diagnostic, "does not support --dry-run") {
+			t.Fatalf("%s: %d %q %q", op, code, out, diagnostic)
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("%s touched target: %v", op, err)
+		}
+	}
+}
 
 func TestCompletionRejectsDryRunWithoutFileChanges(t *testing.T) {
 	dir := t.TempDir()

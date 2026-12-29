@@ -32,9 +32,11 @@ func TestReportFailuresReachCaller(t *testing.T) {
 		{"completion", "todoist", func(c *Context) error { return completionCommand(c, []string{"bash"}) }},
 		{"examples", "Examples", agentExamples},
 		{"cron", "todoist", func(c *Context) error {
-			return agentSchedulePrint(c, []string{"--weekly", "sat 09:00", "--cron", "--bin", "todoist"})
+			return agentSchedulePrint(c, []string{"--weekly", "sat 09:00", "--instruction", "review", "--cron", "--bin", "todoist"})
 		}},
-		{"plist", "plist", func(c *Context) error { return agentSchedulePrint(c, []string{"--weekly", "sat 09:00"}) }},
+		{"plist", "plist", func(c *Context) error {
+			return agentSchedulePrint(c, []string{"--weekly", "sat 09:00", "--instruction", "review"})
+		}},
 		{"planner", "Planner command", func(c *Context) error { return agentPlanner(c, nil) }},
 		{"status", "Planner:", func(c *Context) error { return writeAgentStatus(c, "", "", "", false, nil) }},
 		{"preview", "Confirm:", func(c *Context) error { return writePlanPreview(c, Plan{}, true) }},

@@ -63,7 +63,7 @@ Usage:
   todoist agent apply --plan <file> --confirm <token>
   todoist agent apply --plan <file> --confirm <token> --dry-run [--policy <file>]
   todoist agent run --instruction <text> [--planner <cmd>] [--confirm <token>|--force] [--policy <file>]
-  todoist agent schedule print --weekly "sat 09:00" [--instruction <text>] [--planner <cmd>] [--confirm <token>|--force]
+  todoist agent schedule print --weekly "sat 09:00" (--plan <file>|--instruction <text>) [--planner <cmd>] [--confirm <token>|--force]
   todoist agent examples
   todoist agent planner
   todoist agent status
@@ -180,7 +180,7 @@ Global flags:
 
 ```text
 Usage:
-  todoist agent schedule print --weekly "sat 09:00" [--instruction <text>] [--planner <cmd>] [--confirm <token>|--force] [--cron]
+  todoist agent schedule print --weekly "sat 09:00" (--plan <file>|--instruction <text>) [--planner <cmd>] [--confirm <token>|--force] [--cron]
 ```
 
 ## todoist agent schedule print

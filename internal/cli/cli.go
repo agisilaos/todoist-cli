@@ -203,6 +203,10 @@ func ExecuteWithEnvironment(args []string, stdout, stderr io.Writer, env Environ
 	if rest[0] == "skill" {
 		return dispatch(ctx, rest)
 	}
+	// Reject unsupported completion previews before a progress log can create the target.
+	if opts.DryRun && len(rest) > 1 && rest[0] == "completion" && (rest[1] == "install" || rest[1] == "uninstall") {
+		return dispatch(ctx, rest)
+	}
 	sink, err := newProgressSink(opts.ProgressJSONL, stderr)
 	if err != nil {
 		writeError(ctx, fmt.Errorf("open progress log: %w", err))

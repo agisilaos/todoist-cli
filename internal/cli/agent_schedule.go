@@ -79,6 +79,9 @@ func agentSchedulePrint(ctx *Context, args []string) error {
 	if weekly == "" {
 		return &CodeError{Code: exitUsage, Err: errors.New("--weekly is required")}
 	}
+	if strings.TrimSpace(planPath) == "" && strings.TrimSpace(instruction) == "" {
+		return &CodeError{Code: exitUsage, Err: errors.New("schedule requires a nonblank --plan or --instruction")}
+	}
 	spec, err := parseWeeklySpec(weekly)
 	if err != nil {
 		return err

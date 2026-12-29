@@ -13,6 +13,18 @@ import (
 	"testing"
 )
 
+func TestScheduleRequiresPlanSource(t *testing.T) {
+	for _, source := range [][]string{nil, {"--plan", " "}, {"--instruction="}} {
+		for _, format := range [][]string{nil, {"--cron"}} {
+			args := append([]string{"agent", "schedule", "print", "--weekly", "sat 09:00", "--force"}, source...)
+			code, out, diagnostic := executeAuthorization(t, filepath.Join(t.TempDir(), "config.json"), append(args, format...)...)
+			if code != exitUsage || out != "" || !strings.Contains(diagnostic, "requires a nonblank") {
+				t.Fatalf("%v %v: %d %q %q", source, format, code, out, diagnostic)
+			}
+		}
+	}
+}
+
 func TestSchedulePreservesArgumentsWithMetacharacters(t *testing.T) {
 	t.Setenv("TODOIST_TOKEN", "")
 	dir := t.TempDir()

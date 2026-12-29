@@ -1261,7 +1261,7 @@ todoist agent apply --plan <file> --confirm <token>
 todoist agent apply --plan <file> --confirm <token> --dry-run [--policy <file>]
 todoist agent apply --plan <file> --confirm <token> --on-error fail|continue
 todoist agent run --instruction <text> [--planner <cmd>] [--confirm <token>|--force] [--policy <file>]
-todoist agent schedule print --weekly "sat 09:00" [--instruction <text>] [--planner <cmd>] [--confirm <token>|--force] [--policy <file>] [--dry-run] [--cron]
+todoist agent schedule print --weekly "sat 09:00" (--plan <file>|--instruction <text>) [--planner <cmd>] [--confirm <token>|--force] [--policy <file>] [--dry-run] [--cron]
 todoist agent examples
 todoist agent planner
 todoist agent planner --set --cmd "<planner>"
