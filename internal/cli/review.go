@@ -105,13 +105,13 @@ func reviewCommand(ctx *Context, args []string) error {
 }
 
 func selectReviewTasks(ctx *Context, filter string) ([]appreview.Snapshot, error) {
-	tasks := []appreview.Snapshot{}
+	var tasks []appreview.Snapshot
 	ids := map[string]bool{}
 	cursors := map[string]bool{}
 	cursor := ""
+	query := url.Values{"query": {filter}, "limit": {"200"}}
 	for {
 		req, cancel := requestContext(ctx)
-		query := url.Values{"query": {filter}, "limit": {"200"}}
 		if cursor != "" {
 			query.Set("cursor", cursor)
 		}
@@ -120,6 +120,9 @@ func selectReviewTasks(ctx *Context, filter string) ([]appreview.Snapshot, error
 		cancel()
 		if err != nil {
 			return nil, err
+		}
+		if cursor == "" {
+			tasks = make([]appreview.Snapshot, 0, len(page.Results))
 		}
 		for _, task := range page.Results {
 			id := appreview.Text(task, "id")
@@ -160,6 +163,7 @@ func runReview(ctx *Context, filter, out string, input *reviewInput) error {
 		}
 		return err
 	}
+	plan.Review.Tasks = make([]coreagent.ReviewTask, 0, len(tasks))
 	for _, task := range tasks {
 		plan.Review.Tasks = append(plan.Review.Tasks, coreagent.ReviewTask{ID: appreview.Text(task, "id"), Content: appreview.Text(task, "content"), Snapshot: task, Actions: []int{}})
 	}
@@ -209,10 +213,10 @@ func runReview(ctx *Context, filter, out string, input *reviewInput) error {
 					continue
 				}
 				task.Disposition = choice
-				for _, a := range actions {
-					task.Actions = append(task.Actions, len(plan.Actions))
-					plan.Actions = append(plan.Actions, a)
+				for j := range actions {
+					task.Actions = append(task.Actions, len(plan.Actions)+j)
 				}
+				plan.Actions = append(plan.Actions, actions...)
 			default:
 				fmt.Fprintln(ctx.Stderr, "Choose keep, change, complete, or skip.")
 				continue
@@ -311,14 +315,16 @@ func showReviewTask(ctx *Context, task appreview.Snapshot) {
 		fmt.Fprintf(ctx.Stderr, "%s: %s\n", key, value)
 	}
 	if cache := ctx.lookupCache; cache != nil {
+		projectID := appreview.Text(task, "project_id")
 		for _, p := range cache.projects {
-			if p.ID == appreview.Text(task, "project_id") {
+			if p.ID == projectID {
 				fmt.Fprintf(ctx.Stderr, "Project name: %q\n", p.Name)
 			}
 		}
+		sectionID := appreview.Text(task, "section_id")
 		for _, sections := range cache.sectionsByProject {
 			for _, section := range sections {
-				if section.ID == appreview.Text(task, "section_id") {
+				if section.ID == sectionID {
 					fmt.Fprintf(ctx.Stderr, "Section name: %q\n", section.Name)
 				}
 			}
@@ -524,7 +530,8 @@ func resolveReviewDestination(ctx *Context, kind, value string) (string, error) 
 	if direct {
 		return normalized, nil
 	}
-	matches := []string{}
+	var match string
+	count := 0
 	if kind == "project" {
 		projects, err := projectSnapshot(ctx)
 		if err != nil {
@@ -532,7 +539,8 @@ func resolveReviewDestination(ctx *Context, kind, value string) (string, error) 
 		}
 		for _, p := range projects {
 			if p.ID == normalized || strings.EqualFold(p.Name, normalized) {
-				matches = append(matches, p.ID)
+				match = p.ID
+				count++
 			}
 		}
 	} else {
@@ -542,14 +550,15 @@ func resolveReviewDestination(ctx *Context, kind, value string) (string, error) 
 		}
 		for _, section := range sections {
 			if section.ID == normalized || strings.EqualFold(section.Name, normalized) {
-				matches = append(matches, section.ID)
+				match = section.ID
+				count++
 			}
 		}
 	}
-	if len(matches) != 1 {
-		return "", fmt.Errorf("%s reference %q has %d matches; use a listed name or id:<id>", kind, value, len(matches))
+	if count != 1 {
+		return "", fmt.Errorf("%s reference %q has %d matches; use a listed name or id:<id>", kind, value, count)
 	}
-	return matches[0], nil
+	return match, nil
 }
 
 func validateReviewOutputPath(ctx *Context, path string) error {

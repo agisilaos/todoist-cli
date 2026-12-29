@@ -8,17 +8,18 @@ import (
 
 func SummarizeActions(actions []Action) PlanSummary {
 	var s PlanSummary
-	for _, a := range actions {
+	for i := range actions {
+		kind := actions[i].Type
 		switch {
-		case strings.HasPrefix(a.Type, "task_"):
+		case strings.HasPrefix(kind, "task_"):
 			s.Tasks++
-		case strings.HasPrefix(a.Type, "project_"):
+		case strings.HasPrefix(kind, "project_"):
 			s.Projects++
-		case strings.HasPrefix(a.Type, "section_"):
+		case strings.HasPrefix(kind, "section_"):
 			s.Sections++
-		case strings.HasPrefix(a.Type, "label_"):
+		case strings.HasPrefix(kind, "label_"):
 			s.Labels++
-		case strings.HasPrefix(a.Type, "comment_"):
+		case strings.HasPrefix(kind, "comment_"):
 			s.Comments++
 		}
 	}
@@ -38,30 +39,14 @@ func ValidatePlan(plan Plan, expectedVersion int, allowEmptyActions bool) error 
 	if expectedVersion > 0 && plan.Version != 0 && plan.Version != expectedVersion {
 		return fmt.Errorf("unsupported plan version %d (expected %d)", plan.Version, expectedVersion)
 	}
-	allowed := map[string]struct{}{
-		"task_add":          {},
-		"task_update":       {},
-		"task_move":         {},
-		"task_complete":     {},
-		"task_reopen":       {},
-		"task_delete":       {},
-		"project_add":       {},
-		"project_update":    {},
-		"project_archive":   {},
-		"project_unarchive": {},
-		"project_delete":    {},
-		"section_add":       {},
-		"section_update":    {},
-		"section_delete":    {},
-		"label_add":         {},
-		"label_update":      {},
-		"label_delete":      {},
-		"comment_add":       {},
-		"comment_update":    {},
-		"comment_delete":    {},
-	}
 	for _, a := range plan.Actions {
-		if _, ok := allowed[a.Type]; !ok {
+		switch a.Type {
+		case "task_add", "task_update", "task_move", "task_complete", "task_reopen", "task_delete",
+			"project_add", "project_update", "project_archive", "project_unarchive", "project_delete",
+			"section_add", "section_update", "section_delete",
+			"label_add", "label_update", "label_delete",
+			"comment_add", "comment_update", "comment_delete":
+		default:
 			return fmt.Errorf("unsupported action type: %s", a.Type)
 		}
 		if err := ValidateActionFields(a); err != nil {

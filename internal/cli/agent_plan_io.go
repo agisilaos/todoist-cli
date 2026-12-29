@@ -97,9 +97,11 @@ func writePlanPreview(ctx *Context, plan Plan, dryRun bool) error {
 	fmt.Fprintf(out, "Confirm: %s\n", plan.ConfirmToken)
 	fmt.Fprintf(out, "Actions: %d (tasks=%d projects=%d sections=%d labels=%d comments=%d)\n",
 		len(plan.Actions), plan.Summary.Tasks, plan.Summary.Projects, plan.Summary.Sections, plan.Summary.Labels, plan.Summary.Comments)
-	for i, action := range plan.Actions {
-		if strings.TrimSpace(action.Reason) != "" {
-			fmt.Fprintf(out, "%d. %s (%s)\n", i+1, action.Type, strings.TrimSpace(action.Reason))
+	for i := range plan.Actions {
+		action := &plan.Actions[i]
+		reason := strings.TrimSpace(action.Reason)
+		if reason != "" {
+			fmt.Fprintf(out, "%d. %s (%s)\n", i+1, action.Type, reason)
 			continue
 		}
 		fmt.Fprintf(out, "%d. %s\n", i+1, action.Type)
@@ -153,7 +155,11 @@ func writePlanApplyResult(ctx *Context, plan Plan, results []applyResult, applyE
 		}{
 			Plan: plan,
 		}
-		for _, r := range results {
+		if len(results) > 0 {
+			out.Results = make([]resultJSON, 0, len(results))
+		}
+		for i := range results {
+			r := &results[i]
 			entry := resultJSON{Action: r.Action}
 			if r.SkippedReplay {
 				entry.Error = "skipped_replay"
@@ -175,9 +181,10 @@ func writePlanApplyResult(ctx *Context, plan Plan, results []applyResult, applyE
 	}
 	destructive := 0
 	byType := map[string]int{}
-	for _, result := range results {
-		byType[result.Action.Type]++
-		if isDestructiveActionType(result.Action.Type) {
+	for i := range results {
+		kind := results[i].Action.Type
+		byType[kind]++
+		if isDestructiveActionType(kind) {
 			destructive++
 		}
 	}
@@ -195,7 +202,8 @@ func writePlanApplyResult(ctx *Context, plan Plan, results []applyResult, applyE
 		}
 	}
 	fmt.Fprintln(ctx.Stdout, "Results:")
-	for i, r := range results {
+	for i := range results {
+		r := &results[i]
 		status := "ok"
 		if r.SkippedReplay {
 			status = "skipped (replay)"

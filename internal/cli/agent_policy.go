@@ -47,16 +47,17 @@ func enforceAgentPolicy(plan Plan, policy *agentPolicy) error {
 		deny[a] = struct{}{}
 	}
 	destructive := 0
-	for _, action := range plan.Actions {
+	for i := range plan.Actions {
+		kind := plan.Actions[i].Type
 		if len(allow) > 0 {
-			if _, ok := allow[action.Type]; !ok {
-				return &CodeError{Code: exitUsage, Err: fmt.Errorf("policy denied action type: %s (not in allow list)", action.Type)}
+			if _, ok := allow[kind]; !ok {
+				return &CodeError{Code: exitUsage, Err: fmt.Errorf("policy denied action type: %s (not in allow list)", kind)}
 			}
 		}
-		if _, ok := deny[action.Type]; ok {
-			return &CodeError{Code: exitUsage, Err: fmt.Errorf("policy denied action type: %s", action.Type)}
+		if _, ok := deny[kind]; ok {
+			return &CodeError{Code: exitUsage, Err: fmt.Errorf("policy denied action type: %s", kind)}
 		}
-		if isDestructiveActionType(action.Type) {
+		if policy.MaxDestructiveActions > 0 && isDestructiveActionType(kind) {
 			destructive++
 		}
 	}

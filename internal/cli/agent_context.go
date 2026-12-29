@@ -60,8 +60,9 @@ func buildPlannerContext(ctx *Context, opts plannerContextOptions) (PlannerConte
 	}
 	var labelNames []string
 	if len(opts.LabelFilters) > 0 {
-		for _, label := range filteredLabels {
-			labelNames = append(labelNames, label.Name)
+		labelNames = make([]string, len(filteredLabels))
+		for i := range filteredLabels {
+			labelNames[i] = filteredLabels[i].Name
 		}
 	}
 
@@ -102,10 +103,11 @@ func filterProjectIDs(ctx *Context, projects []api.Project, filters []string) (m
 	if len(filters) == 0 {
 		return nil, nil
 	}
-	ids := make(map[string]struct{})
+	ids := make(map[string]struct{}, len(filters))
 	for _, f := range filters {
 		found := false
-		for _, p := range projects {
+		for i := range projects {
+			p := &projects[i]
 			if strings.EqualFold(p.ID, f) || strings.EqualFold(p.Name, f) {
 				ids[p.ID] = struct{}{}
 				found = true
@@ -131,10 +133,11 @@ func filterProjects(projects []api.Project, ids map[string]struct{}) []api.Proje
 	if ids == nil || len(ids) == 0 {
 		return projects
 	}
-	out := make([]api.Project, 0, len(projects))
-	for _, p := range projects {
+	out := make([]api.Project, 0, min(len(projects), len(ids)))
+	for i := range projects {
+		p := &projects[i]
 		if _, ok := ids[p.ID]; ok {
-			out = append(out, p)
+			out = append(out, *p)
 		}
 	}
 	return out
@@ -145,9 +148,10 @@ func filterSections(sections []api.Section, projectIDs map[string]struct{}) []ap
 		return sections
 	}
 	out := make([]api.Section, 0, len(sections))
-	for _, s := range sections {
+	for i := range sections {
+		s := &sections[i]
 		if _, ok := projectIDs[s.ProjectID]; ok {
-			out = append(out, s)
+			out = append(out, *s)
 		}
 	}
 	return out
@@ -160,18 +164,20 @@ func filterLabels(ctx *Context, labels []api.Label, filters []string) ([]api.Lab
 	out := make([]api.Label, 0, len(filters))
 	for _, f := range filters {
 		found := false
-		for _, l := range labels {
+		for i := range labels {
+			l := &labels[i]
 			if strings.EqualFold(l.Name, f) || strings.EqualFold(l.ID, f) {
-				out = append(out, l)
+				out = append(out, *l)
 				found = true
 				break
 			}
 		}
 		if !found && useFuzzy(ctx) {
 			if name, err := resolveFuzzy(f, labels, func(l api.Label) string { return l.Name }, func(l api.Label) string { return l.Name }); err == nil {
-				for _, l := range labels {
+				for i := range labels {
+					l := &labels[i]
 					if strings.EqualFold(l.Name, name) {
-						out = append(out, l)
+						out = append(out, *l)
 						found = true
 						break
 					}

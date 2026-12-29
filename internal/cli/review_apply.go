@@ -110,8 +110,8 @@ func (s *reviewReplayStore) prepare(index int, action Action) (preparedAction, e
 	}
 
 	needsSnapshot := false
-	for _, later := range s.plan.Actions[index+1:] {
-		if later.TaskID == action.TaskID {
+	for i := index + 1; i < len(s.plan.Actions); i++ {
+		if s.plan.Actions[i].TaskID == action.TaskID {
 			needsSnapshot = true
 			break
 		}

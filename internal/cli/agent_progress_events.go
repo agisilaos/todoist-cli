@@ -9,6 +9,9 @@ func emitAgentPlanLoaded(ctx *Context, command string, actionCount int, source s
 }
 
 func emitAgentApplySummary(ctx *Context, command string, results []applyResult, dryRun bool, applyErr error) {
+	if ctx == nil || ctx.Progress == nil || ctx.Progress.out == nil {
+		return
+	}
 	okCount, failedCount, skippedReplay := summarizeApplyResults(results)
 	fields := map[string]any{
 		"command":        command,
@@ -25,7 +28,8 @@ func emitAgentApplySummary(ctx *Context, command string, results []applyResult, 
 }
 
 func summarizeApplyResults(results []applyResult) (okCount, failedCount, skippedReplay int) {
-	for _, result := range results {
+	for i := range results {
+		result := &results[i]
 		if result.SkippedReplay {
 			skippedReplay++
 			continue

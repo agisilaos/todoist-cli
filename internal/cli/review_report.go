@@ -33,7 +33,7 @@ type reviewReport struct {
 }
 
 func writeReviewReport(ctx *Context, plan Plan, results []applyResult, phase, path string, cause error) error {
-	report := reviewReport{Version: 1, Phase: phase, Plan: plan, PlanPath: path, Tasks: []reviewTaskOutcome{}, Counts: map[string]int{}}
+	report := reviewReport{Version: 1, Phase: phase, Plan: plan, PlanPath: path, Tasks: make([]reviewTaskOutcome, 0, len(plan.Review.Tasks)), Counts: map[string]int{}}
 	if cause != nil {
 		report.Error = cause.Error()
 	}
