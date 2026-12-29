@@ -567,7 +567,7 @@ local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
 local -i command_words=0 preview=0 scanning_globals=1
-local destination editing_flag= next_argument=
+local destination editing_flag=
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
   case $word in
@@ -613,10 +613,9 @@ if (( CURRENT > 1 && CURRENT < $#words )); then
     option_name=${option_name#-}
     if (( ${value_names[(Ie)$option_name]} )); then return 1; fi
     case $word in
-      --profile|--config|--base-url|--timeout|--task-output-version|--progress-jsonl) return 1 ;;
+      --profile|--config|--base-url|--timeout|--task-output-version|--progress-jsonl|--reference) return 1 ;;
     esac
     editing_flag=$word
-    next_argument=${(Q)words[CURRENT+1]}
     separate_value=1
   fi
   if [[ $word == -* ]] || (( start < CURRENT )); then
@@ -849,6 +848,18 @@ if [[ -n $children ]]; then
       if (( following_count > 1 )) || ! [[ $following =~ $positive_days ]]; then
         choices=(${choices:#upcoming})
       fi
+    fi
+    if (( following_count )); then
+      local -a no_operands
+      case $route in
+        task|workspace|notification) no_operands=(list ls) ;;
+        project|section|comment|label) no_operands=(list ls add create update) ;;
+        filter) no_operands=(list ls add) ;;
+        settings) no_operands=(view themes update) ;;
+        stats) no_operands=(goals vacation) ;;
+        'agent schedule') no_operands=(print) ;;
+      esac
+      choices=("${(@)choices:|no_operands}")
     fi
     local -i force=${leading[(I)--force]}
     if (( dry_run || force )); then
@@ -1218,6 +1229,7 @@ if (( check_view )) || [[ $route == view && $position -gt $slot ]]; then
   # Match taskResourceURL locally. Only decode validated path bytes.
   local url=${operand#"${operand%%[![:space:]]*}"}
   url=${url%"${url##*[![:space:]]}"}
+  if (( check_view ? following_count != 1 : position != slot+1 )); then url=''; fi
   # Go validates fragment escapes but leaves the raw query untouched.
   if [[ $url == *'#'* ]]; then
     local fragment=${url#*[#]}
@@ -1351,12 +1363,10 @@ for (( i=1; i<=$#specs; ++i )); do
   # A following word might be the target of an update, uninstall or
   # export. Never turn it into an option value by completing a prefix.
   if (( separate_value )) && [[ $flag == "$editing_flag"* && $specs[i] == *=* && $specs[i] != *'=-'* ]]; then
-    # Read-only list filters can safely precede another long option.
-    if [[ $route != 'task list' || $next_argument != --?* || ${valued[(Ie)$flag]} == 0 ]]; then
-      specs[i]=''
-      continue
-    fi
+    specs[i]=''
+    continue
   fi
+  if [[ $flag == --reference && $PREFIX != --reference=* ]]; then specs[i]=$flag; fi
   # Empty values can clear fields or silently select a default profile,
   # policy or path. Only keep equals syntax when supplied by the user.
   if (( ! separate_value )) && [[ $flag == -* && $specs[i] == *=* && $specs[i] != *'=-'* &&
