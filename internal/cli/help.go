@@ -475,7 +475,7 @@ func printAgentHelp(out interface{ Write([]byte) (int, error) }) {
   todoist agent apply --plan <file> --confirm <token>
   todoist agent apply --plan <file> --confirm <token> --dry-run [--policy <file>]
   todoist agent run --instruction <text> [--planner <cmd>] [--confirm <token>|--force] [--policy <file>]
-  todoist agent schedule print --weekly "sat 09:00" (--plan <file>|--instruction <text>) [--planner <cmd>] [--confirm <token>|--force]
+  todoist agent schedule print --weekly "sat 09:00" (--plan <file>|--instruction <text>) (--confirm <token>|--force) [--planner <cmd>]
   todoist agent examples
   todoist agent planner
   todoist agent status
@@ -530,7 +530,7 @@ Notes:
 
 func printAgentScheduleHelp(out interface{ Write([]byte) (int, error) }) {
 	fmt.Fprint(out, `Usage:
-  todoist agent schedule print --weekly "sat 09:00" (--plan <file>|--instruction <text>) [--planner <cmd>] [--confirm <token>|--force] [--cron]
+  todoist agent schedule print --weekly "sat 09:00" (--plan <file>|--instruction <text>) (--confirm <token>|--force) [--planner <cmd>] [--cron]
 
 Notes:
   - Default output is a macOS launchd plist. Use --cron for cron syntax.

@@ -13,6 +13,18 @@ import (
 	"testing"
 )
 
+func TestScheduleRequiresConfirmationEvenForPreviews(t *testing.T) {
+	for _, source := range [][]string{{"--plan", "weekly.json"}, {"--plan", "weekly.json", "--confirm= "}, {"--instruction", "review", "--dry-run", "--confirm", " "}} {
+		for _, format := range [][]string{nil, {"--cron"}} {
+			args := append([]string{"agent", "schedule", "print", "--weekly", "sat 09:00"}, source...)
+			code, out, diagnostic := executeAuthorization(t, filepath.Join(t.TempDir(), "config.json"), append(args, format...)...)
+			if code != exitUsage || out != "" || !strings.Contains(diagnostic, "--confirm is required") {
+				t.Fatalf("%v %v: %d %q %q", source, format, code, out, diagnostic)
+			}
+		}
+	}
+}
+
 func TestScheduleRejectsStdinPlan(t *testing.T) {
 	for _, format := range [][]string{nil, {"--cron"}} {
 		args := []string{"agent", "schedule", "print", "--weekly", "sat 09:00", "--plan", "-", "--force"}
@@ -112,7 +124,7 @@ func TestCronScheduleEscapesPercentAndRejectsLineBreaks(t *testing.T) {
 		{"read\ronly", 2},
 	} {
 		var out, diagnostic bytes.Buffer
-		code := executeTest([]string{"--config", filepath.Join(t.TempDir(), "config.json"), "--profile", tc.profile, "agent", "schedule", "print", "--weekly", "sat 09:00", "--instruction", "review", "--cron", "--bin", "todoist"}, &out, &diagnostic)
+		code := executeTest([]string{"--config", filepath.Join(t.TempDir(), "config.json"), "--profile", tc.profile, "agent", "schedule", "print", "--weekly", "sat 09:00", "--confirm", "reviewed", "--instruction", "review", "--cron", "--bin", "todoist"}, &out, &diagnostic)
 		if code != tc.code {
 			t.Fatalf("profile %q: exit %d want %d: %s", tc.profile, code, tc.code, diagnostic.String())
 		}
@@ -153,7 +165,7 @@ func TestAgentSchedulePreservesRequestedWeekday(t *testing.T) {
 	}{{"sun", 0}, {"mon", 1}, {"tue", 2}, {"wed", 3}, {"thu", 4}, {"fri", 5}, {"sat", 6}} {
 		for _, cron := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/cron=%t", tc.day, cron), func(t *testing.T) {
-				args := []string{"--config", filepath.Join(t.TempDir(), "config.json"), "agent", "schedule", "print", "--weekly", tc.day + " 09:30", "--instruction", "Review", "--bin", "todoist"}
+				args := []string{"--config", filepath.Join(t.TempDir(), "config.json"), "agent", "schedule", "print", "--weekly", tc.day + " 09:30", "--confirm", "reviewed", "--instruction", "Review", "--bin", "todoist"}
 				if cron {
 					args = append(args, "--cron")
 				}
@@ -233,5 +245,18 @@ func TestAgentScheduleLoadsRelativePlanFromSchedulerDirectory(t *testing.T) {
 				t.Fatalf("scheduled invocation did not preview the selected plan: %s", out.String())
 			}
 		})
+	}
+}
+
+func TestScheduleCarriesExplicitForce(t *testing.T) {
+	for _, args := range [][]string{
+		{"--force", "agent", "schedule", "print"},
+		{"agent", "schedule", "print", "--force"},
+	} {
+		args = append(args, "--weekly", "sat 09:00", "--plan", "weekly.json", "--cron")
+		code, out, diagnostic := executeAuthorization(t, filepath.Join(t.TempDir(), "config.json"), args...)
+		if code != exitOK || strings.Count(out, "--force") != 1 {
+			t.Fatalf("%v: %d %q %q", args, code, out, diagnostic)
+		}
 	}
 }

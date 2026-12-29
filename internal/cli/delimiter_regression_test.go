@@ -81,7 +81,7 @@ func TestDelimiterBeforeSubcommandKeepsCommandRouting(t *testing.T) {
 		{"task list", `"content": "One task"`, []string{"--json", "task", "--", "list", "--all-projects"}},
 		{"task list ID output", "task-one\n", []string{"--ids-only", "task", "--", "ls", "--all-projects"}},
 		{"task resource selection", `"content": "One task"`, []string{"--json", "--task-output-version", "2", "task", "--", "list", "--all-projects"}},
-		{"nested schedule", "0 9 * * 1 ", []string{"agent", "schedule", "--", "print", "--cron", "--weekly", "mon 09:00", "--instruction", "review", "--planner", "cat", "--bin", "todoist"}},
+		{"nested schedule", "0 9 * * 1 ", []string{"agent", "schedule", "--", "print", "--cron", "--weekly", "mon 09:00", "--confirm", "reviewed", "--instruction", "review", "--planner", "cat", "--bin", "todoist"}},
 		{"help lookup", "todoist task list [flags]", []string{"--help", "task", "--", "list"}},
 		{"help command", "todoist task list [flags]", []string{"help", "--", "task", "list"}},
 		{"group then operand delimiter", `"content": "--priority 4 hello"`, []string{"--dry-run", "--json", "task", "--", "add", "--", "--priority", "4", "hello"}},

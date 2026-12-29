@@ -918,7 +918,7 @@ var leafHelpPages = map[string]commandHelp{
 		globals: `  --no-input            Disable prompts`,
 	},
 	"agent schedule print": {
-		usage: `--weekly <day HH:MM> (--plan <file>|--instruction <text>) [flags]`,
+		usage: `--weekly <day HH:MM> (--plan <file>|--instruction <text>) (--confirm <token>|--force) [flags]`,
 		flags: `  --weekly <day HH:MM>              Weekly schedule, e.g. "sat 09:00"
   --planner <command>               Planner command
   --instruction <text>              Instruction to plan/apply

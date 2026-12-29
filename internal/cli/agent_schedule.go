@@ -85,6 +85,10 @@ func agentSchedulePrint(ctx *Context, args []string) error {
 	if planPath == "-" {
 		return &CodeError{Code: exitUsage, Err: errors.New("schedule requires a plan file instead of stdin (--plan -)")}
 	}
+	force = force || ctx.Global.Force
+	if !force && strings.TrimSpace(confirm) == "" {
+		return &CodeError{Code: exitUsage, Err: errors.New("--confirm is required (or use --force)")}
+	}
 	spec, err := parseWeeklySpec(weekly)
 	if err != nil {
 		return err
@@ -123,7 +127,7 @@ func agentSchedulePrint(ctx *Context, args []string) error {
 		Confirm:          confirm,
 		OnError:          onError,
 		ExpectedVersion:  expectedVersion,
-		Force:            force || ctx.Global.Force,
+		Force:            force,
 		DryRun:           dryRun || ctx.Global.DryRun,
 		ContextProjects:  contextProjects,
 		ContextLabels:    contextLabels,

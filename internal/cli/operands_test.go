@@ -32,7 +32,7 @@ func TestInvalidOperandsStopBeforeDispatch(t *testing.T) {
 		{"agent", "run", "--plan", "missing", "--instruction", "ignored", "--force"},
 		{"agent", "run", "--plan", "missing", "ignored"},
 		{"agent", "apply", "--plan", "missing", "ignored"},
-		{"agent", "schedule", "print", "--weekly", "sat 09:00", "--plan", "missing", "--instruction", "ignored"},
+		{"agent", "schedule", "print", "--weekly", "sat 09:00", "--plan", "missing", "--confirm", "reviewed", "--instruction", "ignored"},
 		{"agent", "status", "stray"},
 		{"agent", "examples", "stray"},
 		{"project", "delete", "--id", "123", "--id=456", "--force"},
@@ -160,7 +160,7 @@ func TestOperandValidationPreservesHelpDelimiterAndRepeatableFlags(t *testing.T)
 	config := filepath.Join(t.TempDir(), "config.json")
 	for _, args := range [][]string{
 		{"agent", "status", "--help"}, {"agent", "examples", "-h"}, {"agent", "examples", "--"}, {"completion", "bash", "--"},
-		{"agent", "schedule", "print", "--weekly", "sat 09:00", "--cron", "--instruction", "test", "--context-project", "a", "--context-project", "b", "--context-label", "c", "--context-label", "d"},
+		{"agent", "schedule", "print", "--weekly", "sat 09:00", "--cron", "--confirm", "reviewed", "--instruction", "test", "--context-project", "a", "--context-project", "b", "--context-label", "c", "--context-label", "d"},
 		{"task", "add", "--content", "x", "--label", "a", "--label", "b", "--dry-run", "--json"},
 		{"add", "--dry-run", "--", "--content", "--content"},
 	} {
