@@ -344,6 +344,13 @@ func TestBashConflictingSelectors(t *testing.T) {
 		{[]string{"notification", "list", "--read", "--unr"}, ""},
 		{[]string{"project", "move", "Home", "--to-personal", "--visibility", "t"}, ""},
 		{[]string{"project", "move", "Home", "--to-personal", "--vis"}, ""},
+		{[]string{"project", "move", "Home", "--to-workspace=", "--to-p"}, "--to-personal"},
+		{[]string{"project", "move", "Home", "--visibility", " ", "--to-p"}, "--to-personal"},
+		{[]string{"reminder", "add", "T", "--before=", "--at"}, "--at"},
+		{[]string{"reminder", "update", "id", "--at", " ", "--bef"}, "--before"},
+		{[]string{"reminder", "update", "id", "--before=", "--bef"}, ""},
+		{[]string{"task", "add", "-", "--cont"}, ""},
+		{[]string{"agent", "run", "-", "--ins"}, ""},
 		{[]string{"project", "move", "Home", "--visibility", "team", "--to-p"}, ""},
 		{[]string{"project", "move", "Home", "--to-workspace", "abc", "--vis"}, "--visibility"},
 		{[]string{"project", "move", "--to-personal", "--to-personal=false", "--vis"}, "--visibility"},
@@ -422,5 +429,30 @@ func TestBashLeadingModesAndCompletedValues(t *testing.T) {
 		if strings.Join(got, " ") != cases[i].want {
 			t.Errorf("%v got %q want %q", queries[i], got, cases[i].want)
 		}
+	}
+}
+
+func TestBashSkillDirectoryEscaping(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"Application Support", "Bob's Files"} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := runBashCompletion(t, `
+cd "$1" || exit 1
+COMP_WORDS=(todoist skill install --path = App)
+COMP_CWORD=5
+_todoist
+printf '%s\n' "${COMPREPLY[@]}"
+COMP_WORDS=(todoist skill install --path Bob)
+COMP_CWORD=4
+_todoist
+printf '%s\n' "${COMPREPLY[@]}"
+`, dir)
+	if got != `Application\ Support
+Bob\'s\ Files
+` {
+		t.Fatalf("expected escaped directory names, got %q", got)
 	}
 }

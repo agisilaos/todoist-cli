@@ -165,18 +165,18 @@ _todoist() {
         selected="${selected// $option / }"
         case "$word" in *=false|*=False|*=FALSE|*=f|*=F|*=0) continue ;; esac
       fi
-      # Empty list selectors do not conflict, but their names are
-      # still non-repeatable. Only filter and preset trim whitespace.
-      if [[ "$route" == "task list" && " $options " == *" $option "* ]]; then
-        value="${tokens[i+1]}"
-        if [[ "$word" == *=* ]]; then value="${word#*=}"; fi
-        case "$option" in
-          --filter|--preset) if [[ "$value" == *[![:space:]]* ]]; then selected+="$option "; fi ;;
-          *) if [[ -n "$value" ]]; then selected+="$option "; fi ;;
-        esac
-      else
-        selected+="$option "
-      fi
+      # A supplied empty option still blocks duplicate flags. Some
+      # selectors, however, only conflict when their value is nonempty.
+      value="${tokens[i+1]}"
+      if [[ "$word" == *=* ]]; then value="${word#*=}"; fi
+      case "$route:$option" in
+        "task list:--filter"|"task list:--preset"|"project move:--to-workspace"|"project move:--visibility"|\
+        "reminder add:--before"|"reminder add:--at"|"reminder update:--before"|"reminder update:--at")
+          if [[ "$value" == *[![:space:]]* ]]; then selected+="$option "; fi ;;
+        "task list:--project"|"task list:--section"|"task list:--parent"|"task list:--label"|"task list:--id")
+          if [[ -n "$value" ]]; then selected+="$option "; fi ;;
+        *) selected+="$option " ;;
+      esac
     fi
     if [[ -n "$globals" ]]; then
       case "$word" in
@@ -229,7 +229,7 @@ _todoist() {
         globals="" global_values=""
         continue
         ;;
-      -*)
+      -?*)
         # Progress output defaults to stderr if the next token is an option.
         if [[ "$word" == --progress-jsonl && "${tokens[i+1]}" == -* ]]; then continue; fi
         if [[ " $options $global_values " == *" $word "* ]]; then pending="$word"; fi
@@ -363,7 +363,8 @@ _todoist() {
           kept="${cur%"$tail"}"
           if [[ -n "$kept" ]]; then prefix=""; fi
           while IFS= read -r word; do
-            COMPREPLY+=("$prefix${word#"$kept"}")
+            printf -v word '%q' "${word#"$kept"}"
+            COMPREPLY+=("$prefix$word")
           done < <(compgen -d -- "$cur")
         fi
         return 0 ;;
