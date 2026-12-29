@@ -561,13 +561,22 @@ local -i help_flag=0 ids_help=0
 # For mid-line option edits, present the rest of the invocation to the
 # parser first. Keep a value with its flag and never move past a delimiter.
 # Only the completion context changes, not the editor buffer.
+local -a value_names=(` + completionValueFlags + `)
+local option_name
 if (( CURRENT > 1 && CURRENT < $#words )); then
   local -i start=$CURRENT stop=$CURRENT
-  local previous=${(Q)words[CURRENT-1]}
-  case $previous in
-    --sort|--sort-order|--preset|--priority|--duration-unit|--completed-by|--visibility|--scope|--credential-store|--on-error|--type|--name)
-      (( --start )) ;;
-  esac
+  for (( i=2; i<CURRENT; ++i )); do
+    word=${(Q)words[i]}
+    option_name=${word#-}
+    option_name=${option_name#-}
+    if [[ $word == --profile || $word == --timeout || $word == --config ||
+          $word == --base-url || $word == --task-output-version ||
+          ( $word == --progress-jsonl && $words[i+1] != -* ) ]] ||
+       { [[ $word == -?* ]] && (( ${value_names[(Ie)$option_name]} )); }; then
+      if (( i+1 == CURRENT )); then start=$i; fi
+      (( ++i ))
+    fi
+  done
   if [[ $words[CURRENT] == -* ]] || (( start < CURRENT )); then
     while (( stop < $#words )) && [[ ${(Q)words[stop+1]} != -- ]]; do (( ++stop )); done
     if (( stop > CURRENT )); then
@@ -667,30 +676,39 @@ done
 # Skip values belonging to global options and local write operations.
 local following=''
 local -i trailing_help=-1 trailing_boundary=0
-if (( globals )); then
-  for (( i=CURRENT+1; i<=$#words; ++i )); do
-    word=${(Q)words[i]}
-    case $word in
-      --) trailing_boundary=1; break ;;
-      --profile|--config|--base-url|--timeout|--cmd|--path|--scope|--credential-store|--client-id|\
-      --oauth-authorize-url|--oauth-token-url|--oauth-device-url|--oauth-listen|--oauth-redirect-uri)
-        (( ++i )) ;;
-      --progress-jsonl) if [[ $words[i+1] != -* ]]; then (( ++i )); fi ;;
-      -h|--help|-h=*|--help=*)
-        case $word in
-          -h|--help|*=true|*=True|*=TRUE|*=1|*=t|*=T) trailing_help=1 ;;
-          *) trailing_help=0 ;;
-        esac ;;
-      --task-output-version) versioned=1; (( ++i )) ;;
-      --task-output-version=*) versioned=1 ;;
-      -n|--dry-run) leading+=(--dry-run) ;;
-      -f|--force) leading+=(--force) ;;
-      --ids-only|--no-input) leading+=("$word") ;;
-      -*) ;;
-      *) if [[ -z $following ]]; then following=$word; fi ;;
-    esac
-  done
-fi
+local -i trailing_globals=$globals
+for (( i=CURRENT+1; i<=$#words; ++i )); do
+  word=${(Q)words[i]}
+  if [[ $word == -- ]]; then
+    trailing_boundary=1 trailing_globals=0
+    continue
+  fi
+  if [[ $word != -* ]]; then
+    if [[ -z $following ]]; then following=$word; fi
+    continue
+  fi
+  option_name=${word#-}
+  option_name=${option_name#-}
+  if (( ${value_names[(Ie)$option_name]} )); then
+    (( ++i ))
+    continue
+  fi
+  (( trailing_globals )) || continue
+  case $word in
+    --profile|--config|--base-url|--timeout) (( ++i )) ;;
+    --progress-jsonl) if [[ $words[i+1] != -* ]]; then (( ++i )); fi ;;
+    -h|--help|-h=*|--help=*)
+      case $word in
+        -h|--help|*=true|*=True|*=TRUE|*=1|*=t|*=T) trailing_help=1 ;;
+        *) trailing_help=0 ;;
+      esac ;;
+    --task-output-version) versioned=1; (( ++i )) ;;
+    --task-output-version=*) versioned=1 ;;
+    -n|--dry-run) leading+=(--dry-run) ;;
+    -f|--force) leading+=(--force) ;;
+    --ids-only|--no-input) leading+=("$word") ;;
+  esac
+done
 if (( trailing_help >= 0 )); then help_flag=$trailing_help; fi
 local -i dry_run=${leading[(I)--dry-run]} local_write=0
 case $route in
