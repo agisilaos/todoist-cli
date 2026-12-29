@@ -19,7 +19,7 @@ func agentPlanner(ctx *Context, args []string) error {
 	fs.StringVar(&cmd, "cmd", "", "Planner command to set")
 	fs.BoolVar(&set, "set", false, "Set planner command")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help || (!set && cmd != "") {
@@ -45,8 +45,8 @@ func agentPlanner(ctx *Context, args []string) error {
 	if ctx.Mode == output.ModeJSON || ctx.Mode == output.ModeNDJSON {
 		return writeStructuredValue(ctx, map[string]any{"planner_cmd": effective, "source": source})
 	}
-	fmt.Fprintf(ctx.Stdout, "Planner command: %s (source: %s)\n", effective, source)
-	return nil
+	_, writeErr := fmt.Fprintf(ctx.Stdout, "Planner command: %s (source: %s)\n", effective, source)
+	return writeErr
 }
 
 func savePlannerCmd(ctx *Context, cmd string) error {

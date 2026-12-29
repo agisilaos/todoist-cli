@@ -185,6 +185,9 @@ func quickAddCommand(ctx *Context, args []string) error {
 		printAddHelp(ctx.Stdout)
 		return nil
 	}
+	if err := checkOperand(fs, "content", true); err != nil {
+		return err
+	}
 	if content == "" && len(fs.Args()) > 0 {
 		content = strings.Join(fs.Args(), " ")
 	}

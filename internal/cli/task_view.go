@@ -37,7 +37,7 @@ func taskView(ctx *Context, args []string) error {
 	if !children && (sorting.key != "" || sorting.direction != "") {
 		return &CodeError{Code: exitUsage, Err: errors.New("task view sorting requires --include-children")}
 	}
-	if id != "" && len(fs.Args()) > 0 {
+	if len(fs.Args()) > 0 && supplied(fs, "id") {
 		return &CodeError{Code: exitUsage, Err: errors.New("conflicting task selectors")}
 	}
 	ref := id

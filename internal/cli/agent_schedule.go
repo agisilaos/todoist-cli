@@ -66,7 +66,7 @@ func agentSchedulePrint(ctx *Context, args []string) error {
 	fs.BoolVar(&cron, "cron", false, "Print cron entry")
 	fs.StringVar(&binPath, "bin", "", "Path to todoist binary (defaults to current executable)")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -142,11 +142,11 @@ func agentSchedulePrint(ctx *Context, args []string) error {
 			}
 		}
 		line := cronLine(spec, binPath, runArgs)
-		fmt.Fprintln(ctx.Stdout, line)
-		return nil
+		_, writeErr := fmt.Fprintln(ctx.Stdout, line)
+		return writeErr
 	}
-	fmt.Fprint(ctx.Stdout, launchdPlist(spec, binPath, runArgs))
-	return nil
+	_, writeErr := fmt.Fprint(ctx.Stdout, launchdPlist(spec, binPath, runArgs))
+	return writeErr
 }
 
 func buildAgentRunArgs(opts agentRunOptions) []string {

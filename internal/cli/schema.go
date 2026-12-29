@@ -196,7 +196,7 @@ func schemaCommand(ctx *Context, args []string) error {
 	var help bool
 	fs.StringVar(&name, "name", "", "Schema name")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {

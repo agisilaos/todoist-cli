@@ -52,6 +52,9 @@ func agentRun(ctx *Context, args []string) error {
 	if opts.OnError != "fail" && opts.OnError != "continue" {
 		return &CodeError{Code: exitUsage, Err: errors.New("invalid --on-error; must be fail or continue")}
 	}
+	if err := checkOperand(fs, "instruction", true); err != nil {
+		return err
+	}
 	if opts.Instruction == "" && len(fs.Args()) > 0 {
 		opts.Instruction = strings.Join(fs.Args(), " ")
 	}
@@ -118,9 +121,13 @@ func agentRun(ctx *Context, args []string) error {
 		}
 	}
 	if opts.DryRun {
+		if err := writePlanPreview(ctx, plan, true); err != nil {
+			emitProgress(ctx, "agent_run_error", map[string]any{"error": err.Error()})
+			return err
+		}
 		emitAgentApplySummary(ctx, "agent run", nil, true, nil)
 		emitProgress(ctx, "agent_run_complete", map[string]any{"dry_run": true, "action_count": len(plan.Actions)})
-		return writePlanPreview(ctx, plan, true)
+		return nil
 	}
 	if err := ensureClient(ctx); err != nil {
 		emitProgress(ctx, "agent_run_error", map[string]any{"error": err.Error()})

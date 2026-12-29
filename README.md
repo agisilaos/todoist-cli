@@ -174,6 +174,8 @@ Flag parsing notes:
 
 - Global flags can appear before or after commands/subcommands.
 - Subcommand flags can be mixed with positional refs/content (for example `todoist add "Buy milk" --project Home --dry-run`).
+- Quote multiword project names. Choose either a positional target or its flag, even if a script supplies an empty flag value. Commands that take only flags reject stray arguments.
+- Completion install and uninstall reject `--dry-run` before touching files. Use `todoist completion bash` to inspect the generated script.
 - After a command's `--` delimiter, operands remain literal, including names such as `--priority` or `--help`.
 - Common aliases: `ls`=`list`, `rm`/`del`=`delete` (`task`, `project`, `section`, `label`, `comment`), and `show`=`view` (`task`).
 - Prefer `--json` or `--ndjson` for scripts/agents.

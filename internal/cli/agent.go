@@ -288,21 +288,25 @@ func writeAgentStatus(ctx *Context, plannerCmd, plannerSource, planPath string, 
 		}
 		return writeStructuredValue(ctx, payload)
 	}
-	fmt.Fprintf(ctx.Stdout, "Current authorization: %s\n", currentAuthorization(ctx).Summary())
+	out := &reportWriter{dest: ctx.Stdout}
+	fmt.Fprintf(out, "Current authorization: %s\n", currentAuthorization(ctx).Summary())
 	if plannerCmd == "" {
-		fmt.Fprintf(ctx.Stdout, "Planner: (none) [source: %s]\n", plannerSource)
+		fmt.Fprintf(out, "Planner: (none) [source: %s]\n", plannerSource)
 	} else {
-		fmt.Fprintf(ctx.Stdout, "Planner: %s [source: %s]\n", plannerCmd, plannerSource)
+		fmt.Fprintf(out, "Planner: %s [source: %s]\n", plannerCmd, plannerSource)
 	}
 	if !hasPlan {
-		fmt.Fprintln(ctx.Stdout, "Last plan: none")
-		return nil
+		fmt.Fprintln(out, "Last plan: none")
+		return out.err
 	}
 	if planPath != "" {
-		fmt.Fprintf(ctx.Stdout, "Last plan file: %s\n", planPath)
+		fmt.Fprintf(out, "Last plan file: %s\n", planPath)
 	}
 	if plan != nil {
+		if out.err != nil {
+			return out.err
+		}
 		return writePlanOutput(ctx, *plan)
 	}
-	return nil
+	return out.err
 }

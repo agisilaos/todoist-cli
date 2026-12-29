@@ -5,7 +5,7 @@ import (
 )
 
 func agentExamples(ctx *Context) error {
-	fmt.Fprint(ctx.Stdout, `Examples:
+	_, err := fmt.Fprint(ctx.Stdout, `Examples:
   # Weekly triage: plan, review, then apply with confirm token
   todoist agent plan "Triage inbox and plan my week" --out plan.json
   todoist agent apply --plan plan.json --confirm "$(jq -r .confirm_token plan.json)"
@@ -20,5 +20,5 @@ func agentExamples(ctx *Context) error {
   # Unattended application requires deliberate --force use without --dry-run.
   # Use --policy to constrain permitted actions, or review a saved plan first.
 `)
-	return nil
+	return err
 }

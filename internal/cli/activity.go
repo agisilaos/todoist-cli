@@ -31,7 +31,7 @@ func activityCommand(ctx *Context, args []string) error {
 	fs.StringVar(&cursor, "cursor", "", "Cursor")
 	fs.BoolVar(&all, "all", false, "Fetch all pages")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -100,8 +100,8 @@ func writeActivityList(ctx *Context, events []api.ActivityEvent, cursor string) 
 		return output.WriteNDJSON(ctx.Stdout, events)
 	}
 	if len(events) == 0 {
-		fmt.Fprintln(ctx.Stdout, "No activity found.")
-		return nil
+		_, writeErr := fmt.Fprintln(ctx.Stdout, "No activity found.")
+		return writeErr
 	}
 	projectNames := projectNameMap(ctx)
 	rows := make([][]string, 0, len(events))

@@ -24,7 +24,7 @@ func workspaceList(ctx *Context, args []string) error {
 	fs := newFlagSet("workspace list")
 	var help bool
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {

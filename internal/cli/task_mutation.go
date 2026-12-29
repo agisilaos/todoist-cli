@@ -287,7 +287,7 @@ func taskEdit(ctx *Context, args []string, update bool) error {
 			if err != nil {
 				return err
 			}
-			o.input.ProjectRef = id
+			o.input.ProjectID = id
 		}
 		if len(o.input.Labels) == 0 {
 			o.input.Labels = ctx.Config.DefaultInboxLabels

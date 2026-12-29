@@ -41,7 +41,7 @@ func filterList(ctx *Context, args []string) error {
 	fs := newFlagSet("filter list")
 	var help bool
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -108,7 +108,7 @@ func filterAdd(ctx *Context, args []string) error {
 	fs.StringVar(&color, "color", "", "Color")
 	fs.BoolVar(&favorite, "favorite", false, "Favorite")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -163,6 +163,9 @@ func filterUpdate(ctx *Context, args []string) error {
 		printFilterHelp(ctx.Stdout)
 		return nil
 	}
+	if err := checkOperand(fs, "id", true); err != nil {
+		return err
+	}
 	if ref == "" && len(fs.Args()) > 0 {
 		ref = strings.Join(fs.Args(), " ")
 	}
@@ -212,6 +215,9 @@ func filterDelete(ctx *Context, args []string) error {
 	if help {
 		printFilterHelp(ctx.Stdout)
 		return nil
+	}
+	if err := checkOperand(fs, "id", true); err != nil {
+		return err
 	}
 	if ref == "" && len(fs.Args()) > 0 {
 		ref = strings.Join(fs.Args(), " ")

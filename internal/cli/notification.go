@@ -50,12 +50,15 @@ func notificationList(ctx *Context, args []string) error {
 	fs.IntVar(&limit, "limit", 10, "Max notifications to show")
 	fs.IntVar(&offset, "offset", 0, "Skip first N notifications")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
 		printNotificationHelp(ctx.Stdout)
 		return nil
+	}
+	if unread && read {
+		return &CodeError{Code: exitUsage, Err: errors.New("cannot combine --unread and --read")}
 	}
 	if err := ensureClient(ctx); err != nil {
 		return err
@@ -93,6 +96,9 @@ func notificationView(ctx *Context, args []string) error {
 		printNotificationHelp(ctx.Stdout)
 		return nil
 	}
+	if err := checkOperand(fs, "id", false); err != nil {
+		return err
+	}
 	if id == "" && len(fs.Args()) > 0 {
 		id = fs.Arg(0)
 	}
@@ -116,27 +122,28 @@ func notificationView(ctx *Context, args []string) error {
 		}
 		return output.WritePlain(ctx.Stdout, rows)
 	}
-	fmt.Fprintf(ctx.Stdout, "Type:       %s\n", n.Type)
+	out := &reportWriter{dest: ctx.Stdout}
+	fmt.Fprintf(out, "Type:       %s\n", n.Type)
 	if strings.TrimSpace(n.FromUserName) != "" {
-		fmt.Fprintf(ctx.Stdout, "From:       %s\n", n.FromUserName)
+		fmt.Fprintf(out, "From:       %s\n", n.FromUserName)
 	}
 	if strings.TrimSpace(n.ProjectName) != "" {
-		fmt.Fprintf(ctx.Stdout, "Project:    %s\n", n.ProjectName)
+		fmt.Fprintf(out, "Project:    %s\n", n.ProjectName)
 	}
 	if strings.TrimSpace(n.TaskContent) != "" {
-		fmt.Fprintf(ctx.Stdout, "Task:       %s\n", n.TaskContent)
+		fmt.Fprintf(out, "Task:       %s\n", n.TaskContent)
 	}
-	fmt.Fprintf(ctx.Stdout, "Received:   %s\n", n.CreatedAt)
-	fmt.Fprintf(ctx.Stdout, "Status:     %s\n", map[bool]string{true: "Unread", false: "Read"}[n.IsUnread])
-	fmt.Fprintln(ctx.Stdout)
-	fmt.Fprintln(ctx.Stdout, notificationSummary(n))
+	fmt.Fprintf(out, "Received:   %s\n", n.CreatedAt)
+	fmt.Fprintf(out, "Status:     %s\n", map[bool]string{true: "Unread", false: "Read"}[n.IsUnread])
+	fmt.Fprintln(out)
+	fmt.Fprintln(out, notificationSummary(n))
 	if n.Type == "share_invitation_sent" {
-		fmt.Fprintln(ctx.Stdout)
-		fmt.Fprintln(ctx.Stdout, "Actions:")
-		fmt.Fprintf(ctx.Stdout, "  todoist notification accept id:%s\n", n.ID)
-		fmt.Fprintf(ctx.Stdout, "  todoist notification reject id:%s\n", n.ID)
+		fmt.Fprintln(out)
+		fmt.Fprintln(out, "Actions:")
+		fmt.Fprintf(out, "  todoist notification accept id:%s\n", n.ID)
+		fmt.Fprintf(out, "  todoist notification reject id:%s\n", n.ID)
 	}
-	return nil
+	return out.err
 }
 
 func notificationAccept(ctx *Context, args []string) error {
@@ -159,6 +166,9 @@ func notificationInvitationAction(ctx *Context, args []string, action string) er
 	if help {
 		printNotificationHelp(ctx.Stdout)
 		return nil
+	}
+	if err := checkOperand(fs, "id", false); err != nil {
+		return err
 	}
 	if id == "" && len(fs.Args()) > 0 {
 		id = fs.Arg(0)
@@ -244,8 +254,14 @@ func notificationRead(ctx *Context, args []string) error {
 		printNotificationHelp(ctx.Stdout)
 		return nil
 	}
+	if err := checkOperand(fs, "id", false); err != nil {
+		return err
+	}
 	if id == "" && len(fs.Args()) > 0 {
 		id = fs.Arg(0)
+	}
+	if all && (fs.NArg() != 0 || supplied(fs, "id")) {
+		return &CodeError{Code: exitUsage, Err: errors.New("--all cannot be combined with a notification ID")}
 	}
 	id = stripIDPrefix(id)
 	if err := ensureClient(ctx); err != nil {
@@ -295,6 +311,9 @@ func notificationUnread(ctx *Context, args []string) error {
 	if help {
 		printNotificationHelp(ctx.Stdout)
 		return nil
+	}
+	if err := checkOperand(fs, "id", false); err != nil {
+		return err
 	}
 	if id == "" && len(fs.Args()) > 0 {
 		id = fs.Arg(0)
@@ -347,7 +366,9 @@ func writeNotificationList(ctx *Context, out appnotifications.ListResult) error 
 	}
 	if len(items) == 0 {
 		if ctx.Mode == output.ModeHuman {
-			fmt.Fprintln(ctx.Stdout, "No notifications.")
+			if _, err := fmt.Fprintln(ctx.Stdout, "No notifications."); err != nil {
+				return err
+			}
 		}
 		return nil
 	}
@@ -366,7 +387,9 @@ func writeNotificationList(ctx *Context, out appnotifications.ListResult) error 
 		return err
 	}
 	if out.HasMore {
-		fmt.Fprintf(ctx.Stdout, "\nMore available. Use --offset %d\n", out.Offset+out.Limit)
+		if _, err := fmt.Fprintf(ctx.Stdout, "\nMore available. Use --offset %d\n", out.Offset+out.Limit); err != nil {
+			return err
+		}
 	}
 	return nil
 }

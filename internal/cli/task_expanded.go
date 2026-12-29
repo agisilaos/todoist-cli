@@ -53,6 +53,8 @@ func writeExpandedTaskView(ctx *Context, task api.Task, full bool, sorting taskS
 	if err := writeTaskView(ctx, task, full); err != nil {
 		return err
 	}
-	fmt.Fprintf(ctx.Stdout, "\nDirect active children: %d (all pages fetched)\n", len(children))
+	if _, err := fmt.Fprintf(ctx.Stdout, "\nDirect active children: %d (all pages fetched)\n", len(children)); err != nil {
+		return err
+	}
 	return writeTaskList(ctx, children, "", false)
 }

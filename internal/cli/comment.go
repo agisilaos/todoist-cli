@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -48,7 +49,7 @@ func commentList(ctx *Context, args []string) error {
 	fs.IntVar(&limit, "limit", 50, "Limit")
 	fs.BoolVar(&all, "all", false, "Fetch all pages")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -96,7 +97,7 @@ func commentAdd(ctx *Context, args []string) error {
 	fs.StringVar(&task, "task", "", "Task ID")
 	fs.StringVar(&project, "project", "", "Project ID")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -145,7 +146,7 @@ func commentUpdate(ctx *Context, args []string) error {
 	fs.StringVar(&id, "id", "", "Comment ID")
 	fs.StringVar(&content, "content", "", "Comment content")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -180,8 +181,13 @@ func commentUpdate(ctx *Context, args []string) error {
 func commentDelete(ctx *Context, args []string) error {
 	id, err := requireIDArg("comment delete", args)
 	if err != nil {
-		printCommentHelp(ctx.Stderr)
+		if humanCommandHints(ctx.Global) {
+			printCommentHelp(ctx.Stderr)
+		}
 		return err
+	}
+	if id == "" {
+		return &CodeError{Code: exitUsage, Err: errors.New("--id is required")}
 	}
 	if err := ensureClient(ctx); err != nil {
 		return err

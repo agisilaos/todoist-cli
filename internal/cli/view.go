@@ -41,6 +41,9 @@ func parseViewArgs(args []string) (string, bool, error) {
 	if err := parseFlagSetInterspersed(fs, args); err != nil {
 		return "", false, err
 	}
+	if !help && fs.NArg() > 1 {
+		return "", false, errors.New("view accepts one Todoist URL")
+	}
 	return fs.Arg(0), help, nil
 }
 

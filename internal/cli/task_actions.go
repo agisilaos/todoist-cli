@@ -74,7 +74,9 @@ func asUsageIfGeneric(err error) error {
 func taskReopen(ctx *Context, args []string) error {
 	id, err := requireTaskID(ctx, "task reopen", args)
 	if err != nil {
-		printTaskHelp(ctx.Stderr)
+		if humanCommandHints(ctx.Global) {
+			printTaskHelp(ctx.Stderr)
+		}
 		return err
 	}
 	if err := ensureClient(ctx); err != nil {
@@ -112,7 +114,7 @@ func taskDelete(ctx *Context, args []string) error {
 	if len(fs.Args()) > 0 {
 		ref = strings.Join(fs.Args(), " ")
 	}
-	if id != "" && len(fs.Args()) > 0 {
+	if len(fs.Args()) > 0 && supplied(fs, "id") {
 		return &CodeError{Code: exitUsage, Err: errors.New("--id cannot be combined with a positional task reference")}
 	}
 	if strings.TrimSpace(id) == "" && strings.TrimSpace(ref) == "" {

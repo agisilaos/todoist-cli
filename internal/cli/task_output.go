@@ -21,32 +21,33 @@ func writeTaskView(ctx *Context, task api.Task, full bool) error {
 	if ctx.Mode == output.ModeHuman {
 		return writeTaskDetail(ctx, task, full)
 	}
-	fmt.Fprintf(ctx.Stdout, "ID: %s\n", task.ID)
-	fmt.Fprintf(ctx.Stdout, "Content: %s\n", task.Content)
+	out := &reportWriter{dest: ctx.Stdout}
+	fmt.Fprintf(out, "ID: %s\n", task.ID)
+	fmt.Fprintf(out, "Content: %s\n", task.Content)
 	if task.Description != "" {
-		fmt.Fprintf(ctx.Stdout, "Description: %s\n", task.Description)
+		fmt.Fprintf(out, "Description: %s\n", task.Description)
 	}
 	if task.ProjectID != "" {
-		fmt.Fprintf(ctx.Stdout, "Project: %s\n", task.ProjectID)
+		fmt.Fprintf(out, "Project: %s\n", task.ProjectID)
 	}
 	if task.SectionID != "" {
-		fmt.Fprintf(ctx.Stdout, "Section: %s\n", task.SectionID)
+		fmt.Fprintf(out, "Section: %s\n", task.SectionID)
 	}
 	if len(task.Labels) > 0 {
-		fmt.Fprintf(ctx.Stdout, "Labels: %s\n", strings.Join(task.Labels, ", "))
+		fmt.Fprintf(out, "Labels: %s\n", strings.Join(task.Labels, ", "))
 	}
 	if task.Due != nil {
-		fmt.Fprintf(ctx.Stdout, "Due: %s\n", formatDue(task.Due))
+		fmt.Fprintf(out, "Due: %s\n", formatDue(task.Due))
 	}
 	if full {
-		fmt.Fprintf(ctx.Stdout, "Priority: %d\n", task.Priority)
-		fmt.Fprintf(ctx.Stdout, "Completed: %v\n", task.Checked)
-		fmt.Fprintf(ctx.Stdout, "Added: %s\n", task.AddedAt)
-		fmt.Fprintf(ctx.Stdout, "Updated: %s\n", task.UpdatedAt)
-		fmt.Fprintf(ctx.Stdout, "CompletedAt: %s\n", task.CompletedAt)
-		fmt.Fprintf(ctx.Stdout, "NoteCount: %d\n", task.NoteCount)
+		fmt.Fprintf(out, "Priority: %d\n", task.Priority)
+		fmt.Fprintf(out, "Completed: %v\n", task.Checked)
+		fmt.Fprintf(out, "Added: %s\n", task.AddedAt)
+		fmt.Fprintf(out, "Updated: %s\n", task.UpdatedAt)
+		fmt.Fprintf(out, "CompletedAt: %s\n", task.CompletedAt)
+		fmt.Fprintf(out, "NoteCount: %d\n", task.NoteCount)
 	}
-	return nil
+	return out.err
 }
 
 type taskTableConfig struct {

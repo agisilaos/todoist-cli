@@ -52,7 +52,7 @@ func taskList(ctx *Context, args []string) error {
 	sorting.bind(fs)
 	fs.IntVar(&truncateWidth, "truncate-width", 0, "Override table width (human output)")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -108,10 +108,11 @@ func taskListActive(ctx *Context, project, section, parent, label, ids, cursor s
 	query := url.Values{}
 	scope := activeTaskScope(project, section, parent, label, ids)
 	empty := "No active tasks returned for this selection."
-	if project == "" && section == "" && parent == "" && label == "" && ids == "" {
+	unscoped := project == "" && section == "" && parent == "" && label == "" && ids == ""
+	if unscoped {
 		empty = "No active tasks returned across projects."
 	}
-	if project == "" && section == "" && parent == "" && label == "" && ids == "" && !allProjects {
+	if unscoped && !allProjects {
 		id, err := inboxProjectID(ctx)
 		if err != nil {
 			return fmt.Errorf("cannot resolve Inbox project: %w", err)
@@ -119,7 +120,7 @@ func taskListActive(ctx *Context, project, section, parent, label, ids, cursor s
 		if id == "" {
 			return &CodeError{Code: exitNotFound, Err: errors.New("Inbox project not found; run 'todoist project list' to check available projects")}
 		}
-		project = id
+		query.Set("project_id", id)
 		scope = "Inbox · Active tasks"
 		empty = "No active tasks in Inbox."
 	}

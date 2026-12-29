@@ -63,6 +63,9 @@ func projectView(ctx *Context, args []string) error {
 		printProjectHelp(ctx.Stdout)
 		return nil
 	}
+	if err := checkOperand(fs, "id", false); err != nil {
+		return err
+	}
 	if id == "" && len(fs.Args()) > 0 {
 		id = fs.Arg(0)
 	}
@@ -126,6 +129,9 @@ func projectCollaborators(ctx *Context, args []string) error {
 		printProjectHelp(ctx.Stdout)
 		return nil
 	}
+	if err := checkOperand(fs, "id", false); err != nil {
+		return err
+	}
 	if id == "" && len(fs.Args()) > 0 {
 		id = fs.Arg(0)
 	}
@@ -163,7 +169,7 @@ func projectList(ctx *Context, args []string) error {
 	fs.IntVar(&limit, "limit", 50, "Limit")
 	fs.BoolVar(&all, "all", false, "Fetch all pages")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -207,7 +213,7 @@ func projectAdd(ctx *Context, args []string) error {
 	fs.StringVar(&viewStyle, "view", "", "View style")
 	fs.StringVar(&workspace, "workspace", "", "Workspace ID")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -268,7 +274,7 @@ func projectUpdate(ctx *Context, args []string) error {
 	fs.BoolVar(&favorite, "favorite", false, "Favorite")
 	fs.StringVar(&viewStyle, "view", "", "View style")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -315,7 +321,9 @@ func projectUpdate(ctx *Context, args []string) error {
 func projectArchive(ctx *Context, args []string) error {
 	id, err := requireEntityIDArg("project archive", "project", args)
 	if err != nil {
-		printProjectHelp(ctx.Stderr)
+		if humanCommandHints(ctx.Global) {
+			printProjectHelp(ctx.Stderr)
+		}
 		return err
 	}
 	if err := ensureClient(ctx); err != nil {
@@ -346,7 +354,9 @@ func projectArchive(ctx *Context, args []string) error {
 func projectUnarchive(ctx *Context, args []string) error {
 	id, err := requireEntityIDArg("project unarchive", "project", args)
 	if err != nil {
-		printProjectHelp(ctx.Stderr)
+		if humanCommandHints(ctx.Global) {
+			printProjectHelp(ctx.Stderr)
+		}
 		return err
 	}
 	if err := ensureClient(ctx); err != nil {
@@ -368,7 +378,9 @@ func projectUnarchive(ctx *Context, args []string) error {
 func projectDelete(ctx *Context, args []string) error {
 	id, err := requireEntityIDArg("project delete", "project", args)
 	if err != nil {
-		printProjectHelp(ctx.Stderr)
+		if humanCommandHints(ctx.Global) {
+			printProjectHelp(ctx.Stderr)
+		}
 		return err
 	}
 	if err := ensureClient(ctx); err != nil {
@@ -408,6 +420,9 @@ func projectBrowse(ctx *Context, args []string) error {
 	if help {
 		printProjectHelp(ctx.Stdout)
 		return nil
+	}
+	if err := checkOperand(fs, "id", false); err != nil {
+		return err
 	}
 	if id == "" && len(fs.Args()) > 0 {
 		id = fs.Arg(0)
@@ -471,6 +486,9 @@ func projectMove(ctx *Context, args []string) error {
 	if help {
 		printProjectHelp(ctx.Stdout)
 		return nil
+	}
+	if err := checkOperand(fs, "id", false); err != nil {
+		return err
 	}
 	if ref == "" && len(fs.Args()) > 0 {
 		ref = fs.Arg(0)

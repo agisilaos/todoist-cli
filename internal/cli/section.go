@@ -46,7 +46,7 @@ func sectionList(ctx *Context, args []string) error {
 	fs.IntVar(&limit, "limit", 50, "Limit")
 	fs.BoolVar(&all, "all", false, "Fetch all pages")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -84,7 +84,7 @@ func sectionAdd(ctx *Context, args []string) error {
 	fs.StringVar(&name, "name", "", "Section name")
 	fs.StringVar(&project, "project", "", "Project")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -125,7 +125,7 @@ func sectionUpdate(ctx *Context, args []string) error {
 	fs.StringVar(&id, "id", "", "Section ID")
 	fs.StringVar(&name, "name", "", "Section name")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -157,11 +157,15 @@ func sectionUpdate(ctx *Context, args []string) error {
 func sectionDelete(ctx *Context, args []string) error {
 	id, err := requireIDArg("section delete", args)
 	if err != nil {
-		printSectionHelp(ctx.Stderr)
+		if humanCommandHints(ctx.Global) {
+			printSectionHelp(ctx.Stderr)
+		}
 		return err
 	}
 	if id == "" {
-		printSectionHelp(ctx.Stderr)
+		if humanCommandHints(ctx.Global) {
+			printSectionHelp(ctx.Stderr)
+		}
 		return &CodeError{Code: exitUsage, Err: errors.New("--id is required")}
 	}
 	if err := ensureClient(ctx); err != nil {

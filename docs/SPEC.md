@@ -504,6 +504,19 @@ the existing nonhuman path. No general presentation framework is introduced.
 
 ## Parsing Rules
 
+Commands that accept only flags reject stray operands with usage exit 2.
+Pass one target to project and notification commands, and quote multiword
+project names. Supply a positional reference or the corresponding selector
+flag once, even when the flag value is empty. The same choice applies to
+capture text and `agent run` instructions. `notification read --all` excludes
+individual IDs. Completion installation and removal reject `--dry-run`
+before changing files.
+
+For `inbox add`, content and explicit labels must be nonblank. Choose one
+nonempty due field and use a numeric priority from 1 to 4. Supply a positive
+duration and its unit (`minute` or `day`) together. Defaults still apply when
+the corresponding inputs are absent.
+
 - Global flags may appear before or after commands/subcommands.
 - `--ids-only` is parsed globally and validated against command eligibility. Like existing boolean global flags, it accepts the exact spelling, not `--ids-only=true`; global parsing stops at `--`.
 - Help remains available when configuration cannot be loaded. `doctor` reports a failing config check with its path and skips dependent checks; repair the JSON or file access before retrying other commands.

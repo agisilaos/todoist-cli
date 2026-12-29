@@ -26,7 +26,7 @@ func doctorCommand(ctx *Context, args []string) error {
 	var strict bool
 	bindHelpFlag(fs, &help)
 	fs.BoolVar(&strict, "strict", false, "Exit non-zero on warnings")
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -274,8 +274,8 @@ func writeDoctorReport(ctx *Context, checks []doctorCheck, warnCount, failCount 
 	if err := output.WriteTable(ctx.Stdout, []string{"Check", "Status", "Message"}, rows); err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(ctx.Stdout, "Summary: ok=%d warn=%d fail=%d\n", len(checks)-warnCount-failCount, warnCount, failCount)
-	return nil
+	_, writeErr := fmt.Fprintf(ctx.Stdout, "Summary: ok=%d warn=%d fail=%d\n", len(checks)-warnCount-failCount, warnCount, failCount)
+	return writeErr
 }
 
 func printDoctorHelp(out interface{ Write([]byte) (int, error) }) {

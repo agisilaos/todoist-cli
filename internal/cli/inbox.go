@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"flag"
 	"strings"
 )
 
@@ -42,12 +43,23 @@ func inboxCommand(ctx *Context, args []string) error {
 	}
 }
 
+type inboxLabels []string
+
+func (l *inboxLabels) String() string { return strings.Join(*l, ",") }
+func (l *inboxLabels) Set(label string) error {
+	if strings.TrimSpace(label) == "" {
+		return errors.New("label cannot be empty")
+	}
+	*l = append(*l, label)
+	return nil
+}
+
 func inboxAdd(ctx *Context, args []string) error {
 	fs := newFlagSet("inbox add")
 	var content string
 	var description string
 	var section string
-	var labels multiValue
+	var labels inboxLabels
 	var priority int
 	var dueString string
 	var dueDate string
@@ -79,8 +91,41 @@ func inboxAdd(ctx *Context, args []string) error {
 		printInboxHelp(ctx.Stdout)
 		return nil
 	}
+	if err := checkOperand(fs, "content", true); err != nil {
+		return err
+	}
 	if content == "" && len(fs.Args()) > 0 {
 		content = strings.Join(fs.Args(), " ")
+	}
+	present := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { present[f.Name] = true })
+	fail := func(msg string) error { return &CodeError{Code: exitUsage, Err: errors.New(msg)} }
+	if present["priority"] && (priority < 1 || priority > 4) {
+		return fail("--priority must be 1 through 4")
+	}
+	if present["duration"] != present["duration-unit"] {
+		return fail("--duration and --duration-unit must be supplied together")
+	}
+	if present["duration"] {
+		if duration <= 0 {
+			return fail("--duration must be positive")
+		}
+		if durationUnit != "minute" && durationUnit != "day" {
+			return fail("--duration-unit must be minute or day")
+		}
+	}
+	dueSet := false
+	for _, name := range []string{"due", "due-date", "due-datetime"} {
+		if !present[name] {
+			continue
+		}
+		if dueSet {
+			return fail("choose only one of --due, --due-date and --due-datetime")
+		}
+		if strings.TrimSpace(fs.Lookup(name).Value.String()) == "" {
+			return fail("--" + name + " cannot be empty")
+		}
+		dueSet = true
 	}
 	if content == "-" {
 		val, err := readAllTrim(ctx.Stdin)
@@ -89,8 +134,10 @@ func inboxAdd(ctx *Context, args []string) error {
 		}
 		content = val
 	}
-	if content == "" {
-		printInboxHelp(ctx.Stderr)
+	if strings.TrimSpace(content) == "" {
+		if humanCommandHints(ctx.Global) {
+			printInboxHelp(ctx.Stderr)
+		}
 		return &CodeError{Code: exitUsage, Err: errors.New("--content is required (or pass as positional text)")}
 	}
 
@@ -121,7 +168,7 @@ func inboxAdd(ctx *Context, args []string) error {
 		body["description"] = description
 	}
 	if section != "" {
-		id, err := resolveSectionID(ctx, section, inboxID)
+		id, err := resolveSectionID(ctx, section, "id:"+inboxID)
 		if err != nil {
 			return err
 		}

@@ -47,6 +47,9 @@ func reminderList(ctx *Context, args []string) error {
 		printReminderHelp(ctx.Stdout)
 		return nil
 	}
+	if err := checkOperand(fs, "task", true); err != nil {
+		return err
+	}
 	if task == "" && len(fs.Args()) > 0 {
 		task = strings.Join(fs.Args(), " ")
 	}
@@ -92,6 +95,9 @@ func reminderAdd(ctx *Context, args []string) error {
 	if help {
 		printReminderHelp(ctx.Stdout)
 		return nil
+	}
+	if err := checkOperand(fs, "task", true); err != nil {
+		return err
 	}
 	if task == "" && len(fs.Args()) > 0 {
 		task = strings.Join(fs.Args(), " ")
@@ -154,6 +160,9 @@ func reminderUpdate(ctx *Context, args []string) error {
 		printReminderHelp(ctx.Stdout)
 		return nil
 	}
+	if err := checkOperand(fs, "id", false); err != nil {
+		return err
+	}
 	if id == "" && len(fs.Args()) > 0 {
 		id = fs.Arg(0)
 	}
@@ -209,6 +218,9 @@ func reminderDelete(ctx *Context, args []string) error {
 	if help {
 		printReminderHelp(ctx.Stdout)
 		return nil
+	}
+	if err := checkOperand(fs, "id", false); err != nil {
+		return err
 	}
 	if id == "" && len(fs.Args()) > 0 {
 		id = fs.Arg(0)

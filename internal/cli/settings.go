@@ -34,7 +34,7 @@ func settingsView(ctx *Context, args []string) error {
 	fs := newFlagSet("settings view")
 	var help bool
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -73,7 +73,7 @@ func settingsUpdate(ctx *Context, args []string) error {
 	fs.StringVar(&flags.CompletedSoundDesktop, "completed-sound-desktop", "", "Desktop completion sound on/off")
 	fs.StringVar(&flags.CompletedSoundMobile, "completed-sound-mobile", "", "Mobile completion sound on/off")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -107,7 +107,7 @@ func settingsThemes(ctx *Context, args []string) error {
 	fs := newFlagSet("settings themes")
 	var help bool
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -178,12 +178,18 @@ func writeSettings(ctx *Context, settings api.UserSettings, startPageName string
 	if ctx.Mode == output.ModePlain {
 		return output.WritePlain(ctx.Stdout, rows)
 	}
-	fmt.Fprintln(ctx.Stdout, "General")
+	if _, err := fmt.Fprintln(ctx.Stdout, "General"); err != nil {
+		return err
+	}
 	if err := output.WriteTable(ctx.Stdout, []string{"Setting", "Value"}, rows[:8]); err != nil {
 		return err
 	}
-	fmt.Fprintln(ctx.Stdout)
-	fmt.Fprintln(ctx.Stdout, "Notifications")
+	if _, err := fmt.Fprintln(ctx.Stdout); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintln(ctx.Stdout, "Notifications"); err != nil {
+		return err
+	}
 	return output.WriteTable(ctx.Stdout, []string{"Setting", "Value"}, rows[8:])
 }
 

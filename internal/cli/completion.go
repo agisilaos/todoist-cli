@@ -34,8 +34,11 @@ func completionCommand(ctx *Context, args []string) error {
 			parent: "completion", input: args[0], message: err.Error(),
 		}}
 	}
-	fmt.Fprint(ctx.Stdout, script)
-	return nil
+	if len(args) > 1 {
+		return &CodeError{Code: exitUsage, Err: fmt.Errorf("completion accepts one shell")}
+	}
+	_, err = fmt.Fprint(ctx.Stdout, script)
+	return err
 }
 
 func completionInstall(ctx *Context, args []string) error {
@@ -50,6 +53,12 @@ func completionInstall(ctx *Context, args []string) error {
 	if help {
 		printCompletionHelp(ctx.Stdout)
 		return nil
+	}
+	if err := checkOperand(fs, "", false); err != nil {
+		return err
+	}
+	if ctx.Global.DryRun {
+		return &CodeError{Code: exitUsage, Err: fmt.Errorf("%s does not support --dry-run", fs.Name())}
 	}
 	shell := ""
 	if fs.NArg() > 0 {
@@ -104,6 +113,12 @@ func completionUninstall(ctx *Context, args []string) error {
 	if help {
 		printCompletionHelp(ctx.Stdout)
 		return nil
+	}
+	if err := checkOperand(fs, "", false); err != nil {
+		return err
+	}
+	if ctx.Global.DryRun {
+		return &CodeError{Code: exitUsage, Err: fmt.Errorf("%s does not support --dry-run", fs.Name())}
 	}
 	shell := ""
 	if fs.NArg() > 0 {

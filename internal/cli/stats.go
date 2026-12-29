@@ -28,7 +28,7 @@ func statsCommand(ctx *Context, args []string) error {
 	fs := newFlagSet("stats")
 	var help bool
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -56,7 +56,7 @@ func statsGoalsCommand(ctx *Context, args []string) error {
 	fs.StringVar(&dailyRaw, "daily", "", "Set daily goal")
 	fs.StringVar(&weeklyRaw, "weekly", "", "Set weekly goal")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -99,7 +99,7 @@ func statsVacationCommand(ctx *Context, args []string) error {
 	fs.BoolVar(&on, "on", false, "Enable vacation mode")
 	fs.BoolVar(&off, "off", false, "Disable vacation mode")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -152,20 +152,21 @@ func writeStatsSummary(ctx *Context, summary appstats.Summary) error {
 		}
 		return output.WritePlain(ctx.Stdout, rows)
 	}
+	out := &reportWriter{dest: ctx.Stdout}
 	if summary.VacationMode {
-		fmt.Fprintln(ctx.Stdout, "Vacation mode is on")
-		fmt.Fprintln(ctx.Stdout)
+		fmt.Fprintln(out, "Vacation mode is on")
+		fmt.Fprintln(out)
 	}
 	trend := appstats.TrendArrow(summary.KarmaTrend)
 	if trend != "" {
-		fmt.Fprintf(ctx.Stdout, "Karma: %d (%s)\n", summary.Karma, trend)
+		fmt.Fprintf(out, "Karma: %d (%s)\n", summary.Karma, trend)
 	} else {
-		fmt.Fprintf(ctx.Stdout, "Karma: %d\n", summary.Karma)
+		fmt.Fprintf(out, "Karma: %d\n", summary.Karma)
 	}
-	fmt.Fprintf(ctx.Stdout, "Daily: %d/%d completed today, streak %d\n", summary.TodayCompleted, summary.DailyGoal, summary.DailyStreak)
-	fmt.Fprintf(ctx.Stdout, "Weekly: %d/%d completed this week, streak %d\n", summary.WeekCompleted, summary.WeeklyGoal, summary.WeeklyStreak)
-	fmt.Fprintf(ctx.Stdout, "Completed total: %d\n", summary.CompletedCount)
-	return nil
+	fmt.Fprintf(out, "Daily: %d/%d completed today, streak %d\n", summary.TodayCompleted, summary.DailyGoal, summary.DailyStreak)
+	fmt.Fprintf(out, "Weekly: %d/%d completed this week, streak %d\n", summary.WeekCompleted, summary.WeeklyGoal, summary.WeeklyStreak)
+	fmt.Fprintf(out, "Completed total: %d\n", summary.CompletedCount)
+	return out.err
 }
 
 func printStatsHelp(out interface{ Write([]byte) (int, error) }) {

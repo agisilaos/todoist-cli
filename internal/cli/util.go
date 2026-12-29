@@ -51,7 +51,7 @@ func requireIDArg(name string, args []string) (string, error) {
 	fs := newFlagSet(name)
 	var id string
 	fs.StringVar(&id, "id", "", "ID")
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return "", &CodeError{Code: exitUsage, Err: err}
 	}
 	if id == "" {
@@ -64,7 +64,7 @@ func requireEntityIDArg(name, entity string, args []string) (string, error) {
 	fs := newFlagSet(name)
 	var id string
 	fs.StringVar(&id, "id", "", "ID")
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return "", &CodeError{Code: exitUsage, Err: err}
 	}
 	if id == "" {
@@ -90,7 +90,7 @@ func requireTaskID(ctx *Context, name string, args []string) (string, error) {
 	if err := parseFlagSetInterspersed(fs, args); err != nil {
 		return "", &CodeError{Code: exitUsage, Err: err}
 	}
-	if id != "" && len(fs.Args()) > 0 {
+	if len(fs.Args()) > 0 && supplied(fs, "id") {
 		return "", &CodeError{Code: exitUsage, Err: errors.New("--id cannot be combined with a positional task reference")}
 	}
 	if id != "" {
@@ -138,8 +138,8 @@ func writeDryRun(ctx *Context, action string, payload any) error {
 			"authorization": currentAuthorization(ctx),
 		})
 	}
-	fmt.Fprintf(ctx.Stdout, "dry run: %s; %s\n", action, currentAuthorization(ctx).Summary())
-	return nil
+	_, writeErr := fmt.Fprintf(ctx.Stdout, "dry run: %s; %s\n", action, currentAuthorization(ctx).Summary())
+	return writeErr
 }
 
 func writeSimpleResult(ctx *Context, status, id string) error {

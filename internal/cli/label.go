@@ -45,7 +45,7 @@ func labelList(ctx *Context, args []string) error {
 	fs.IntVar(&limit, "limit", 50, "Limit")
 	fs.BoolVar(&all, "all", false, "Fetch all pages")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -75,7 +75,7 @@ func labelAdd(ctx *Context, args []string) error {
 	fs.IntVar(&order, "order", 0, "Order")
 	fs.BoolVar(&favorite, "favorite", false, "Favorite")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -125,7 +125,7 @@ func labelUpdate(ctx *Context, args []string) error {
 	fs.BoolVar(&favorite, "favorite", false, "Favorite")
 	fs.BoolVar(&unfavorite, "unfavorite", false, "Unfavorite")
 	bindHelpFlag(fs, &help)
-	if err := parseFlagSetInterspersed(fs, args); err != nil {
+	if err := parseFlagsOnly(fs, args); err != nil {
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -171,7 +171,9 @@ func labelUpdate(ctx *Context, args []string) error {
 func labelDelete(ctx *Context, args []string) error {
 	id, err := requireEntityIDArg("label delete", "label", args)
 	if err != nil {
-		printLabelHelp(ctx.Stderr)
+		if humanCommandHints(ctx.Global) {
+			printLabelHelp(ctx.Stderr)
+		}
 		return err
 	}
 	if err := ensureClient(ctx); err != nil {

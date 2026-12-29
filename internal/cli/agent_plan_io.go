@@ -81,29 +81,30 @@ func writePlanPreview(ctx *Context, plan Plan, dryRun bool) error {
 		}
 		return writeStructuredValue(ctx, payload)
 	}
+	out := &reportWriter{dest: ctx.Stdout}
 	if plan.Review != nil {
 		previewCtx := *ctx
-		previewCtx.Stderr = ctx.Stdout
-		fmt.Fprintf(ctx.Stdout, "Authorization: %s\n", currentAuthorization(ctx).Summary())
+		previewCtx.Stderr = out
+		fmt.Fprintf(out, "Authorization: %s\n", currentAuthorization(ctx).Summary())
 		showReviewPreview(&previewCtx, plan)
-		return nil
+		return out.err
 	}
-	fmt.Fprintf(ctx.Stdout, "Authorization: %s\n", currentAuthorization(ctx).Summary())
-	fmt.Fprintf(ctx.Stdout, "Plan: %s\n", plan.Instruction)
+	fmt.Fprintf(out, "Authorization: %s\n", currentAuthorization(ctx).Summary())
+	fmt.Fprintf(out, "Plan: %s\n", plan.Instruction)
 	if dryRun {
-		fmt.Fprintln(ctx.Stdout, "DRY RUN: no actions applied")
+		fmt.Fprintln(out, "DRY RUN: no actions applied")
 	}
-	fmt.Fprintf(ctx.Stdout, "Confirm: %s\n", plan.ConfirmToken)
-	fmt.Fprintf(ctx.Stdout, "Actions: %d (tasks=%d projects=%d sections=%d labels=%d comments=%d)\n",
+	fmt.Fprintf(out, "Confirm: %s\n", plan.ConfirmToken)
+	fmt.Fprintf(out, "Actions: %d (tasks=%d projects=%d sections=%d labels=%d comments=%d)\n",
 		len(plan.Actions), plan.Summary.Tasks, plan.Summary.Projects, plan.Summary.Sections, plan.Summary.Labels, plan.Summary.Comments)
 	for i, action := range plan.Actions {
 		if strings.TrimSpace(action.Reason) != "" {
-			fmt.Fprintf(ctx.Stdout, "%d. %s (%s)\n", i+1, action.Type, strings.TrimSpace(action.Reason))
+			fmt.Fprintf(out, "%d. %s (%s)\n", i+1, action.Type, strings.TrimSpace(action.Reason))
 			continue
 		}
-		fmt.Fprintf(ctx.Stdout, "%d. %s\n", i+1, action.Type)
+		fmt.Fprintf(out, "%d. %s\n", i+1, action.Type)
 	}
-	return nil
+	return out.err
 }
 
 func normalizeAndValidatePlan(plan *Plan, instruction string, now func() time.Time, expectedVersion int) error {
