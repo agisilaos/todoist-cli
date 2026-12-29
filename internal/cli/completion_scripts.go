@@ -567,7 +567,7 @@ local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
 local -i command_words=0 preview=0 scanning_globals=1
-local destination editing_flag=
+local destination
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
   case $word in
@@ -615,7 +615,6 @@ if (( CURRENT > 1 && CURRENT < $#words )); then
     case $word in
       --profile|--config|--base-url|--timeout|--task-output-version|--progress-jsonl|--reference) return 1 ;;
     esac
-    editing_flag=$word
     separate_value=1
   fi
   if [[ $word == -* ]] || (( start < CURRENT )); then
@@ -850,28 +849,41 @@ if [[ -n $children ]]; then
       fi
     fi
     if (( following_count )); then
-      local -a no_operands
-      case $route in
-        task|workspace|notification) no_operands=(list ls) ;;
-        '') no_operands=(review schema doctor planner) ;;
-        auth) no_operands=(login status logout migrate repair) ;;
-        profile) no_operands=(list current) ;;
-        agent) no_operands=(planner status examples) ;;
-        completion) no_operands=(bash zsh fish powershell pwsh) ;;
-        project|section|comment|label) no_operands=(list ls add create update archive unarchive delete del rm) ;;
-        filter) no_operands=(list ls add) ;;
-        settings) no_operands=(view themes update) ;;
-        stats) no_operands=(goals vacation) ;;
-        'agent schedule') no_operands=(print) ;;
-      esac
-      if (( following_count > 1 )); then
-        case $route in
-          project|profile|notification|completion|skill) no_operands=("${choices[@]}") ;;
-          reminder) no_operands+=(update delete del rm) ;;
-          '') no_operands+=(view) ;;
+      # Check the selected group and, when editing the root, the child
+      # already present to its right against the same operand limits.
+      local -a no_operands routes=("$route")
+      local parent
+      local -i count
+      if [[ -z $route ]] && (( following_count > 1 )); then routes+=("${choices[@]}"); fi
+      for parent in "${routes[@]}"; do
+        count=$following_count
+        if [[ $parent != "$route" ]]; then (( --count )); fi
+        no_operands=()
+        case $parent in
+          task|workspace|notification) no_operands=(list ls) ;;
+          '') no_operands=(review schema doctor planner) ;;
+          auth) no_operands=(login status logout migrate repair) ;;
+          profile) no_operands=(list current) ;;
+          agent) no_operands=(planner status examples) ;;
+          completion) no_operands=(bash zsh fish powershell pwsh) ;;
+          project|section|comment|label) no_operands=(list ls add create update archive unarchive delete del rm) ;;
+          filter) no_operands=(list ls add) ;;
+          settings) no_operands=(view themes update) ;;
+          stats) no_operands=(goals vacation) ;;
+          'agent schedule') no_operands=(print) ;;
         esac
-      fi
-      choices=("${(@)choices:|no_operands}")
+        if (( count > 1 )); then
+          case $parent in
+            project|profile|notification|completion|skill)
+              if [[ $parent == "$route" ]]; then no_operands=("${choices[@]}")
+              else no_operands+=("$following"); fi ;;
+            reminder) no_operands+=(update delete del rm) ;;
+            '') no_operands+=(view) ;;
+          esac
+        fi
+        if [[ $parent == "$route" ]]; then choices=("${(@)choices:|no_operands}")
+        elif (( ${no_operands[(Ie)$following]} )); then choices=(${choices:#$parent}); fi
+      done
     fi
     local -i force=${leading[(I)--force]}
     if (( dry_run || force )); then
@@ -1090,12 +1102,12 @@ for (( i=2; i<CURRENT; ++i )); do
   fi
   # Empty selectors still occupy their flag. PlanList only trims filter
   # and preset, while taskList checks direct selector values verbatim.
-  if [[ $route == 'task list' ]]; then
+  if [[ $route == 'task list' || $route == 'project move' || $route == 'reminder add' || $route == 'reminder update' ]]; then
     flag=${word%%=*}
     local selector=${word#*=}
     if [[ $word == "$flag" ]]; then selector=$words[i+1]; fi
     case $flag in
-      --filter|--preset) if [[ $selector != *[^[:space:]]* ]]; then blank_selectors+=("$flag"); fi ;;
+      --filter|--preset|--before|--at|--visibility|--to-workspace) if [[ $selector != *[^[:space:]]* ]]; then blank_selectors+=("$flag"); fi ;;
       --project|--section|--parent|--label|--id) if [[ -z $selector ]]; then blank_selectors+=("$flag"); fi ;;
     esac
   fi
@@ -1352,9 +1364,12 @@ case $route in
   'notification read') groups+=('--all --id') ;;
   'notification list') groups+=('--read --unread') ;;
   'stats vacation') groups+=('--on --off') ;;
-  'reminder add'|'reminder update') groups+=('--before --at') ;;
+  'reminder add'|'reminder update') if (( ! $#blank_selectors )); then groups+=('--before --at'); fi ;;
   'filter update'|'label update') groups+=('--favorite --unfavorite') ;;
-  'project move') groups+=('--to-personal --to-workspace' '--to-personal --visibility') ;;
+  'project move')
+    for flag in --to-workspace --visibility; do
+      if (( ! ${blank_selectors[(Ie)$flag]} )); then groups+=("--to-personal $flag"); fi
+    done ;;
   'auth login') groups+=('--oauth --oauth-device --token-stdin' '--token-stdin --read-only') ;;
   'task complete') groups+=('--id --filter') ;;
   'task move')
@@ -1372,12 +1387,6 @@ local -aU exclude
 for (( i=1; i<=$#specs; ++i )); do
   flag=${specs[i]%%[=:\[]*}
   flag=${flag#\*}
-  # A following word might be the target of an update, uninstall or
-  # export. Never turn it into an option value by completing a prefix.
-  if (( separate_value )) && [[ $flag == "$editing_flag"* && $specs[i] == *=* && $specs[i] != *'=-'* ]]; then
-    specs[i]=''
-    continue
-  fi
   if [[ $flag == --reference && $PREFIX != --reference=* ]]; then specs[i]=$flag; fi
   # Empty values can clear fields or silently select a default profile,
   # policy or path. Only keep equals syntax when supplied by the user.
@@ -1391,6 +1400,9 @@ for (( i=1; i<=$#specs; ++i )); do
   done
   exclude=("${(@)exclude:#$flag}")
   if (( $#exclude )); then specs[i]="($exclude[*])$specs[i]"; fi
+  # Hide value options under every matcher while retaining their arity
+  # and exclusions for options already present in the editor.
+  if (( separate_value )) && [[ $flag == -* && $specs[i] == *=* ]]; then specs[i]="!$specs[i]"; fi
 done
 _arguments -S "${(@)specs:#}" '*:argument:()'
 `
