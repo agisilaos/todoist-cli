@@ -920,7 +920,6 @@ if (( has_export )) && [[ $route == agent || $route == 'agent run' || -z $route 
   specs=(${specs:#--dry-run})
   specs=(${specs:#-n})
 fi
-local -i global_count=$#specs
 
 # Keep switch and value arity separate. Only the selected leaf contributes
 # local options, so sibling commands cannot leak flags into each other.
@@ -1319,11 +1318,11 @@ local -aU exclude
 for (( i=1; i<=$#specs; ++i )); do
   flag=${specs[i]%%[=\[]*}
   flag=${flag#\*}
-  if (( separate_value )) && [[ $flag == "$editing_flag"* && $specs[i] != *'=-'* ]]; then
-    # A value-taking option can consume the target and turn a scoped
-    # uninstall into an uninstall of every shell. Leave that slot alone.
-    if (( $#operands || i <= global_count )) && [[ $specs[i] == *=* ]]; then specs[i]=''; continue; fi
-    specs[i]=${specs[i]/=/}
+  # A following word might be the target of an update, uninstall or
+  # export. Never turn it into an option value by completing a prefix.
+  if (( separate_value )) && [[ $flag == "$editing_flag"* && $specs[i] == *=* && $specs[i] != *'=-'* ]]; then
+    specs[i]=''
+    continue
   fi
   exclude=()
   for group in "${groups[@]}"; do
