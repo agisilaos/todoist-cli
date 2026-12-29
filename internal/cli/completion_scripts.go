@@ -557,6 +557,7 @@ local -a specs switches valued
 local route='' children='' word flag action repeatable
 local -i i slot=1 globals=1 topic=0 versioned=0
 local -a leading
+local -i help_flag=0
 # Match the literal arguments seen by Go without evaluating expansions.
 # Leave the cursor word intact for Zsh's own quoting and insertion logic.
 for (( i=2; i<CURRENT; ++i )); do
@@ -597,6 +598,12 @@ for (( i=2; ; ++i )); do
       (( CURRENT -= i - 1 ))
       slot=1 i=1
       continue ;;
+    -h|--help|-h=*|--help=*)
+      case $word in
+        *=false|*=False|*=FALSE|*=f|*=F|*=0) help_flag=0 ;;
+        *) help_flag=1 ;;
+      esac
+      continue ;;
     --task-output-version=*) versioned=1; continue ;;
     --ids-only|--force|-f|--dry-run|-n|--no-input)
       leading+=("$word")
@@ -629,9 +636,41 @@ done
 
 local -a operands
 local operand_name=target
-if (( topic )) && [[ -z $route ]]; then children+=' examples'; fi
+if (( topic || help_flag )) && [[ -z $route ]]; then children+=' examples'; fi
 if [[ -n $children ]]; then
-  specs+=("${slot}:command:($children)")
+  local -a choices eligible
+  choices=(${=children})
+  if (( ! topic && ! help_flag )); then
+    # Intersect the generated inventory with the selected output mode.
+    if (( ${leading[(I)--ids-only]} )); then
+      case $route in
+        '') eligible=(help today upcoming completed activity inbox task project section label comment filter workspace reminder notification) ;;
+        project) eligible=(list ls collaborators) ;;
+        filter) eligible=(list ls show) ;;
+        *) eligible=(list ls) ;;
+      esac
+      choices=("${(@)choices:*eligible}")
+    fi
+    if (( versioned )); then
+      case $route in
+        '') eligible=(help today upcoming completed add inbox view task filter) ;;
+        task) eligible=(list ls add view show update reschedule) ;;
+        filter) eligible=(show) ;;
+        inbox) eligible=(add) ;;
+        *) eligible=() ;;
+      esac
+      choices=("${(@)choices:*eligible}")
+    fi
+    if (( ${leading[(I)--dry-run]} || ${leading[(I)-n]} )); then
+      if [[ $route == completion ]]; then choices=(${choices:#install}); choices=(${choices:#uninstall}); fi
+      if [[ -z $route ]]; then choices=(${choices:#skill}); fi
+    fi
+    if (( ${leading[(I)--force]} || ${leading[(I)-f]} )); then
+      if [[ -z $route ]]; then choices=(${choices:#skill}); choices=(${choices:#review}); fi
+    fi
+    if [[ -z $route ]] && (( ${leading[(I)--no-input]} )); then choices=(${choices:#review}); fi
+  fi
+  specs+=("${slot}:command:($choices[*])")
 else
   case $route in
     'skill '*) operands=(` + completionSkillTargets + `) ;;
@@ -753,9 +792,15 @@ case $route in
   'upcoming') switches=(--wide); valued=(--days --project --label --sort --truncate-width --sort-order) ;;
   inbox) valued=(--sort --sort-order) ;;
 esac
-# Schedule print also registers these as local switches.
-if (( ! globals )) && [[ $route == 'agent schedule print' ]]; then
-  switches+=(--dry-run --force)
+# After a routing delimiter only locally registered flags remain.
+if (( ! globals )); then
+  case $route in
+    'agent schedule print') switches+=(--dry-run --force --help -h) ;;
+    skill|'skill '*|'task reopen'|'project archive'|'project unarchive'|'project delete'|'comment delete'|'section delete'|'label delete') ;;
+    'auth status'|'auth logout'|'auth repair'|'profile '*|'settings view'|'settings themes'|'filter list'|'workspace list'|view)
+      switches+=(--help -h) ;;
+    *) if [[ -n $route ]] && (( $#switches || $#valued || $#children )); then switches+=(--help -h); fi ;;
+  esac
 fi
 # Protect separate values that look like flags from _arguments, including
 # a literal --. Only adjust the completion parser's copy of earlier words.
@@ -772,6 +817,17 @@ for (( i=2; i<CURRENT; ++i )); do
     if (( ${valued[(Ie)$flag]} || ${switch_names[(Ie)$flag]} )); then
       word="-$word"
       words[i]=$word
+    fi
+  fi
+  # PlanList trims a blank filter before considering presets.
+  if [[ $route == 'task list' && ${word%%=*} == --filter ]]; then
+    local filter_value=${word#*=}
+    if [[ $word == --filter ]]; then filter_value=$words[i+1]; fi
+    if [[ $filter_value != *[^[:space:]]* && ( $word == *=* || i+1 -lt CURRENT ) ]]; then
+      if [[ $word == --filter ]]; then words[i+1]=(); (( --CURRENT )); fi
+      words[i]=()
+      (( --CURRENT, --i ))
+      continue
     fi
   fi
   # Go boolean assignments have the same effect as a bare switch when true.
