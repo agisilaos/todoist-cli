@@ -7,6 +7,7 @@ also retain historical acceptance dates, base revisions, and delivery notes;
 those record provenance, not a current review base or standing authorization.
 Use the [contributor handoff gate](../CONTRIBUTING.md#ready-for-handoff) for current validation.
 
+- [CLI cookbook](recipes.md) — tested searches and change previews with sample JSON
 - [CLI specification](SPEC.md): supported behavior and machine output contracts
 - [Architecture overview](ARCHITECTURE.md): package responsibilities and boundaries
 - [Complete task editing](task-editing-design.md): presence, hierarchy, recurrence/time, collections, and recovery

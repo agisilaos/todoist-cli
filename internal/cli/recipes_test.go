@@ -1,0 +1,142 @@
+package cli
+
+import (
+	"encoding/csv"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+// Read examples must reach the intended endpoint and selection. Leave relative
+// dates and pagination defaults free to vary.
+var recipeReads = map[int]string{
+	1: "/tasks?project_id=100", 2: "/tasks?limit=25", 3: "/tasks?project_id=200",
+	4: "/tasks?section_id=300", 5: "/tasks?parent_id=101", 6: "/tasks?ids=101",
+	7: "/tasks?label=focus", 8: "/tasks/filter?query=p1 & (today | overdue)",
+	9: "/tasks/filter?query=overdue", 10: "/tasks/filter?query=next 7 days",
+	11: "/tasks", 12: "/tasks?project_id=200", 13: "/tasks/filter?query=overdue | today",
+	14: "/tasks?project_id=200", 15: "/tasks?label=errands", 16: "/tasks/101",
+	17: "/tasks/completed/by_completion_date?since=2026-03-01",
+	18: "/tasks/completed/by_due_date?until=2026-03-07",
+	19: "/tasks/completed/by_completion_date?project_id=200",
+	20: "/tasks/completed/by_completion_date",
+	21: "/activities?event_type=completed", 22: "/activities?parent_project_id=200",
+	23: "/activities?object_type=project", 24: "/activities?initiator_id=401",
+	57: "/projects/archived", 58: "/projects/200/collaborators", 59: "/sections?project_id=200",
+	68: "/labels", 77: "/comments?task_id=101", 78: "/comments?project_id=200",
+}
+
+func recipeAPI(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	switch r.URL.Path {
+	case "/projects":
+		fmt.Fprint(w, `{"results":[{"id":"100","name":"Inbox","inbox_project":true}]}`)
+	case "/tasks/101":
+		fmt.Fprint(w, `{"id":"101","content":"* Note","project_id":"200","section_id":"300","parent_id":"103"}`)
+	case "/tasks/102", "/tasks/103":
+		fmt.Fprintf(w, `{"id":%q,"project_id":"200","section_id":"300","parent_id":null}`, strings.TrimPrefix(r.URL.Path, "/tasks/"))
+	case "/sync":
+		fmt.Fprint(w, `{"filters":[{"id":"701","name":"Demo","query":"today"}]}`)
+	default:
+		fmt.Fprint(w, `{"results":[]}`)
+	}
+}
+
+func TestDocumentationRecipes(t *testing.T) {
+	data, err := os.ReadFile("../../docs/recipes.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TODOIST_TOKEN", "recipe-fixture")
+	config := filepath.Join(t.TempDir(), "config.json")
+	examples := strings.Split(string(data), "\n### ")[1:]
+	if len(examples) != 100 {
+		t.Fatalf("found %d recipes", len(examples))
+	}
+	for index, example := range examples {
+		title, body, _ := strings.Cut(example, "\n")
+		id := index + 1
+		t.Run(title, func(t *testing.T) {
+			if !strings.HasPrefix(title, fmt.Sprintf("%d. ", id)) {
+				t.Fatal("unexpected recipe number")
+			}
+			_, block, ok := strings.Cut(body, "```sh\ntodoist ")
+			command, rest, closed := strings.Cut(block, "\n```")
+			if !ok || !closed || strings.Contains(command, "\n") {
+				t.Fatal("expected a single todoist command")
+			}
+			// Recipes use space-separated words and double-quoted arguments only.
+			parser := csv.NewReader(strings.NewReader(command))
+			parser.Comma = ' '
+			args, err := parser.Read()
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantRead, read := recipeReads[id]
+			if !read && !slices.Contains(args, "--dry-run") {
+				t.Fatal("change examples must use --dry-run")
+			}
+			switch args[0] {
+			case "task", "today", "upcoming", "inbox", "completed", "activity", "add", "project", "section", "label", "filter", "comment", "reminder", "settings", "stats":
+			default:
+				t.Fatal("unsupported cookbook command")
+			}
+			for _, arg := range args {
+				flag, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+				switch flag {
+				case "base-url", "config", "profile", "token":
+					t.Fatal("recipe must use fixture configuration")
+				}
+			}
+			var matched atomic.Bool
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost && r.URL.Path == "/sync" {
+					if err := r.ParseForm(); err != nil || len(r.PostForm) != 2 || r.PostForm.Get("resource_types") != `["filters"]` || r.PostForm.Get("sync_token") != "*" {
+						t.Error("expected a read-only filter lookup")
+					}
+				} else if r.Method != http.MethodGet {
+					t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+				}
+				path, query, _ := strings.Cut(wantRead, "?")
+				key, value, _ := strings.Cut(query, "=")
+				if r.URL.Path == path && (query == "" || r.URL.Query().Get(key) == value) {
+					matched.Store(true)
+				}
+				recipeAPI(w, r)
+			}))
+			defer server.Close()
+			t.Setenv("TODOIST_BASE_URL", server.URL)
+			code, out, stderr := executeAuthorization(t, config, append([]string{"--no-input"}, args...)...)
+			if code != 0 {
+				t.Fatalf("exit %d: %s", code, stderr)
+			}
+			if read {
+				if !matched.Load() {
+					t.Fatalf("missing request for %s", wantRead)
+				}
+				return
+			}
+			_, payload, found := strings.Cut(rest, "Payload `")
+			raw, _, end := strings.Cut(payload, "`")
+			var expected any
+			var preview struct {
+				DryRun  bool `json:"dry_run"`
+				Payload any
+			}
+			if !found || !end || json.Unmarshal([]byte(raw), &expected) != nil {
+				t.Fatal("missing or invalid example payload")
+			}
+			if json.Unmarshal([]byte(out), &preview) != nil || !preview.DryRun || !reflect.DeepEqual(preview.Payload, expected) {
+				t.Fatalf("expected dry run with %s, got %s", raw, out)
+			}
+		})
+	}
+}
