@@ -374,3 +374,40 @@ func TestBashConflictingSelectors(t *testing.T) {
 		}
 	}
 }
+
+func TestBashLeadingModesAndCompletedValues(t *testing.T) {
+	cases := []struct {
+		words []string
+		want  string
+	}{
+		{[]string{"--dry-run", "completion", "i"}, ""},
+		{[]string{"completion", "-n", "u"}, ""},
+		{[]string{"--force", "sk"}, ""},
+		{[]string{"-f", "rev"}, ""},
+		{[]string{"--no-input", "rev"}, ""},
+		{[]string{"--ids-only", "task", "a"}, ""},
+		{[]string{"--ids-only", "task", "l"}, "list ls"},
+		{[]string{"project", "--ids-only", "c"}, "collaborators"},
+		{[]string{"--ids-only", "filter", "s"}, "show"},
+		{[]string{"--task-output-version=2", "task", "s"}, "show"},
+		{[]string{"--json", "--task-output-version", "2", "proj"}, ""},
+		{[]string{"--config", "--ids-only", "task", "a"}, "add"},
+		{[]string{"task", "list", "--sort", "due", "--sort=p"}, ""},
+		{[]string{"task", "list", "--sort=due", "--sort", "p"}, ""},
+		{[]string{"task", "list", "--filter=", "--proj"}, "--project"},
+		{[]string{"task", "list", "--filter", "  ", "--proj"}, "--project"},
+		{[]string{"task", "list", "--preset=", "--proj"}, "--project"},
+		{[]string{"task", "list", "--preset", "today", "--proj"}, ""},
+		{[]string{"task", "add", "--priority=1", "--priority", "p"}, ""},
+		{[]string{"task", "add", "--priority", "p1"}, "p1"},
+	}
+	var queries [][]string
+	for _, tc := range cases {
+		queries = append(queries, tc.words)
+	}
+	for i, got := range bashReplies(t, queries) {
+		if strings.Join(got, " ") != cases[i].want {
+			t.Errorf("%v got %q want %q", queries[i], got, cases[i].want)
+		}
+	}
+}

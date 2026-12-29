@@ -39,6 +39,7 @@ _todoist() {
   local cur="${tokens[end]}" route="" pending="" word
   local children options switches operands=0 inbox_list=0 literal=0
   local unsorted=0 direction=0 view_url="" blocked="" option selected=" "
+  local ids_only=0 versioned=0 dry_run=0 force=0 no_input=0
   local globals="--help -h --version --quiet -q --quiet-json --verbose -v --accessible --json --plain --ndjson --no-color --timeout --config --profile --fuzzy --no-fuzzy --progress-jsonl --base-url"
   local global_values="--timeout --config --profile --progress-jsonl --base-url --task-output-version"
   COMPREPLY=()
@@ -145,6 +146,9 @@ _todoist() {
     word="${tokens[i]}"
     if [[ -n "$pending" ]]; then
       if [[ "$pending" == --sort && "$word" == none ]]; then unsorted=1; fi
+      if [[ "$route" == "task list" && ( "$pending" == --filter || "$pending" == --preset ) && "$word" != *[![:space:]]* ]]; then
+        selected="${selected// $pending / }"
+      fi
       pending=""
       continue
     fi
@@ -165,7 +169,18 @@ _todoist() {
         case "$word" in *=false|*=False|*=FALSE|*=f|*=F|*=0) continue ;; esac
       fi
       selected+="$option "
+      if [[ "$route" == "task list" && ( "$option" == --filter || "$option" == --preset ) &&
+            "$word" == *=* && "${word#*=}" != *[![:space:]]* ]]; then
+        selected="${selected// $option / }"
+      fi
     fi
+    case "$word" in
+      --ids-only) ids_only=1 ;;
+      --task-output-version|--task-output-version=*) versioned=1 ;;
+      --dry-run|-n) dry_run=1 ;;
+      --force|-f) force=1 ;;
+      --no-input) no_input=1 ;;
+    esac
     case "$word" in
       --sort=none) unsorted=1 ;;
       --sort-order|--sort-order=*) direction=1 ;;
@@ -176,6 +191,11 @@ _todoist() {
       --verbose|-v) blocked+=" --quiet -q" ;;
       --quiet|-q) blocked+=" --verbose -v" ;;
     esac
+    # Do not mark the option whose separate value is under the cursor.
+    if (( i+1 == end )) && [[ "$word" != *=* && " $options " == *" $option "* ]]; then
+      pending="$word"
+      continue
+    fi
     case "$option" in
       --profile|--config|--base-url|--progress-jsonl) blocked+=" $option" ;;
       --context-project|--context-label) ;;
@@ -313,7 +333,7 @@ _todoist() {
 
   local candidates=""
   if [[ -n "$pending" ]]; then
-    if [[ "$conflict " == *" $pending "* ]]; then return 0; fi
+    if [[ "$blocked " == *" $pending "* ]]; then return 0; fi
     [[ " $options $switches $global_values " == *" $pending "* ]] || return 0
     case "$pending" in
       --task-output-version) if [[ " $globals " == *" --task-output-version "* ]]; then candidates="1 2"; fi ;;
@@ -395,6 +415,30 @@ _todoist() {
   fi
   # Only static, space-separated words are candidates. Never evaluate input.
   for word in $candidates; do
+    if [[ -z "$pending" && "$word" != -* ]]; then
+      # Leading globals constrain the commands that can follow them.
+      local next="${route:+$route }$word"
+      if (( ids_only )); then
+        case "$next" in
+          help|today|upcoming|completed|activity|inbox|task|project|section|label|comment|filter|workspace|reminder|notification|\
+          "task list"|"task ls"|"project list"|"project ls"|"project collaborators"|"section list"|"section ls"|\
+          "label list"|"label ls"|"comment list"|"comment ls"|"filter list"|"filter ls"|"filter show"|\
+          "workspace list"|"workspace ls"|"reminder list"|"reminder ls"|"notification list"|"notification ls") ;;
+          *) continue ;;
+        esac
+      fi
+      if (( versioned )); then
+        case "$next" in
+          help|today|upcoming|completed|add|inbox|"inbox add"|view|task|filter|"filter show"|"task list"|"task ls"|"task view"|"task show"|"task add"|"task update"|"task reschedule") ;;
+          *) continue ;;
+        esac
+      fi
+      case "$next" in
+        skill|"skill "*) if (( dry_run || force )); then continue; fi ;;
+        review) if (( force || no_input )); then continue; fi ;;
+        "completion install"|"completion uninstall") if (( dry_run )); then continue; fi ;;
+      esac
+    fi
     if [[ "$blocked " == *" $word "* ]]; then continue; fi
     if (( unsorted )) && [[ "$word" == --sort-order ]]; then continue; fi
     if [[ "$word" == "$cur"* ]]; then COMPREPLY+=("$prefix$word"); fi
