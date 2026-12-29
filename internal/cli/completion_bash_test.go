@@ -327,3 +327,50 @@ func TestBashViewTaskOutputVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestBashConflictingSelectors(t *testing.T) {
+	cases := []struct {
+		words []string
+		want  string
+	}{
+		{[]string{"agent", "run", "--plan", "plan.json", "--ins"}, ""},
+		{[]string{"agent", "run", "do", "something", "--plan"}, "--planner --plan-version"},
+		{[]string{"agent", "schedule", "print", "--instruction=run", "--plan"}, "--planner --plan-version"},
+		{[]string{"agent", "run", "--instruction", "--plan", "--pol"}, "--policy"},
+		{[]string{"notification", "read", "--all", "--i"}, ""},
+		{[]string{"notification", "read", "--all=false", "--id"}, "--id"},
+		{[]string{"notification", "read", "--id", "abc", "--al"}, ""},
+		{[]string{"notification", "read", "abc", "--al"}, ""},
+		{[]string{"notification", "list", "--read", "--unr"}, ""},
+		{[]string{"project", "move", "Home", "--to-personal", "--visibility", "t"}, ""},
+		{[]string{"project", "move", "Home", "--to-personal", "--vis"}, ""},
+		{[]string{"project", "move", "Home", "--visibility", "team", "--to-p"}, ""},
+		{[]string{"project", "move", "Home", "--to-workspace", "abc", "--vis"}, "--visibility"},
+		{[]string{"project", "move", "--to-personal", "--to-personal=false", "--vis"}, "--visibility"},
+		{[]string{"today", `--sort="none"`, "--sort-o"}, ""},
+		{[]string{"task", "list", "--sort", "=", "'none'", "--sort-order=d"}, ""},
+		{[]string{"task", "list", "--filter", "today", "--proj"}, ""},
+		{[]string{"task", "list", "--filter", "today", "--completed", "--proj"}, "--project"},
+		{[]string{"task", "update", "--clear-due", "--due"}, ""},
+		{[]string{"task", "update", "--label", "home", "--clear-l"}, ""},
+		{[]string{"task", "reschedule", "--due-date", "today", "--due-local"}, ""},
+		{[]string{"task", "move", "--clear-section", "--parent"}, ""},
+		{[]string{"task", "move", "--project", "foo", "--sec"}, "--section"},
+		{[]string{"task", "move", "--clear-section", "--clear-p"}, "--clear-parent"},
+		{[]string{"task", "complete", "title", "--fil"}, ""},
+		{[]string{"inbox", "add", "title", "--cont"}, ""},
+		{[]string{"reminder", "add", "--at", "noon", "--bef"}, ""},
+		{[]string{"auth", "login", "--token-stdin", "--read-o"}, ""},
+		{[]string{"label", "update", "--favorite", "--unf"}, ""},
+		{[]string{"stats", "vacation", "--on", "--off"}, ""},
+	}
+	var queries [][]string
+	for _, tc := range cases {
+		queries = append(queries, tc.words)
+	}
+	for i, got := range bashReplies(t, queries) {
+		if strings.Join(got, " ") != cases[i].want {
+			t.Errorf("%v got %q want %q", queries[i], got, cases[i].want)
+		}
+	}
+}

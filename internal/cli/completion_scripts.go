@@ -21,17 +21,24 @@ _todoist() {
     prev="$part"
   done
 
-  # Remove one matching pair of literal quotes from completed words.
+  # Strip matching literal quotes from whole words and assignment values.
   # Never evaluate command substitutions, expansions or escapes.
+  local value
   for ((i=1; i<end; i++)); do
-    case "${tokens[i]}" in
-      \"*\"|\'*\') tokens[i]="${tokens[i]:1:${#tokens[i]}-2}" ;;
+    value="${tokens[i]}"
+    case "$value" in
+      \"*\"|\'*\') tokens[i]="${value:1:${#value}-2}" ;;
+      -*=*)
+        value="${value#*=}"
+        case "$value" in
+          \"*\"|\'*\') tokens[i]="${tokens[i]%%=*}=${value:1:${#value}-2}" ;;
+        esac ;;
     esac
   done
 
   local cur="${tokens[end]}" route="" pending="" word
   local children options switches operands=0 inbox_list=0 literal=0
-  local unsorted=0 direction=0 view_url="" blocked="" option
+  local unsorted=0 direction=0 view_url="" blocked="" option selected=" "
   local globals="--help -h --version --quiet -q --quiet-json --verbose -v --accessible --json --plain --ndjson --no-color --timeout --config --profile --fuzzy --no-fuzzy --progress-jsonl --base-url"
   local global_values="--timeout --config --profile --progress-jsonl --base-url --task-output-version"
   COMPREPLY=()
@@ -152,6 +159,13 @@ _todoist() {
     # Suppress incompatible modes and non-repeatable option names.
     # A pending option can still receive value suggestions.
     option="${word%%=*}"
+    if [[ " $options $switches " == *" $option "* && "$option" == --* ]]; then
+      if [[ " $switches " == *" $option "* ]]; then
+        selected="${selected// $option / }"
+        case "$word" in *=false|*=False|*=FALSE|*=f|*=F|*=0) continue ;; esac
+      fi
+      selected+="$option "
+    fi
     case "$word" in
       --sort=none) unsorted=1 ;;
       --sort-order|--sort-order=*) direction=1 ;;
@@ -206,6 +220,61 @@ _todoist() {
     fi
   done
 
+  # Local selectors that exclude each other. A positional argument can
+  # occupy the same slot as an explicit selector.
+  local -a exclusive=("")
+  local conflict="" group
+  case "$route" in
+    "agent run"|"agent schedule print") exclusive=("--instruction --plan") ;;
+    "notification read") exclusive=("--id --all") ;;
+    "notification list") exclusive=("--read --unread") ;;
+    "project move") exclusive=("--to-personal --to-workspace" "--to-personal --visibility") ;;
+    "reminder add"|"reminder update") exclusive=("--at --before") ;;
+    "stats vacation") exclusive=("--on --off") ;;
+    "label update"|"filter update") exclusive=("--favorite --unfavorite") ;;
+    "auth login") exclusive=("--oauth --oauth-device --token-stdin" "--token-stdin --read-only") ;;
+    "task complete") exclusive=("--id --filter") ;;
+    "task move")
+      exclusive=("--id --filter" "--parent --project" "--parent --section"
+                 "--clear-parent --project --parent" "--clear-parent --section --parent"
+                 "--clear-section --project --parent" "--clear-section --section --parent") ;;
+    "task reschedule") exclusive=("--due-date --due-datetime --due-local-datetime") ;;
+    "task add"|"inbox add") exclusive=("--due --due-date --due-datetime") ;;
+    "task update")
+      exclusive=("--due --due-date --due-datetime --clear-due" "--clear-due --due-lang"
+                 "--clear-description --description" "--clear-labels --label"
+                 "--clear-deadline --deadline" "--clear-assignee --assignee") ;;
+    "task list")
+      if [[ "$selected" != *" --completed "* ]]; then
+        for option in --project --section --parent --label --id; do
+          exclusive+=("--filter $option" "--preset $option")
+        done
+      fi ;;
+  esac
+  local IFS=' '
+  for group in "${exclusive[@]}"; do
+    for option in $group; do
+      if [[ "$selected" == *" $option "* ]]; then
+        for word in $group; do
+          if [[ "$word" != "$option" ]]; then conflict+=" $word"; fi
+        done
+      fi
+    done
+  done
+  if (( operands )); then
+    case "$route" in
+      "agent run") conflict+=" --plan --instruction" ;;
+      add|"task add"|"inbox add") conflict+=" --content" ;;
+      "reminder list"|"reminder add") conflict+=" --task" ;;
+      "task complete"|"task move") conflict+=" --id --filter" ;;
+      "notification read") conflict+=" --id --all" ;;
+      "task view"|"task update"|"task reschedule"|"task reopen"|"task delete"|"filter update"|"filter delete"|\
+      "project move"|"project view"|"project browse"|"project collaborators"|"reminder update"|"reminder delete"|\
+      "notification view"|"notification accept"|"notification reject"|"notification unread") conflict+=" --id" ;;
+    esac
+  fi
+  blocked+="$conflict"
+
   # Apply task output eligibility to both the flag and its values.
   if [[ -n "$globals" && "$blocked " != *" --task-output-version "* ]]; then
     case "$route" in
@@ -244,6 +313,7 @@ _todoist() {
 
   local candidates=""
   if [[ -n "$pending" ]]; then
+    if [[ "$conflict " == *" $pending "* ]]; then return 0; fi
     [[ " $options $switches $global_values " == *" $pending "* ]] || return 0
     case "$pending" in
       --task-output-version) if [[ " $globals " == *" --task-output-version "* ]]; then candidates="1 2"; fi ;;
@@ -324,7 +394,6 @@ _todoist() {
     candidates="$children $switches $options $globals"
   fi
   # Only static, space-separated words are candidates. Never evaluate input.
-  local IFS=' '
   for word in $candidates; do
     if [[ "$blocked " == *" $word "* ]]; then continue; fi
     if (( unsorted )) && [[ "$word" == --sort-order ]]; then continue; fi
