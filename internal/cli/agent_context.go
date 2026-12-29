@@ -34,7 +34,7 @@ func parseContextOptions(ctx *Context, projects, labels []string, completed stri
 }
 
 func buildPlannerContext(ctx *Context, opts plannerContextOptions) (PlannerContext, error) {
-	projects, err := listAllProjects(ctx)
+	projects, err := projectSnapshot(ctx)
 	if err != nil {
 		return PlannerContext{}, err
 	}
@@ -44,13 +44,13 @@ func buildPlannerContext(ctx *Context, opts plannerContextOptions) (PlannerConte
 	}
 	filteredProjects := filterProjects(projects, projectIDs)
 
-	sections, err := listAllSections(ctx, "")
+	sections, err := sectionSnapshot(ctx, "")
 	if err != nil {
 		return PlannerContext{}, err
 	}
 	filteredSections := filterSections(sections, projectIDs)
 
-	labels, err := listAllLabels(ctx)
+	labels, err := labelSnapshot(ctx)
 	if err != nil {
 		return PlannerContext{}, err
 	}

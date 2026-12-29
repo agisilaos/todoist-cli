@@ -119,7 +119,7 @@ func detailDestinations(ctx *Context, task api.Task) (string, string) {
 		}
 		return project, section
 	}
-	projects, err := listAllProjects(ctx)
+	projects, err := projectSnapshot(ctx)
 	project = captureDestination(task.ProjectID, nil)
 	if err != nil {
 		project = task.ProjectID + " (name unavailable; lookup failed)"
@@ -153,10 +153,10 @@ func detailSections(ctx *Context, projectID string) ([]api.Section, error) {
 	if cache := ctx.lookupCache; cache != nil {
 		// A present global entry is complete, including a successful empty load.
 		if sections, loaded := cache.sectionsByProject[""]; loaded {
-			return cloneSlice(sections), nil
+			return sections, nil
 		}
 	}
-	return listAllSections(ctx, "id:"+projectID)
+	return sectionSnapshot(ctx, "id:"+projectID)
 }
 
 func writeDetailDue(task api.Task, field func(string, string)) {

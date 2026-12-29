@@ -214,7 +214,7 @@ func resolveLabelNameByID(ctx *Context, id string) (string, error) {
 	if err := ensureClient(ctx); err != nil {
 		return "", err
 	}
-	labels, err := listAllLabels(ctx)
+	labels, err := labelSnapshot(ctx)
 	if err != nil {
 		return "", err
 	}

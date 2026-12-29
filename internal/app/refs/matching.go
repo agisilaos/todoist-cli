@@ -26,29 +26,38 @@ func (e *AmbiguousMatchError) Error() string {
 }
 
 func StripIDPrefix(value string) string {
+	id, _ := splitIDPrefix(value)
+	return id
+}
+
+func splitIDPrefix(value string) (string, bool) {
 	value = strings.TrimSpace(value)
-	if strings.HasPrefix(strings.ToLower(value), "id:") {
-		return strings.TrimSpace(value[3:])
+	if len(value) < 3 {
+		return value, false
 	}
-	return value
+	// Preserve Unicode lowercasing and the original byte offset for non-ASCII prefixes.
+	prefix := value[:3]
+	if value[0] >= 128 {
+		prefix = value
+	}
+	if strings.HasPrefix(strings.ToLower(prefix), "id:") {
+		return strings.TrimSpace(value[3:]), true
+	}
+	return value, false
 }
 
 func IsNumeric(value string) bool {
-	_, err := strconv.Atoi(strings.TrimSpace(value))
+	value = strings.TrimSpace(value)
+	if value == "" || (value[0] < '0' || value[0] > '9') && value[0] != '+' && value[0] != '-' {
+		return false
+	}
+	_, err := strconv.Atoi(value)
 	return err == nil
 }
 
 func NormalizeRef(value string) (normalized string, directID bool) {
-	original := strings.TrimSpace(value)
-	if original == "" {
-		return "", false
-	}
-	explicitID := strings.HasPrefix(strings.ToLower(original), "id:")
-	normalized = StripIDPrefix(original)
-	if explicitID || IsNumeric(normalized) {
-		return normalized, true
-	}
-	return normalized, false
+	normalized, explicit := splitIDPrefix(value)
+	return normalized, explicit || IsNumeric(normalized)
 }
 
 const candidateLimit = 8

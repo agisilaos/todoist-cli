@@ -51,7 +51,7 @@ func filterList(ctx *Context, args []string) error {
 	if err := ensureClient(ctx); err != nil {
 		return err
 	}
-	filters, reqID, err := listAllFilters(ctx)
+	filters, reqID, err := filterSnapshot(ctx)
 	if err != nil {
 		return err
 	}

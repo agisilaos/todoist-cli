@@ -175,10 +175,10 @@ func runReview(ctx *Context, filter, out string, input *reviewInput) error {
 		return finish("empty", nil)
 	}
 	// Names are context only; unavailable lookups leave explicit IDs visible.
-	if _, err := listAllProjects(ctx); err != nil {
+	if _, err := projectSnapshot(ctx); err != nil {
 		fmt.Fprintln(ctx.Stderr, "Project names unavailable; showing IDs.")
 	}
-	if _, err := listAllSections(ctx, ""); err != nil {
+	if _, err := sectionSnapshot(ctx, ""); err != nil {
 		fmt.Fprintln(ctx.Stderr, "Section names unavailable; showing IDs.")
 	}
 	fmt.Fprintf(ctx.Stderr, "Review set: %d tasks. Nothing changes until final confirmation. Type cancel at any prompt.\nAuthorization: %s\n", len(tasks), currentAuthorization(ctx).Summary())
@@ -526,7 +526,7 @@ func resolveReviewDestination(ctx *Context, kind, value string) (string, error) 
 	}
 	matches := []string{}
 	if kind == "project" {
-		projects, err := listAllProjects(ctx)
+		projects, err := projectSnapshot(ctx)
 		if err != nil {
 			return "", err
 		}
@@ -536,7 +536,7 @@ func resolveReviewDestination(ctx *Context, kind, value string) (string, error) 
 			}
 		}
 	} else {
-		sections, err := listAllSections(ctx, "")
+		sections, err := sectionSnapshot(ctx, "")
 		if err != nil {
 			return "", err
 		}

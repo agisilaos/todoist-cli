@@ -30,6 +30,9 @@ type ParsedTodoistEntityURL struct {
 }
 
 func ParseTodoistEntityURL(raw string) (ParsedTodoistEntityURL, bool) {
+	if !strings.Contains(raw, "://") {
+		return ParsedTodoistEntityURL{}, false
+	}
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u == nil {
 		return ParsedTodoistEntityURL{}, false
@@ -41,17 +44,19 @@ func ParseTodoistEntityURL(raw string) (ParsedTodoistEntityURL, bool) {
 	if host != "app.todoist.com" {
 		return ParsedTodoistEntityURL{}, false
 	}
-	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
-	if len(parts) < 3 || parts[0] != "app" {
+	path, app := strings.CutPrefix(strings.Trim(u.Path, "/"), "app/")
+	kind, rest, found := strings.Cut(path, "/")
+	if !app || !found {
 		return ParsedTodoistEntityURL{}, false
 	}
-	entity := strings.ToLower(strings.TrimSpace(parts[1]))
+	entity := strings.ToLower(strings.TrimSpace(kind))
 	switch entity {
 	case "task", "project", "label", "filter":
 	default:
 		return ParsedTodoistEntityURL{}, false
 	}
-	id := strings.TrimSpace(parts[2])
+	segment, _, _ := strings.Cut(rest, "/")
+	id := strings.TrimSpace(segment)
 	if id == "" {
 		return ParsedTodoistEntityURL{}, false
 	}

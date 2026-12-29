@@ -226,7 +226,7 @@ func resolveStartPageName(ctx *Context, startPage string) string {
 			return strings.TrimSpace(label.Name)
 		}
 	case "filter":
-		filters, _, err := listAllFilters(ctx)
+		filters, _, err := filterSnapshot(ctx)
 		if err != nil {
 			return ""
 		}

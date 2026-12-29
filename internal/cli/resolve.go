@@ -105,7 +105,7 @@ func resolveLabelName(ctx *Context, value string) (string, error) {
 	if value == "" {
 		return "", nil
 	}
-	labels, err := listAllLabels(ctx)
+	labels, err := labelSnapshot(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -262,9 +262,10 @@ func sectionSnapshot(ctx *Context, project string) ([]api.Section, error) {
 	return all, nil
 }
 
-func listAllLabels(ctx *Context) ([]api.Label, error) {
+// labelSnapshot returns shared, read-only data.
+func labelSnapshot(ctx *Context) ([]api.Label, error) {
 	if cache := ctx.cache(); cache != nil && cache.labelsLoaded {
-		return cloneSlice(cache.labels), nil
+		return cache.labels, nil
 	}
 	if err := ensureClient(ctx); err != nil {
 		return nil, err
@@ -276,14 +277,14 @@ func listAllLabels(ctx *Context) ([]api.Label, error) {
 		return nil, err
 	}
 	if cache := ctx.cache(); cache != nil {
-		cache.labels = cloneSlice(all)
+		cache.labels = all
 		cache.labelsLoaded = true
 	}
 	return all, nil
 }
 
 func inboxProjectID(ctx *Context) (string, error) {
-	projects, err := listAllProjects(ctx)
+	projects, err := projectSnapshot(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -296,7 +297,7 @@ func inboxProjectID(ctx *Context) (string, error) {
 }
 
 func projectNameMap(ctx *Context) map[string]string {
-	projects, err := listAllProjects(ctx)
+	projects, err := projectSnapshot(ctx)
 	if err != nil {
 		return nil
 	}
@@ -308,7 +309,7 @@ func projectNameMap(ctx *Context) map[string]string {
 }
 
 func sectionNameMap(ctx *Context) map[string]string {
-	sections, err := listAllSections(ctx, "")
+	sections, err := sectionSnapshot(ctx, "")
 	if err != nil {
 		return nil
 	}
@@ -319,9 +320,10 @@ func sectionNameMap(ctx *Context) map[string]string {
 	return names
 }
 
-func listAllWorkspaces(ctx *Context) ([]api.Workspace, error) {
+// workspaceSnapshot returns shared, read-only data.
+func workspaceSnapshot(ctx *Context) ([]api.Workspace, error) {
 	if cache := ctx.cache(); cache != nil && cache.workspacesLoaded {
-		return cloneSlice(cache.workspaces), nil
+		return cache.workspaces, nil
 	}
 	if err := ensureClient(ctx); err != nil {
 		return nil, err
@@ -334,7 +336,7 @@ func listAllWorkspaces(ctx *Context) ([]api.Workspace, error) {
 	}
 	setRequestID(ctx, reqID)
 	if cache := ctx.cache(); cache != nil {
-		cache.workspaces = cloneSlice(workspaces)
+		cache.workspaces = workspaces
 		cache.workspacesLoaded = true
 	}
 	return workspaces, nil
@@ -348,7 +350,7 @@ func resolveWorkspaceID(ctx *Context, value string) (string, error) {
 	if directID {
 		return normalized, nil
 	}
-	workspaces, err := listAllWorkspaces(ctx)
+	workspaces, err := workspaceSnapshot(ctx)
 	if err != nil {
 		return "", err
 	}

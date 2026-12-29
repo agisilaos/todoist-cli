@@ -375,13 +375,7 @@ func useAccessible(ctx *Context) bool {
 	return ctx != nil && ctx.Accessible
 }
 
-func stripIDPrefix(value string) string {
-	value = strings.TrimSpace(value)
-	if strings.HasPrefix(strings.ToLower(value), "id:") {
-		return strings.TrimSpace(value[3:])
-	}
-	return value
-}
+func stripIDPrefix(value string) string { return apprefs.StripIDPrefix(value) }
 
 func isNumeric(value string) bool {
 	if value == "" {
@@ -418,21 +412,24 @@ func parseFlagSetInterspersed(fs *flag.FlagSet, args []string) error {
 }
 
 func normalizeInterspersedArgs(fs *flag.FlagSet, args []string) ([]string, error) {
-	flagArgs := make([]string, 0, len(args)+1)
+	var flagArgs []string
 	var positional []string
 	seenValues := map[string]bool{}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
+			if flagArgs == nil {
+				return args, nil
+			}
 			positional = append(positional, args[i+1:]...)
 			break
 		}
-		if !strings.HasPrefix(arg, "-") || arg == "-" {
-			positional = append(positional, arg)
-			continue
-		}
 		name, hasValue := splitFlagName(arg)
 		if name == "" {
+			// Until the first operand the input is already in flag order.
+			if flagArgs == nil {
+				flagArgs = append(make([]string, 0, len(args)+1), args[:i]...)
+			}
 			positional = append(positional, arg)
 			continue
 		}
@@ -446,7 +443,9 @@ func normalizeInterspersedArgs(fs *flag.FlagSet, args []string) ([]string, error
 			}
 			seenValues[name] = true
 		}
-		flagArgs = append(flagArgs, arg)
+		if flagArgs != nil {
+			flagArgs = append(flagArgs, arg)
+		}
 		if hasValue || isFlagBool(f.Value) {
 			continue
 		}
@@ -454,7 +453,12 @@ func normalizeInterspersedArgs(fs *flag.FlagSet, args []string) ([]string, error
 			return nil, fmt.Errorf("flag needs an argument: --%s", name)
 		}
 		i++
-		flagArgs = append(flagArgs, args[i])
+		if flagArgs != nil {
+			flagArgs = append(flagArgs, args[i])
+		}
+	}
+	if flagArgs == nil {
+		return args, nil
 	}
 	// FlagSet must not reinterpret option-shaped positional operands after
 	// the interspersed scan has already classified them.
