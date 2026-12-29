@@ -588,6 +588,7 @@ for (( i=2; ; ++i )); do
   esac
   (( i < CURRENT )) && [[ -n $children ]] || break
   word=$words[i]
+  if (( ! globals )) && [[ $word == -* && $word != -- && $route != inbox ]]; then continue; fi
   case $word in
     --)
       # A delimiter before a command only ends global parsing.
@@ -599,6 +600,7 @@ for (( i=2; ; ++i )); do
       slot=1 i=1
       continue ;;
     -h|--help|-h=*|--help=*)
+      (( globals )) || continue
       case $word in
         -h|--help|*=true|*=True|*=TRUE|*=1|*=t|*=T) help_flag=1 ;;
         *) help_flag=0 ;;
@@ -617,6 +619,7 @@ for (( i=2; ; ++i )); do
       (( ++i ))
       continue ;;
     --progress-jsonl)
+      (( globals )) || continue
       if [[ $words[i+1] != -* ]]; then (( ++i )); fi
       continue ;;
     -sort|-sort=*|-sort-order|-sort-order=*|--sort|--sort=*|--sort-order|--sort-order=*)
@@ -641,6 +644,10 @@ for (( i=2; ; ++i )); do
   (( ++slot ))
 done
 
+local -i dry_run=${leading[(I)--dry-run]} local_write=0
+case $route in
+  planner|'agent planner'|'profile use'|'profile remove'|'auth login'|'auth logout'|'auth migrate'|'auth repair') local_write=1 ;;
+esac
 local -a operands
 local operand_name=target
 if (( topic || help_flag )) && [[ -z $route ]]; then children+=' examples'; fi
@@ -671,7 +678,6 @@ if [[ -n $children ]]; then
       esac
       choices=("${(@)choices:*eligible}")
     fi
-    local -i dry_run=${leading[(I)--dry-run]}
     local -i force=${leading[(I)--force]}
     if (( dry_run || force )); then
       case $route in
@@ -707,9 +713,10 @@ if (( globals )); then
   case $route in
     review) specs+=(--dry-run -n) ;;
     skill|'skill '*) ;;
-    completion|'completion install'|'completion uninstall'|planner|'agent planner'|\
-    'profile use'|'profile remove'|'auth login'|'auth logout'|'auth migrate'|'auth repair') specs+=(--force -f) ;;
-    *) specs+=(--dry-run -n --force -f) ;;
+    completion|'completion install'|'completion uninstall') specs+=(--force -f) ;;
+    *)
+      specs+=(--force -f)
+      if (( ! local_write )); then specs+=(--dry-run -n); fi ;;
   esac
   case $route in
     ''|today|upcoming|completed|activity|inbox|task|project|section|label|comment|filter|workspace|reminder|notification|\
@@ -933,6 +940,7 @@ for (( i=2; i<CURRENT; ++i )); do
       fi
       return 1 ;;
     --progress-jsonl)
+      (( globals )) || continue
       if [[ $words[i+1] != -* ]]; then
         if (( i+1 == CURRENT )); then
           _files
@@ -940,9 +948,11 @@ for (( i=2; i<CURRENT; ++i )); do
         fi
         (( ++i ))
       fi ;;
-    --dry-run|-n|--ids-only|--task-output-version|--task-output-version=*) blocked_operand=1 ;;
+    --dry-run|-n) if (( globals )); then dry_run=1; blocked_operand=1; fi ;;
+    --ids-only|--task-output-version|--task-output-version=*) blocked_operand=1 ;;
     --force|-f) if [[ $route == 'skill '* ]]; then blocked_operand=1; fi ;;
     -h|--help|-h=*|--help=*)
+      (( globals )) || continue
       case $word in
         -h|--help|*=true|*=True|*=TRUE|*=1|*=t|*=T) help_flag=1 ;;
         *) help_flag=0 ;;
@@ -963,6 +973,13 @@ for (( i=2; i<CURRENT; ++i )); do
     if [[ $words[i] == -* ]]; then words[i]=value; fi
   fi
 done
+# Local writes have no preview. A manually entered command must not
+# invite settings or credential changes under a leading or trailing dry run.
+if (( local_write && dry_run )); then
+  switches=()
+  valued=()
+  if (( ! globals && local_help )); then switches=(--help -h); fi
+fi
 if (( $#operands && (! blocked_operand || help_flag || topic) )); then
   specs+=("${slot}:${operand_name}:($operands[*])")
 fi
