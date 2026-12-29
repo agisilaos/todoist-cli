@@ -25,12 +25,12 @@ dates, filters and account-specific values when you submit them.
 
 ## Find active work
 
-Bare `task list` shows one Inbox page. The `inbox` shortcut fetches every page automatically. An explicit label or filter replaces the default Inbox scope. `--all-projects` changes the scope and `--all` follows cursors. Sorting applies to the fetched rows. Upcoming uses UTC and excludes overdue tasks.
+Bare `task list` shows one Inbox page. Use the Inbox project ID (here `p100`) for an explicit export. An explicit label or filter replaces the default Inbox scope. `--all-projects` changes the scope and `--all` follows cursors. Sorting applies to the fetched rows. Upcoming uses UTC and excludes overdue tasks.
 
-### 1. Export the full Inbox as JSON lines
+### 1. Export every active Inbox task as JSON lines
 
 ```sh
-todoist inbox --ndjson
+todoist task list --project id:p100 --all --ndjson
 ```
 
 ### 2. Get one page of IDs across projects

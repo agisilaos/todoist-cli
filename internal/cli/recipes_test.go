@@ -20,7 +20,7 @@ import (
 // Read examples must reach the intended endpoint and selection. Leave relative
 // dates and pagination defaults free to vary.
 var recipeReads = map[int]string{
-	1: "/tasks?project_id=100", 2: "/tasks?limit=25", 3: "/tasks?project_id=p200",
+	1: "/tasks?project_id=p100", 2: "/tasks?limit=25", 3: "/tasks?project_id=p200",
 	4: "/tasks?section_id=s300", 5: "/tasks?parent_id=t101", 6: "/tasks?ids=t101",
 	7: "/tasks?label=focus", 8: "/tasks/filter?query=p1 %26 (today | overdue)",
 	9: "/tasks/filter?query=overdue", 10: "/tasks/filter?query=next 7 days",
@@ -42,7 +42,7 @@ func recipeAPI(w http.ResponseWriter, r *http.Request, paginate bool, id int) {
 	w.Header().Set("Content-Type", "application/json")
 	switch r.URL.Path {
 	case "/projects":
-		fmt.Fprint(w, `{"results":[{"id":"100","name":"Inbox","inbox_project":true},{"id":"999","name":"p201"}]}`)
+		fmt.Fprint(w, `{"results":[{"id":"p100","name":"Inbox","inbox_project":true},{"id":"997","name":"p100"},{"id":"999","name":"p201"}]}`)
 	case "/tasks/t101":
 		fmt.Fprint(w, `{"id":"t101","content":"* Note","project_id":"p200","section_id":"s300","parent_id":"t103"}`)
 	case "/tasks/t102", "/tasks/t103":
