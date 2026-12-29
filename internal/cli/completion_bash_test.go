@@ -71,6 +71,11 @@ done`, args...)
 }
 
 func TestBashOperandFlagsMatchParsers(t *testing.T) {
+	checkOperandFlags(t, bashReplies)
+}
+
+func checkOperandFlags(t *testing.T, replies func(*testing.T, [][]string) [][]string) {
+	t.Helper()
 	registered, _ := documentedCommandFlags(t)
 	// The shortcut uses task list's parser but only forwards these selectors.
 	registered["completed"] = map[string]bool{}
@@ -90,7 +95,7 @@ func TestBashOperandFlagsMatchParsers(t *testing.T) {
 			paths = append(paths, cmd.path)
 		}
 	}
-	got := bashReplies(t, queries)
+	got := replies(t, queries)
 	if !slices.Contains(got[0], "--profile") {
 		t.Fatal("missing global flags")
 	}
@@ -125,11 +130,16 @@ func TestBashOperandFlagsMatchParsers(t *testing.T) {
 }
 
 func TestBashValueDomains(t *testing.T) {
+	checkValueDomains(t, bashReplies, true)
+}
+
+func checkValueDomains(t *testing.T, replies func(*testing.T, [][]string) [][]string, splitEquals bool) {
+	t.Helper()
 	var queries, wants [][]string
 	check := func(paths, option, values string) {
 		for _, path := range strings.Split(paths, ",") {
 			for _, suffix := range [][]string{{option, "=", ""}, {option + "="}, {option, ""}} {
-				if option == "--reference" && len(suffix) == 2 {
+				if (!splitEquals && len(suffix) == 3) || (option == "--reference" && len(suffix) == 2) {
 					continue
 				}
 				queries = append(queries, append(strings.Fields(path), suffix...))
@@ -166,7 +176,7 @@ func TestBashValueDomains(t *testing.T) {
 	check("settings update", "--theme", strings.Join(themes, " "))
 	check("schema", "--name", strings.Join(schemas, " "))
 	check("agent apply,agent run,agent schedule print", "--on-error", "fail continue")
-	for i, got := range bashReplies(t, queries) {
+	for i, got := range replies(t, queries) {
 		if !slices.Equal(got, wants[i]) {
 			t.Errorf("%v got %v, want %v", queries[i], got, wants[i])
 		}

@@ -285,8 +285,8 @@ func TestCompletionInventoryRendering(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(zshCompletion, "2:command:("+strings.Join(commandNames(""), " ")+")") {
-		t.Error("zsh help inventory differs from root")
+	if !strings.Contains(zshCompletion, "children='"+strings.Join(commandNames(""), " ")+"'") {
+		t.Error("zsh root inventory differs from command catalog")
 	}
 }
 

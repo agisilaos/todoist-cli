@@ -551,107 +551,245 @@ complete -F _todoist todoist
 `
 
 const zshCompletion = `#compdef todoist
-_arguments -C \
-  '--ids-only[One raw ID per line (supported lists only)]' \
-  '--task-output-version[Task resource output version]:version:(1 2)' \
-  '1:command:(` + completionWordsRoot + `)' \
-  '*::subcmd:->subcmds'
+# Resolve the command path before asking _arguments for matches. Each
+# command word occupies one positional slot even with interspersed globals.
+local -a specs switches valued
+local route='' children='' word flag action repeatable
+local -i i slot=1 globals=1 topic=0 versioned=0
+local -a leading
+for (( i=2; ; ++i )); do
+  children=''
+  case $route in
+    'auth') children='` + completionWordsAuth + `' ;;
+    'profile') children='` + completionWordsProfile + `' ;;
+    'task') children='` + completionWordsTask + `' ;;
+    'filter') children='` + completionWordsFilter + `' ;;
+    'project') children='` + completionWordsProject + `' ;;
+    'workspace') children='` + completionWordsWorkspace + `' ;;
+    'section') children='` + completionWordsSection + `' ;;
+    'label') children='` + completionWordsLabel + `' ;;
+    'comment') children='` + completionWordsComment + `' ;;
+    'reminder') children='` + completionWordsReminder + `' ;;
+    'notification') children='` + completionWordsNotification + `' ;;
+    'stats') children='` + completionWordsStats + `' ;;
+    'settings') children='` + completionWordsSettings + `' ;;
+    'agent') children='` + completionWordsAgent + `' ;;
+    'agent schedule') children='` + completionWordsAgentSchedule + `' ;;
+    'skill') children='` + completionWordsSkill + `' ;;
+    'completion') children='` + completionWordsCompletion + `' ;;
+    '') children='` + completionWordsRoot + `' ;;
+    'inbox') children='` + completionWordsInbox + `' ;;
+  esac
+  (( i < CURRENT )) && [[ -n $children ]] || break
+  word=$words[i]
+  case $word in
+    --)
+      # A delimiter before a command only ends global parsing.
+      (( globals )) || return 1
+      globals=0
+      shift i words
+      words=(todoist "${words[@]}")
+      (( CURRENT -= i - 1 ))
+      slot=1 i=1
+      continue ;;
+    --task-output-version=*) versioned=1; continue ;;
+    --ids-only|--force|-f|--dry-run|-n|--no-input)
+      leading+=("$word")
+      continue ;;
+    --profile|--config|--base-url|--timeout|--task-output-version)
+      if [[ $word == --task-output-version ]]; then versioned=1; fi
+      (( ++i ))
+      continue ;;
+    --progress-jsonl)
+      if [[ $words[i+1] != -* ]]; then (( ++i )); fi
+      continue ;;
+    --sort|--sort=*|--sort-order|--sort-order=*)
+      if [[ $route == inbox ]]; then children=''; break; fi
+      continue ;;
+    -*) continue ;;
+    help)
+      topic=1
+      (( ++slot ))
+      continue ;;
+  esac
+  case "$route $word" in
+    'task show'|'project show') word=view ;;
+    'project create') word=add ;;
+    *' ls') word=list ;;
+    *' rm'|*' del') word=delete ;;
+  esac
+  route="${route:+$route }$word"
+  (( ++slot ))
+done
 
-case $words[1] in
-  inbox)
-    _arguments '--task-output-version[Task resource output version]:version:(1 2)' '--ids-only[One raw ID per line (supported lists only)]' '--sort:sort:(due deadline priority added updated completed content order none)' '--sort-order:direction:(asc desc)' '2:subcommand:(` + completionWordsInbox + `)' '*:flags:(--content --description --section --label --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee)'
-    ;;
-  review)
-    _arguments '--filter[Todoist filter]:query:' '--out[Save review plan]:file:_files'
-    ;;
-  today)
-    _arguments '--sort:sort:(due deadline priority added updated completed content order none)' '--sort-order:direction:(asc desc)' '--task-output-version[Task resource output version]:version:(1 2)' '--ids-only[One raw ID per line (supported lists only)]'
-    ;;
-  upcoming)
-    _arguments '--task-output-version[Task resource output version]:version:(1 2)' '--ids-only[One raw ID per line (supported lists only)]' '*:flags:(--days --project --label --wide --sort --sort-order --truncate-width)'
-    ;;
-  completed)
-    _arguments '--task-output-version[Task resource output version]:version:(1 2)' '--ids-only[One raw ID per line (supported lists only)]' '*:flags:(--completed-by --since --until --project --section --filter --cursor --limit --all --wide --sort --sort-order)'
-    ;;
-  add)
-    _arguments '--task-output-version[Task resource output version]:version:(1 2)' '*:flags:(--content --description --project --section --parent --label --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee --strict)'
-    ;;
-  profile)
-    _arguments '2:subcommand:(` + completionWordsProfile + `)' '*:flags:(--config --profile --json --ndjson --plain --no-input)'
-    ;;
-  auth)
-    _arguments '2:subcommand:(` + completionWordsAuth + `)' '*:flags:(--credential-store --token-stdin --print-env --oauth --oauth-device --read-only --no-browser --client-id --oauth-authorize-url --oauth-token-url --oauth-device-url --oauth-listen --oauth-redirect-uri)'
-    ;;
-  task)
-    _arguments '--task-output-version[Task resource output version]:version:(1 2)' '2:subcommand:(` + completionWordsTask + `)' '*:flags:(--filter --project --section --parent --label --id --cursor --limit --all --all-projects --completed --completed-by --since --until --wide --content --description --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee --quick --natural --sort --sort-order --clear-due --clear-deadline --clear-labels --clear-assignee --clear-description --clear-parent --clear-section --reference --order --include-children --forever --due-local-datetime --full --yes -n --dry-run -f --force --accessible --json --plain --ndjson --ids-only --no-color --no-input --quiet -q --quiet-json --verbose -v --timeout --config --profile --fuzzy --no-fuzzy --progress-jsonl --base-url)'
-    ;;
-  filter)
-    _arguments '--task-output-version[Task resource output version]:version:(1 2)' '--ids-only[One raw ID per line (supported lists only)]' '2:subcommand:(` + completionWordsFilter + `)' '*:flags:(--sort --sort-order --id --name --query --color --favorite --unfavorite --yes)'
-    ;;
-  view)
-    _arguments '--task-output-version[Task resource output version]:version:(1 2)' '*:url:'
-    ;;
-  project)
-    _arguments '--ids-only[One raw ID per line (supported lists only)]' '2:subcommand:(` + completionWordsProject + `)' '*:flags:(--archived --id --name --description --parent --color --favorite --view --cursor --limit --all --to-workspace --to-personal --visibility --yes)'
-    ;;
-  workspace)
-    _arguments '--ids-only[One raw ID per line (supported lists only)]' '2:subcommand:(` + completionWordsWorkspace + `)'
-    ;;
-  section)
-    _arguments '--ids-only[One raw ID per line (supported lists only)]' '2:subcommand:(` + completionWordsSection + `)' '*:flags:(--project --name --id)'
-    ;;
-  label)
-    _arguments '--ids-only[One raw ID per line (supported lists only)]' '2:subcommand:(` + completionWordsLabel + `)' '*:flags:(--id --name --color --favorite --unfavorite)'
-    ;;
-  comment)
-    _arguments '--ids-only[One raw ID per line (supported lists only)]' '2:subcommand:(` + completionWordsComment + `)' '*:flags:(--task --project --content --id)'
-    ;;
-  reminder)
-    _arguments '--ids-only[One raw ID per line (supported lists only)]' '2:subcommand:(` + completionWordsReminder + `)' '*:flags:(--task --id --before --at --yes)'
-    ;;
-  notification)
-    _arguments '--ids-only[One raw ID per line (supported lists only)]' '2:subcommand:(` + completionWordsNotification + `)' '*:flags:(--type --unread --read --limit --offset --id --all --yes)'
-    ;;
-  activity)
-    _arguments '--ids-only[One raw ID per line (supported lists only)]' '*:flags:(--since --until --type --event --project --by --limit --cursor --all)'
-    ;;
-  stats)
-    _arguments '2:subcommand:(` + completionWordsStats + `)' '*:flags:(--daily --weekly --on --off)'
-    ;;
-  settings)
-    _arguments '2:subcommand:(` + completionWordsSettings + `)' '*:flags:(--timezone --time-format --date-format --start-day --theme --auto-reminder --next-week --start-page --reminder-push --reminder-desktop --reminder-email --completed-sound-desktop --completed-sound-mobile)'
-    ;;
-  view)
-    _arguments
-    ;;
-  agent)
-    _arguments '2:subcommand:(` + completionWordsAgent + `)' '*:flags:(--out --planner --policy --plan --confirm --instruction --on-error --plan-version --context-project --context-label --context-completed)'
-    ;;
-  skill)
-    local -a skill_options
-    skill_options=('--scope[Placement]:scope:(local global)' '--path[Absolute skill directory]:directory:_files -/')
-    case $words[2] in
-      update) skill_options+=('--backup[Back up modified files before update]') ;;
-      uninstall) skill_options+=('--keep-modified[Retain edited files during uninstall]') ;;
-    esac
-    _arguments '2:subcommand:(` + completionWordsSkill + `)' '3:target:(` + completionSkillTargets + `)' "${skill_options[@]}"
-    ;;
-  schema)
-    _arguments '*:flags:(--name)'
-    ;;
-  planner)
-    _arguments '*:flags:(--set --cmd)'
-    ;;
-  doctor)
-    _arguments '*:flags:(--strict)'
-    ;;
-  completion)
-    _arguments '2:shell:(` + completionWordsCompletion + `)'
-    ;;
-  help)
-    _arguments '2:command:(` + completionWordsRoot + `)'
-    ;;
+if (( topic )) && [[ -z $route ]]; then children+=' examples'; fi
+if [[ -n $children ]]; then
+  specs+=("${slot}:command:($children)")
+else
+  case $route in
+    'skill '*) specs+=("${slot}:target:(` + completionSkillTargets + `)") ;;
+    'completion install'|'completion uninstall') specs+=("${slot}:shell:(bash zsh fish powershell pwsh)") ;;
+  esac
+fi
+
+if (( globals )); then
+  specs+=(--help -h --version --quiet -q --quiet-json --verbose -v --accessible
+          --json --plain --ndjson --no-color --fuzzy --no-fuzzy
+          '--timeout=:timeout:' '--config=:configuration:_files' '--profile=:profile:'
+          '--base-url=:URL:' '--progress-jsonl=::progress log:_files')
+  [[ $route == review ]] || specs+=(--no-input)
+  case $route in
+    review) specs+=(--dry-run -n) ;;
+    skill|'skill '*) ;;
+    completion|'completion install'|'completion uninstall') specs+=(--force -f) ;;
+    *) specs+=(--dry-run -n --force -f) ;;
+  esac
+  case $route in
+    ''|today|upcoming|completed|activity|inbox|task|project|section|label|comment|filter|workspace|reminder|notification|\
+    'task list'|'project list'|'project collaborators'|'section list'|'label list'|'comment list'|'filter list'|\
+    'filter show'|'workspace list'|'reminder list'|'notification list')
+      specs+=('--ids-only[One raw ID per line]') ;;
+  esac
+  case $route in
+    ''|today|upcoming|completed|add|inbox|'inbox add'|view|task|filter|'filter show'|\
+    'task list'|'task view'|'task add'|'task update'|'task reschedule')
+      versioned=1 ;;
+  esac
+  # Even restricted flags already present must be recognized by
+  # _arguments so they do not consume positional slots on help routes.
+  for flag in "${leading[@]}"; do
+    if [[ $flag == --ids-only ]]; then
+      (( ${specs[(I)--ids-only*]} )) || specs+=(--ids-only)
+    else
+      (( ${specs[(I)$flag]} )) || specs+=("$flag")
+    fi
+  done
+  if (( versioned )); then
+    specs+=('--task-output-version=[Task resource output version]:version:(1 2)')
+  fi
+fi
+
+# Keep switch and value arity separate. Only the selected leaf contributes
+# local options, so sibling commands cannot leak flags into each other.
+case $route in
+  'activity') switches=(--all); valued=(--since --until --type --event --project --by --limit --cursor) ;;
+  'add') switches=(--strict); valued=(--content --project --section --label --priority --due) ;;
+  'agent apply') valued=(--plan --confirm --planner --policy --on-error --plan-version --context-project --context-label --context-completed) ;;
+  'agent plan') valued=(--out --planner --plan-version --context-project --context-label --context-completed) ;;
+  'agent planner') switches=(--set); valued=(--cmd) ;;
+  'agent run') valued=(--plan --confirm --planner --policy --instruction --out --on-error --plan-version --context-project --context-label --context-completed) ;;
+  'agent schedule print') switches=(--cron); valued=(--weekly --policy --planner --instruction --plan --confirm --on-error --plan-version --context-project --context-label --context-completed --bin) ;;
+  'auth login') switches=(--token-stdin --print-env --oauth --oauth-device --read-only --no-browser); valued=(--credential-store --client-id --oauth-authorize-url --oauth-token-url --oauth-device-url --oauth-listen --oauth-redirect-uri) ;;
+  'auth migrate') valued=(--credential-store) ;;
+  'comment add') valued=(--content --task --project) ;;
+  'comment delete') valued=(--id) ;;
+  'comment list') switches=(--all); valued=(--task --project --cursor --limit) ;;
+  'comment update') valued=(--id --content) ;;
+  'completed') switches=(--all --wide); valued=(--completed-by --since --until --project --section --filter --cursor --limit --sort --sort-order --parent --truncate-width) ;;
+  'completion install') valued=(--path) ;;
+  'completion uninstall') valued=(--path) ;;
+  'doctor') switches=(--strict) ;;
+  'filter add') switches=(--favorite); valued=(--name --query --color) ;;
+  'filter delete') switches=(--yes); valued=(--id) ;;
+  'filter show') valued=(--sort --sort-order) ;;
+  'filter update') switches=(--favorite --unfavorite); valued=(--id --name --query --color) ;;
+  'inbox add') valued=(--content --description --section --label --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee) ;;
+  'label add') switches=(--favorite); valued=(--name --color --order) ;;
+  'label delete') valued=(--id) ;;
+  'label list') switches=(--all); valued=(--cursor --limit) ;;
+  'label update') switches=(--favorite --unfavorite); valued=(--id --name --color --order) ;;
+  'notification accept') valued=(--id) ;;
+  'notification list') switches=(--unread --read); valued=(--type --limit --offset) ;;
+  'notification read') switches=(--all --yes); valued=(--id) ;;
+  'notification reject') valued=(--id) ;;
+  'notification unread') valued=(--id) ;;
+  'notification view') valued=(--id) ;;
+  'planner') switches=(--set); valued=(--cmd) ;;
+  'project add') switches=(--favorite); valued=(--name --description --parent --color --view --workspace) ;;
+  'project archive') valued=(--id) ;;
+  'project browse') valued=(--id) ;;
+  'project collaborators') switches=(--all); valued=(--id --cursor --limit) ;;
+  'project delete') valued=(--id) ;;
+  'project list') switches=(--archived --all); valued=(--cursor --limit) ;;
+  'project move') switches=(--to-personal --yes); valued=(--id --to-workspace --visibility) ;;
+  'project unarchive') valued=(--id) ;;
+  'project update') switches=(--favorite); valued=(--id --name --description --color --view) ;;
+  'project view') valued=(--id) ;;
+  'reminder add') valued=(--task --before --at) ;;
+  'reminder delete') switches=(--yes); valued=(--id) ;;
+  'reminder list') valued=(--task) ;;
+  'reminder update') valued=(--id --before --at) ;;
+  'review') valued=(--filter --out) ;;
+  'schema') valued=(--name) ;;
+  'section add') valued=(--name --project) ;;
+  'section delete') valued=(--id) ;;
+  'section list') switches=(--all); valued=(--project --cursor --limit) ;;
+  'section update') valued=(--id --name) ;;
+  'settings update') valued=(--timezone --time-format --date-format --start-day --theme --auto-reminder --next-week --start-page --reminder-push --reminder-desktop --reminder-email --completed-sound-desktop --completed-sound-mobile) ;;
+  'skill install') valued=(--scope --path) ;;
+  'skill list') valued=(--scope --path) ;;
+  'skill uninstall') switches=('--keep-modified[Retain edited files during uninstall]'); valued=(--scope --path) ;;
+  'skill update') switches=('--backup[Back up modified files before update]'); valued=(--scope --path) ;;
+  'stats goals') valued=(--daily --weekly) ;;
+  'stats vacation') switches=(--on --off) ;;
+  'task add') switches=(--quick --natural '--reference=-::reference:(true false)'); valued=(--content --description --project --section --parent --label --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee --order) ;;
+  'task complete') switches=(--yes --forever); valued=(--id --filter) ;;
+  'task delete') switches=(--yes); valued=(--id) ;;
+  'task list') switches=(--all --all-projects --completed --wide); valued=(--filter --project --section --parent --label --id --cursor --limit --completed-by --since --until --preset --sort --truncate-width --sort-order) ;;
+  'task move') switches=(--yes --clear-parent --clear-section); valued=(--id --project --section --parent --filter) ;;
+  'task reopen') valued=(--id) ;;
+  'task reschedule') valued=(--id --due-date --due-datetime --due-local-datetime) ;;
+  'task update') switches=(--natural '--reference=-::reference:(true false)' --clear-due --clear-deadline --clear-labels --clear-assignee --clear-description); valued=(--id --content --description --label --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee --project --order) ;;
+  'task view') switches=(--full --include-children); valued=(--id --sort --sort-order) ;;
+  'today') valued=(--sort --sort-order) ;;
+  'upcoming') switches=(--wide); valued=(--days --project --label --sort --truncate-width --sort-order) ;;
+  inbox) valued=(--sort --sort-order) ;;
 esac
+specs+=("${switches[@]}")
+for flag in "${valued[@]}"; do
+  action='' repeatable=''
+  case "$route:$flag" in
+    'task add:--label'|'task update:--label'|'inbox add:--label'|'add:--label'|*:--context-label|*:--context-project)
+      repeatable='*' ;;
+  esac
+  case $flag in
+    --sort)
+      action='(due deadline priority added updated completed content order none)'
+      if (( ${words[(I)--sort-order]} || ${words[(I)--sort-order=*]} )); then
+        action='(due deadline priority added updated completed content order)'
+      fi ;;
+    --sort-order)
+      if (( ${words[(I)--sort=none]} )) || [[ ${words[words[(i)--sort]+1]} == none ]]; then continue; fi
+      action='(asc desc)' ;;
+    --completed-by) action='(completion due)' ;;
+    --preset) action='(today overdue next7)' ;;
+    --priority)
+      if [[ $route == 'inbox add' ]]; then action='(1 2 3 4)'
+      else action='(1 2 3 4 p1 p2 p3 p4)'; fi ;;
+    --duration-unit) action='(minute day)' ;;
+    --visibility) action='(restricted team public)' ;;
+    --type) if [[ $route == activity ]]; then action='(task comment project)'; fi ;;
+    --scope) action='(local global)' ;;
+    --credential-store) action='(native file)' ;;
+    --path)
+      if [[ $route == 'skill '* ]]; then action='_files -/'
+      else action='_files'; fi ;;
+    --out|--plan) action='_files' ;;
+    --time-format) action='(12 12h 24 24h)' ;;
+    --date-format) action='(us mm-dd-yyyy mdy intl dd-mm-yyyy dmy)' ;;
+    --start-day|--next-week) action='(monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun)' ;;
+    --theme) action='(todoist dark moonstone tangerine kale blueberry lavender raspberry)' ;;
+    --reminder-push|--reminder-desktop|--reminder-email|--completed-sound-desktop|--completed-sound-mobile)
+      action='(true on yes 1 false off no 0)' ;;
+    --name)
+      if [[ $route == schema ]]; then
+        action='(task_write_ack task_unchanged task_partial_edit task_batch task_expanded_view task_expanded_view_v2 task_write_result task_write_result_v2 task_write_record task_write_record_v2 skill_result skill_list review_report authorization auth_status profile_list profile_current profile_use profile_remove doctor ids_only task_item task_list task_item_ndjson task_item_v2 task_list_v2 error plan plan_preview planner_request)'
+      fi ;;
+    --on-error) action='(fail continue)' ;;
+  esac
+  specs+=("$repeatable$flag=:${flag#--}:$action")
+done
+_arguments -S "${specs[@]}" '*:argument:'
 `
 
 const fishCompletion = `# todoist completion

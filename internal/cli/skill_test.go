@@ -228,7 +228,7 @@ func TestSkillZshCompletionFlagsMatchOperation(t *testing.T) {
 	for _, operation := range []string{"install", "list", "update", "uninstall"} {
 		// Capture the options passed to zsh's completion helper after it has
 		// selected the skill command context.
-		script := "_arguments() { print -r -- \"$@\"; }\nwords=(skill \"$2\" codex '')\nsource \"$1\""
+		script := "_arguments() { print -r -- \"$@\"; }\nwords=(todoist skill \"$2\" codex '')\nCURRENT=5\nsource \"$1\""
 		data, err := exec.Command(zsh, "-f", "-c", script, "test", path, operation).CombinedOutput()
 		if err != nil {
 			t.Fatalf("completion %s: %v %s", operation, err, data)

@@ -433,15 +433,13 @@ func TestCompletionScriptsIncludeFuzzyGlobalFlags(t *testing.T) {
 }
 
 func TestZshIDsOnlySupportedContexts(t *testing.T) {
-	script, err := completionScript("zsh")
-	if err != nil {
-		t.Fatal(err)
-	}
+	var queries [][]string
 	for _, command := range []string{"inbox", "today", "upcoming", "completed", "task", "project", "filter", "workspace", "section", "label", "comment", "reminder", "notification", "activity"} {
-		_, tail, found := strings.Cut(script, "\n  "+command+")\n")
-		block, _, _ := strings.Cut(tail, ";;")
-		if !found || !strings.Contains(block, "--ids-only") {
-			t.Errorf("zsh %s context missing --ids-only", command)
+		queries = append(queries, []string{command, "--ids"})
+	}
+	for i, got := range zshReplies(t, queries) {
+		if strings.Join(got, " ") != "--ids-only" {
+			t.Errorf("zsh %v got %v, want --ids-only", queries[i], got)
 		}
 	}
 }
