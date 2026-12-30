@@ -521,6 +521,18 @@ func TestZshTabInsertion(t *testing.T) {
 		{"task view 123 --include-children --sort pri", "task view 123 --include-children --sort priority"},
 		{"task ad| Buy --due-date 2000-02-29", "task add  Buy --due-date 2000-02-29"},
 		{"task ad| Buy --due-datetime 2028-02-29T22:00:00.05+02:00", "task add  Buy --due-datetime 2028-02-29T22:00:00.05+02:00"},
+		{"task view 123 --sort-o", "task view 123 --sort-o"},
+		{"task view 123 --sor", "task view 123 --sor"},
+		{"task lis| --completed --since 2027-02-30", "task lis --completed --since 2027-02-30"},
+		{"comp| --since 2026-03-01 --until 2026-01-01", "comp --since 2026-03-01 --until 2026-01-01"},
+		{"task add '* * Buy milk' --ref", "task add '* * Buy milk' --ref"},
+		{"task ad| '* * Buy milk' --reference=false", "task ad '* * Buy milk' --reference=false"},
+		{"task update id:123 --content '* * Buy' --ref", "task update id:123 --content '* * Buy' --ref"},
+		{"comp| --since tomorrow --until today", "comp --since tomorrow --until today"},
+		{"comp| --since '2 weeks ago' --until yesterday", "completed  --since '2 weeks ago' --until yesterday"},
+		{"comp| --since 2024-02-29 --until 2024-03-01", "completed  --since 2024-02-29 --until 2024-03-01"},
+		{"comp| --since 2024-03-01T01:00:00+02:00 --until 2024-02-29", "completed  --since 2024-03-01T01:00:00+02:00 --until 2024-02-29"},
+		{"task add '* Buy' --ref", "task add '* Buy' --reference"},
 		{"task add --proje| Work", "task add --proje Work"},
 		{"agent plan --ou| README.md summarize tasks", "agent plan --ou README.md summarize tasks"},
 		{"agent run --ou| README.md summarize tasks", "agent run --ou README.md summarize tasks"},
@@ -605,7 +617,7 @@ func TestZshTabInsertion(t *testing.T) {
 }
 
 func TestZshOperandFlagsMatchParsers(t *testing.T) {
-	checkOperandFlags(t, zshReplies, []string{"auth login", "auth logout", "auth migrate", "auth repair", "profile use", "profile remove", "planner", "agent planner", "agent plan"})
+	checkOperandFlags(t, zshReplies, []string{"auth login", "auth logout", "auth migrate", "auth repair", "profile use", "profile remove", "planner", "agent planner", "agent plan"}, true)
 }
 func TestZshValueDomains(t *testing.T) { checkValueDomains(t, zshReplies, false) }
 

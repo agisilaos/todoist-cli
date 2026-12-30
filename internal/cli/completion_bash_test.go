@@ -71,10 +71,10 @@ done`, args...)
 }
 
 func TestBashOperandFlagsMatchParsers(t *testing.T) {
-	checkOperandFlags(t, bashReplies, nil)
+	checkOperandFlags(t, bashReplies, nil, false)
 }
 
-func checkOperandFlags(t *testing.T, replies func(*testing.T, [][]string) [][]string, noLocalPreview []string) {
+func checkOperandFlags(t *testing.T, replies func(*testing.T, [][]string) [][]string, noLocalPreview []string, childSortOnly bool) {
 	t.Helper()
 	registered, _ := documentedCommandFlags(t)
 	// The shortcut uses task list's parser but only forwards these selectors.
@@ -117,6 +117,9 @@ func checkOperandFlags(t *testing.T, replies func(*testing.T, [][]string) [][]st
 			return false
 		})
 		for name := range registered[paths[i]] {
+			if childSortOnly && paths[i] == "task view" && (name == "sort" || name == "sort-order") {
+				continue // Zsh exposes child sorting after --include-children.
+			}
 			if name != "h" && !slices.Contains(want, "--"+name) {
 				want = append(want, "--"+name)
 			}

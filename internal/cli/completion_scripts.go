@@ -553,6 +553,9 @@ complete -F _todoist todoist
 const zshSelectorExclusions = `case $leaf in
   'task add'|'task update')
     # Match quickAddTokenKind without evaluating task text.
+    if [[ $task_text == '* * '* || ( $task_text == '* '* && ${task_text#'* '} != *[^[:space:]]* ) ]]; then
+      block_reference=1
+    fi
     natural_kinds=()
     title_words=0
     for token in ${=task_text}; do
@@ -607,6 +610,8 @@ local -i command_words=0 preview=0 scanning_globals=1
 local skill_destination='' raw_destination=''
 local destination output_mode='' verbosity=''
 local -a global_targets
+local MATCH MBEGIN MEND
+local -a match mbegin mend
 local decimal_integer='^[+-]?[0-9]+$'
 local option_number magnitude bound radix
 local -A int32_bounds=(bin 10000000000000000000000000000000 oct 20000000000 dec 2147483648 hex 80000000)
@@ -1093,13 +1098,17 @@ local date_part='[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])'
 local clock_part='T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,9})?'
 local zone_part='(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])'
 local pattern
+local relative_date='^([0-9]+)[[:space:]]+(days?|weeks?)[[:space:]]+ago$'
+local -a weekdays=(sunday monday tuesday wednesday thursday friday saturday)
+local -i today_day from_day to_day range_day weekday offset
+local parsed_date stamp zone
 local -i year month day
 local -a month_days allowed
 local normalized preset
 local -a candidates groups repeatable_flags candidate_flags blank_selectors
 local -i completed_mode=0
 local candidate leaf target group selection
-local -i stdin_fields consumed title_words block_natural=0
+local -i stdin_fields consumed title_words block_natural=0 block_reference=0
 local -a natural_kinds
 local task_text='' kind token
 local -i count
@@ -1274,7 +1283,7 @@ for candidate in "${candidates[@]}" ''; do
   preset=''
   stdin_fields=0
   task_text=''
-  block_natural=0
+  block_natural=0 block_reference=0
   if [[ $leaf == 'task add' ]] && (( count )); then
     if (( literal_tail && consumed <= before_count )); then
       if (( consumed < before_count )); then task_text="${(j: :)tail_args[consumed+1,before_count]} "; fi
@@ -1395,6 +1404,54 @@ for candidate in "${candidates[@]}" ''; do
     fi
     active+=("$flag")
   done
+  # Completed queries compare calendar days in UTC. Resolve relative
+  # dates only when a completed range is actually present.
+  if [[ $leaf == completed || ( $leaf == 'task list' && ${active[(I)--completed]} != 0 ) ]] &&
+      (( ${active[(I)--since]} || ${active[(I)--until]} )); then
+    zmodload zsh/datetime || return 1
+    (( today_day=EPOCHSECONDS/86400, from_day=-1000000000, to_day=today_day ))
+    for flag in --since --until; do
+      i=${candidate_flags[(Ie)$flag]}
+      (( i )) || continue
+      selection=$tail_values[i]
+      selection=${selection#"${selection%%[![:space:]]*}"}
+      selection=${selection%"${selection##*[![:space:]]}"}
+      normalized=${selection:l}
+      case $normalized in
+        '') continue ;;
+        today) range_day=$today_day ;;
+        yesterday) (( range_day=today_day-1 )) ;;
+        tomorrow) (( range_day=today_day+1 )) ;;
+        *)
+          weekday=${weekdays[(Ie)$normalized]}
+          if (( weekday )); then
+            (( range_day=today_day-(today_day+5-weekday)%7 ))
+          elif [[ $normalized =~ $relative_date ]]; then
+            (( ${#match[1]} <= 7 )) || continue
+            (( range_day=today_day-10#${match[1]} ))
+            if [[ $match[2] == week* ]]; then (( range_day=today_day-10#${match[1]}*7 )); fi
+          else
+            pattern="^${date_part}(${clock_part}${zone_part})?$"
+            if ! [[ $selection =~ $pattern ]] || ! TZ=UTC strftime -r -s stamp %Y-%m-%d "${selection[1,10]}" 2>/dev/null; then
+              choices=(${choices:#$candidate})
+              continue 2
+            fi
+            TZ=UTC strftime -s parsed_date %Y-%m-%d "$stamp"
+            if [[ $parsed_date != "${selection[1,10]}" ]]; then choices=(${choices:#$candidate}); continue 2; fi
+            (( range_day=stamp/86400 ))
+            if [[ $selection == *T* && $selection != *Z ]]; then
+              zone=${selection[-6,-1]}
+              (( offset=10#${zone[2,3]}*60+10#${zone[5,6]} ))
+              if [[ $zone == -* ]]; then (( offset=-offset )); fi
+              (( offset=10#${selection[12,13]}*60+10#${selection[15,16]}-offset ))
+              if (( offset < 0 )); then (( --range_day )); elif (( offset >= 1440 )); then (( ++range_day )); fi
+            fi
+          fi ;;
+      esac
+      if [[ $flag == --since ]]; then from_day=$range_day; else to_day=$range_day; fi
+    done
+    if (( from_day > to_day )); then choices=(${choices:#$candidate}); continue; fi
+  fi
   if [[ -n $preset ]] && (( ! ${active[(I)--filter]} || ${blank_selectors[(I)--filter]} )); then
     allowed=(${=domains[--preset]})
     if (( ! ${allowed[(Ie)$preset]} )); then choices=(${choices:#$candidate}); continue; fi
@@ -1406,7 +1463,7 @@ for candidate in "${candidates[@]}" ''; do
   if (( ${active[(I)--sort-order]} && ! ${active[(I)--sort]} )); then choices=(${choices:#$candidate}); continue; fi
   if (( ! ${active[(I)--duration]} != ! ${active[(I)--duration-unit]} )); then choices=(${choices:#$candidate}); continue; fi
   completed_mode=${active[(I)--completed]}
-` + zshSelectorExclusions + `  if (( block_natural && ${active[(I)--natural]} )); then choices=(${choices:#$candidate}); continue; fi
+` + zshSelectorExclusions + `  if (( (block_natural && ${active[(I)--natural]}) || (block_reference && ${candidate_flags[(I)--reference]}) )); then choices=(${choices:#$candidate}); continue; fi
   if (( count )); then
     case $leaf in
       today|completed|activity|review|schema|doctor|planner|'auth '*|'profile list'|'profile current'|'agent planner'|'agent examples'|'agent status'|'agent schedule print'|\
@@ -1489,7 +1546,7 @@ fi
 # a literal --. Only adjust the completion parser's copy of earlier words.
 if (( ! local_help )) && [[ -z $children ]]; then switches=(); valued=(); fi
 task_text=''
-block_natural=0
+block_natural=0 block_reference=0
 local -a required switch_names
 blank_selectors=()
 local operand=''
@@ -1611,7 +1668,7 @@ for (( i=2; i<CURRENT; ++i )); do
     --content) if (( i+1 < CURRENT )); then task_text=$words[i+1]; fi ;;
     --content=*) task_text=${word#*=} ;;
     -?*) ;;
-    *) if [[ $route == 'task add' ]] && (( position >= slot )); then task_text+=" $word"; fi
+    *) if [[ $route == 'task add' ]] && (( position >= slot )); then task_text+="${task_text:+ }$word"; fi
        operand=$word; (( ++position )) ;;
   esac
   case $word in
@@ -1639,7 +1696,7 @@ fi
 if (( ! following_count && $#operands && (! blocked_operand || help_flag || topic) )); then
   specs+=("${slot}:${operand_name}:($operands[*])")
 fi
-if [[ $route == 'task add' ]] && (( literal_tail )); then task_text+=" ${(j: :)literal_words}"; fi
+if [[ $route == 'task add' ]] && (( literal_tail )); then task_text+="${task_text:+ }${(j: :)literal_words}"; fi
 if (( literal_tail && position == slot )) && [[ -z $children ]]; then
   operand=$literal_operand
   (( ++position ))
@@ -1717,6 +1774,7 @@ for flag in "${valued[@]}"; do
   action='' repeatable=''
   if [[ $route == 'task view' && $flag == --sort* ]] && (( ! include_children )); then
     specs+=("$flag=:${flag#--}:()")
+    occupied+=("$flag")
     continue
   fi
   if (( ${repeatable_flags[(Ie)$flag]} )); then repeatable='*'; fi
@@ -1772,7 +1830,7 @@ for (( i=1; i<=$#specs; ++i )); do
   if (( $#exclude )); then specs[i]="($exclude[*])$specs[i]"; fi
   # Hide value options under every matcher while retaining their arity
   # and exclusions for options already present in the editor.
-  if [[ $flag == --natural && $block_natural == 1 ]] || (( ${occupied[(Ie)$flag]} )) || { (( separate_value )) && [[ $flag == -* && $specs[i] == *=* ]]; }; then
+  if [[ $flag == --reference && $block_reference == 1 ]] || [[ $flag == --natural && $block_natural == 1 ]] || (( ${occupied[(Ie)$flag]} )) || { (( separate_value )) && [[ $flag == -* && $specs[i] == *=* ]]; }; then
     specs[i]="!$specs[i]"
   fi
 done
