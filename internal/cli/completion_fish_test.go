@@ -73,7 +73,14 @@ func checkFishCommandDiscovery(check func(string, ...string)) {
 	check("task list --filter skill --project install ", "todoist.fish", "unrelated.txt")
 	check("skill install ", strings.Fields(completionSkillTargets)...)
 	check("skill update --backup --scope local ", strings.Fields(completionSkillTargets)...)
-	check("skill install --progress-jsonl unr", "unrelated.txt")
+	for _, prefix := range []string{"skill update --backup=true", "skill uninstall --keep-modified=false", "skill update -backup", "skill uninstall -keep-modified=1", "skill list -scope local", "skill install -path=destination"} {
+		check(prefix+" ", strings.Fields(completionSkillTargets)...)
+	}
+	for _, prefix := range []string{"", "agent ", "agent schedule ", "skill install ", "completion uninstall "} {
+		check(prefix+"--progress-jsonl unr", "unrelated.txt")
+		check(prefix+"--progress-jsonl=./unr", "--progress-jsonl=./unrelated.txt")
+		check(prefix+"--config=./unr", "--config=./unrelated.txt")
+	}
 	check("skill install codex ", "todoist.fish", "unrelated.txt")
 	check("task help c", "complete")
 	shells := slices.DeleteFunc(commandNames("completion"), func(s string) bool {
@@ -82,7 +89,9 @@ func checkFishCommandDiscovery(check func(string, ...string)) {
 	for _, action := range []string{"install", "uninstall"} {
 		check("completion "+action+" ", shells...)
 		check("completion "+action+" --path unr", "unrelated.txt")
-		check("completion "+action+" --progress-jsonl unr", "unrelated.txt")
+		check("completion "+action+" --path=./unr", "--path=./unrelated.txt")
+		check("completion "+action+" -path destination ", shells...)
+		check("completion "+action+" -path=destination ", shells...)
 		check("completion "+action+" --path destination ", shells...)
 		check("completion "+action+" fish ", "todoist.fish", "unrelated.txt")
 		// Completing before a shell name must never turn it into a file path.

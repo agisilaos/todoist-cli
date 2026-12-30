@@ -2627,6 +2627,8 @@ const fishCompletion = `# todoist completion
 # Only offer command words at the exact parent, including in help queries.
 # Unlike flag matching, a pending value or a local option ends discovery.
 function __todoist_needs_command
+    # Leave the current option (including --option=path) to Fish.
+    string match -q -- '-*' (commandline -ct); and return 1
     set -l words (commandline -opc)
     set -e words[1]
     set -l position 0
@@ -2655,11 +2657,12 @@ function __todoist_needs_command
                 continue
             case --no-color --no-input -n --dry-run -f --force --fuzzy --no-fuzzy
                 continue
-            case --path --scope
+            case --path -path --scope -scope
                 test $target = 1; and not set -q argv[1]; and set -q words[1]; or return 1
                 set -e words[1]
                 continue
-            case '--path=*' '--scope=*' --backup --keep-modified
+            case '--path=*' '-path=*' '--scope=*' '-scope=*' --backup -backup --keep-modified -keep-modified \
+                 '--backup=*' '-backup=*' '--keep-modified=*' '-keep-modified=*'
                 test $target = 1; and not set -q argv[1]; or return 1
                 continue
             case '-*'
