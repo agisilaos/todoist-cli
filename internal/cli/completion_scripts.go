@@ -586,7 +586,10 @@ local -i command_words=0 preview=0 scanning_globals=1
 local destination output_mode='' verbosity=''
 local -a global_targets
 local decimal_integer='^[+-]?[0-9]+$'
-local option_number
+local option_number magnitude bound radix
+local -A int32_bounds=(bin 10000000000000000000000000000000 oct 20000000000 dec 2147483648 hex 80000000)
+local -A int64_bounds=(bin 1000000000000000000000000000000000000000000000000000000000000000
+                       oct 1000000000000000000000 dec 9223372036854775808 hex 8000000000000000)
 # Only a plain final -- requests the option menu. Protect a lone dash,
 # quoted delimiters and delimiters with literal arguments to their right.
 word=${(Q)words[CURRENT]}
@@ -605,6 +608,11 @@ for (( i=2; i<=$#words; ++i )); do
         if [[ $word == *=* ]] || (( i+1 != CURRENT )); then
           if [[ $flag == --timeout ]]; then
             [[ $option_number =~ $decimal_integer ]] || return 1
+            magnitude=${option_number#[+-]}
+            magnitude=${magnitude#"${magnitude%%[!0]*}"}
+            bound=9223372036854775807
+            if [[ $option_number == -* ]]; then bound=9223372036854775808; fi
+            if (( $#magnitude > 19 )) || { (( $#magnitude == 19 )) && [[ $magnitude > $bound ]]; }; then return 1; fi
           else
             [[ $option_number == 1 || $option_number == 2 ]] || return 1
           fi
@@ -1220,9 +1228,36 @@ for candidate in "${candidates[@]}" ''; do
         choices=(${choices:#$candidate})
         continue 2
       fi
+      if [[ ( $leaf == 'task update' || $leaf == 'task add' ) && $flag != --description &&
+            $selection != *[^[:space:]]* ]]; then
+        choices=(${choices:#$candidate})
+        continue 2
+      fi
       case $flag in
         --limit|--offset|--order|--duration|--days|--truncate-width|--plan-version)
-          if ! [[ $selection =~ $flag_integer ]]; then choices=(${choices:#$candidate}); continue 2; fi ;;
+          if ! [[ $selection =~ $flag_integer ]]; then choices=(${choices:#$candidate}); continue 2; fi
+          # Compare magnitudes as strings to avoid shell arithmetic on
+          # editor input. Task order uses int32, other flags use int.
+          magnitude=${selection#[+-]}
+          magnitude=${magnitude//_/}
+          magnitude=${magnitude:l}
+          case $magnitude in
+            0x*) radix=hex; magnitude=${magnitude#0x} ;;
+            0b*) radix=bin; magnitude=${magnitude#0b} ;;
+            0*) radix=oct; magnitude=${magnitude#0o} ;;
+            *) radix=dec ;;
+          esac
+          bound=$int64_bounds[$radix]
+          if [[ $flag == --order && $leaf == 'task '* ]]; then bound=$int32_bounds[$radix]; fi
+          magnitude=${magnitude#"${magnitude%%[!0]*}"}
+          if (( $#magnitude > $#bound )) ||
+             { (( $#magnitude == $#bound )) && [[ $magnitude > $bound || ( $magnitude == $bound && $selection != -* ) ]]; } ||
+             [[ $flag == --duration && ( -z $magnitude || $selection == -* ) ]] ||
+             [[ $flag == --days && -n $magnitude && $selection == -* ]]; then
+            choices=(${choices:#$candidate})
+            continue 2
+          fi ;;
+
       esac
       if [[ $flag == --priority && $leaf == 'inbox add' ]]; then
         if ! [[ $selection =~ $inbox_priority || $selection =~ $binary_priority ]]; then
@@ -1268,6 +1303,7 @@ for candidate in "${candidates[@]}" ''; do
     if (( ! ${allowed[(Ie)$preset]} )); then choices=(${choices:#$candidate}); continue; fi
   fi
   if (( ${active[(I)--sort-order]} && ! ${active[(I)--sort]} )); then choices=(${choices:#$candidate}); continue; fi
+  if (( ! ${active[(I)--duration]} != ! ${active[(I)--duration-unit]} )); then choices=(${choices:#$candidate}); continue; fi
   completed_mode=${active[(I)--completed]}
 ` + zshSelectorExclusions + `  if (( count )); then
     case $leaf in
