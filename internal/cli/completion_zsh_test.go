@@ -63,6 +63,7 @@ compinit -D -u
 compdef _todoist todoist
 unsetopt AUTO_LIST
 typeset -ar references=(important data)
+opts=(--out README.md)
 if [[ $LOCAL_XDG == true ]]; then XDG_CONFIG_HOME=$PWD/custom; fi
 if [[ $FOLD_CASE == true ]]; then zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'; fi
 compadd() {
@@ -824,6 +825,11 @@ func TestZshTabInsertion(t *testing.T) {
 		{"--config demo.json --progress-jsonl demo.json completion zs|", "--config demo.json --progress-jsonl demo.json completion zs"},
 		{"--config demo.json --progress-jsonl events.json agent st", "--config demo.json --progress-jsonl events.json agent status"},
 		{"agent ap| --plan file --confirm token", "agent apply  --plan file --confirm token"},
+		{`agent run --force --plan valid.json "${opts[@]}" --dry`, `agent run --force --plan valid.json "${opts[@]}" --dry`},
+		{`agent run --force --dry| "${opts[@]}" --plan valid.json`, `agent run --force --dry "${opts[@]}" --plan valid.json`},
+		{`agent schedule print --weekly "sat 09:00" --plan - --for`, `agent schedule print --weekly "sat 09:00" --plan - --for`},
+		{`agent schedule print --weekly nope --plan foo --for`, `agent schedule print --weekly nope --plan foo --for`},
+		{"agent schedule print --weekly 'sat 09:00' --plan foo --for", "agent schedule print --weekly 'sat 09:00' --plan foo --force"},
 		{"task sho| 123 --sort due --include-children=false", "task sho 123 --sort due --include-children=false"},
 		{"task sho| 123 --sort due --include-children", "task show  123 --sort due --include-children"},
 		{"task add --priority 2 --nat| -- Buy milk", "task add --priority 2 --natural  -- Buy milk"},

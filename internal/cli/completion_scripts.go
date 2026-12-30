@@ -610,6 +610,19 @@ const zshCheckReferences = `  invalid_reference=0
   done
 `
 
+const zshPlanSource = `      invalid_source=0
+      if [[ $leaf == 'agent schedule print' && $flag == --plan && $selection == - ]]; then invalid_source=1; fi
+      if [[ ( $flag == --plan || $flag == --instruction ) && $selection != *[^[:space:]]* ]]; then invalid_source=1; fi
+      if [[ $leaf == 'agent schedule print' && $flag == --weekly ]]; then
+        weekly_parts=(${=selection:l})
+        case $weekly_parts[1] in
+          sun|sunday|mon|monday|tue|tues|tuesday|wed|weds|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday) ;;
+          *) invalid_source=1 ;;
+        esac
+        if (( $#weekly_parts != 2 )) || ! [[ $weekly_parts[2] =~ $weekly_time ]]; then invalid_source=1; fi
+      fi
+`
+
 const zshQuickAddInputs = `normalized=${selection#"${selection%%[![:space:]]*}"}
 normalized=${normalized%"${normalized##*[![:space:]]}"}
 if [[ -n $selection && -z $normalized ]]; then
@@ -686,7 +699,7 @@ local option_name
 local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0 plan_writes=0
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
-local -i has_instruction=0 plan_count=0 has_confirm=0 has_force=0 progress_file=0
+local -i unresolved_args=0 has_instruction=0 plan_count=0 has_confirm=0 has_force=0 progress_file=0
 local -i editing_directory=0 editing_script_dir=0 blocked_write=0 command_words=0 editing_preview=0 preview=0 scanning_globals=1 editing_root=0
 local scanned_route='' selected_shell=''
 local skill_destination='' raw_destination=''
@@ -734,6 +747,13 @@ for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
   if (( i == CURRENT && scanning_globals )) && [[ ${word:l} == --dr* && --dry-run == "${word:l}"* ]]; then
     editing_preview=1
+  fi
+  # An expansion can inject multiple arguments, including an export
+  # or a later false switch. Never expand it to predict a preview.
+  if (( i != CURRENT )); then
+    case $word in
+      *'$'*|*$'\x60'*|*'*'*|*'?'*|*'['*|*'{'*) unresolved_args=1 ;;
+    esac
   fi
   # Record overrides before moving words across the cursor. A later
   # --help=false must never turn a suggested help request into a write.
@@ -1397,6 +1417,7 @@ local pattern
 local reminder_part='^([0-9]+)[[:space:]]*(h((our|r)s?)?|m((inute|in)s?)?|s)[[:space:]]*'
 local -i minutes seconds amount
 local weekly_time='^([+]?0*([0-9]|1[0-9]|2[0-3])|-0+):([+]?0*[0-5]?[0-9]|-0+)$'
+local -i invalid_source=0
 local -a weekly_parts
 local relative_date='^([0-9]+)[[:space:]]+(days?|weeks?)[[:space:]]+ago$'
 local -a weekdays=(sunday monday tuesday wednesday thursday friday saturday)
@@ -1644,13 +1665,7 @@ for candidate in "${candidates[@]}" ''; do
         choices=(${choices:#$candidate})
         continue 2
       fi
-      if [[ $leaf == 'agent schedule print' || $leaf == 'agent apply' || $leaf == 'agent run' ]]; then
-        if [[ ( $leaf == 'agent schedule print' && $flag == --plan && $selection == - ) ||
-              ( ( $flag == --plan || $flag == --instruction ) && $selection != *[^[:space:]]* ) ]]; then
-          choices=(${choices:#$candidate})
-          continue 2
-        fi
-      fi
+` + zshPlanSource + `      if (( invalid_source )); then choices=(${choices:#$candidate}); continue 2; fi
       if [[ $flag == --id && $leaf != 'task list' && $selection != *[^[:space:]]* ]]; then
         choices=(${choices:#$candidate})
         continue 2
@@ -1660,14 +1675,6 @@ for candidate in "${candidates[@]}" ''; do
             ( $flag == --id && $leaf != 'task list' &&
               ( $leaf == 'task '* || $leaf == 'project '* || $leaf == 'label '* || $leaf == 'filter '* ) ) ]]; then
         todoist_references+=("$flag" "$selection")
-      fi
-      if [[ $leaf == 'agent schedule print' && $flag == --weekly ]]; then
-        weekly_parts=(${=selection:l})
-        case $weekly_parts[1] in
-          sun|sunday|mon|monday|tue|tues|tuesday|wed|weds|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday) ;;
-          *) choices=(${choices:#$candidate}); continue 2 ;;
-        esac
-        if (( $#weekly_parts != 2 )) || ! [[ $weekly_parts[2] =~ $weekly_time ]]; then choices=(${choices:#$candidate}); continue 2; fi
       fi
       if [[ $flag == --auto-reminder || $flag == --context-completed || ( $leaf == 'stats goals' && ( $flag == --daily || $flag == --weekly ) ) ]]; then
         normalized=${selection#"${selection%%[![:space:]]*}"}
@@ -2045,6 +2052,7 @@ for (( i=2; i<CURRENT; ++i )); do
   if (( ${valued[(Ie)$flag]} )); then
     selected_flags+=("$flag")
     if [[ $word == *=* ]]; then selection=${word#*=}; else selection=$words[i+1]; fi
+` + zshPlanSource + `    if (( invalid_source )); then invalid_selector=1; fi
     case "$route:$flag" in
       'task move:--parent'|'task '*:--id|'project '*:--id|'filter '*:--id|'label '*:--id|'reminder '*:--task)
         todoist_references+=("$flag" "$selection") ;;
@@ -2053,7 +2061,7 @@ for (( i=2; i<CURRENT; ++i )); do
         normalized=${normalized%"${normalized##*[![:space:]]}"}
         if [[ -z $normalized || ${normalized:l} == id: ]]; then invalid_selector=1; fi ;;
       'task move:--project'|'task move:--section'|'task move:--filter'|'task complete:--filter'|\
-      'agent '*:--plan|'agent '*:--instruction|*:--id)
+      *:--id)
         if [[ $selection != *[^[:space:]]* ]]; then invalid_selector=1; fi ;;
     esac
   elif (( ${switch_names[(Ie)$flag]} )); then
@@ -2199,6 +2207,9 @@ if [[ $route == view ]] && (( versioned && ! globals && position <= slot )); the
 # A positional selector already fills the corresponding option slot.
 # Keep the option in the parser so its values cannot become switches.
 local -a occupied
+if (( unresolved_args )) && [[ $route == agent || $route == 'agent '* || -z $route ]]; then
+  occupied+=(--dry-run -n --force -f)
+fi
 case $route in
   'agent apply'|'agent run'|'agent schedule print')
     if (( has_confirm )); then occupied+=(--force -f); fi
