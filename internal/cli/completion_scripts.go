@@ -1039,19 +1039,22 @@ fi
 # expanding paths. Logging starts before stdin is read, even in preview.
 local -i redirected_output=0 redirected_stdin=0 unknown_input=0 cli_writes=$explicit_count
 # Review reads interactively even in preview mode.
-local prefix_token
+local prefix_token script_shell
+local -i token_index=0 command_start=1
 for prefix_token in "${(@z)LBUFFER}"; do
+  (( ++token_index ))
   case $prefix_token in
-    '|'|'|&') redirected_stdin=1 ;;
-    '||'|'&&'|';'|'&') redirected_stdin=0 ;;
+    '|'|'|&') redirected_stdin=1 command_start=$(( token_index+1 )) ;;
+    '||'|'&&'|';'|'&') redirected_stdin=0 command_start=$(( token_index+1 )) ;;
   esac
 done
 local -a buffer_tokens=("${(@z)BUFFER}")
 local redirect_token redirect_target
-for (( i=1; i<=$#buffer_tokens; ++i )); do
+for (( i=command_start; i<=$#buffer_tokens; ++i )); do
   redirect_token=$buffer_tokens[i]
   redirect_target=$buffer_tokens[i+1]
   case $redirect_token in
+    '|'|'|&'|'||'|'&&'|';'|'&') break ;;
     '<'*|[0-9]'<'*)
       if [[ $redirect_token == '<'* || $redirect_token == '0<'* ]] && [[ $redirect_target != /dev/tty ]]; then
         redirected_stdin=1
@@ -1084,10 +1087,17 @@ for (( i=1; i<=$#buffer_tokens; ++i )); do
       # The shell opens truncating targets before dispatch. Only
       # recognize existing scripts at documented generation paths.
       if [[ -f $destination && $redirect_token != *'>>'* ]]; then
-        [[ $first_word == completion ]] || return 1
+        # Only the plain generation form emits a script on stdout.
+        [[ $words[2] == completion && $CURRENT == 3 && $#words == 3 && -z $script_shell ]] || return 1
+        case $redirect_token in
+          '>'|'1>'|'>|'|'1>|'|'>!'|'1>!') ;;
+          *) return 1 ;;
+        esac
         case $destination in
-          "$fpath[1]/_todoist"|"$HOME/.zfunc/_todoist"|"$HOME/.config/fish/completions/todoist.fish"|\
-          "$HOME/.local/share/todoist/completions/todoist.ps1"|/usr/local/etc/bash_completion.d/todoist) ;;
+          "$fpath[1]/_todoist"|"$HOME/.zfunc/_todoist") script_shell=zsh ;;
+          "$HOME/.config/fish/completions/todoist.fish") script_shell=fish ;;
+          "$HOME/.local/share/todoist/completions/todoist.ps1") script_shell=powershell ;;
+          /usr/local/etc/bash_completion.d/todoist) script_shell=bash ;;
           *) return 1 ;;
         esac
       fi
@@ -1459,6 +1469,11 @@ if (( blocked_write )) && { (( progress_file )) || [[ $route != agent && $route 
 if [[ -n $children ]]; then
   local -a choices eligible
   choices=(${=children})
+  if [[ -n $script_shell ]]; then
+    [[ $route == completion ]] || return 1
+    choices=("$script_shell")
+    if [[ $script_shell == powershell ]]; then choices+=(pwsh); fi
+  fi
   if (( blocked_write )); then
     # Keep read-only siblings available even when a write is ambiguous.
     if [[ $route == completion ]]; then
