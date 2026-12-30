@@ -699,7 +699,15 @@ func TestZshTabInsertion(t *testing.T) {
 		{"agent apply --force --plan plan.json --progr| &>foo", "agent apply --force --plan plan.json --progr &>foo"},
 		{"task list --pl| >out", "task list --plain  >out"},
 		{"task list --prof| >out", "task list --profile  >out"},
+		{"agent apply --force --plan ~/plan.json --dry| >~/'plan.json'", "agent apply --force --plan ~/plan.json --dry >~/'plan.json'"},
 		{"task add --pri| <d.txt >log", "task add --priority  <d.txt >log"},
+		{`task --profile work list --filter "$FILTER" --js`, `task --profile work list --filter "$FILTER" --json`},
+		{`--profile work task list --filter "$FILTER" --js`, `--profile work task list --filter "$FILTER" --json`},
+		{`task list --profile work --filter "$FILTER" --js`, `task list --profile work --filter "$FILTER" --json`},
+		{`completion zs| > "${fpath[1]}/_todoist"`, `completion zsh  > "${fpath[1]}/_todoist"`},
+		{`completion ba| > /usr/local/etc/bash_completion.d/todoist`, `completion bash  > /usr/local/etc/bash_completion.d/todoist`},
+		{`completion fi| > ~/.config/fish/completions/todoist.fish`, `completion fish  > ~/.config/fish/completions/todoist.fish`},
+		{`completion po| > ~/.local/share/todoist/completions/todoist.ps1`, `completion powershell  > ~/.local/share/todoist/completions/todoist.ps1`},
 		{"agent apply --force --plan - --dry| <plan.json >plan.json", "agent apply --force --plan - --dry <plan.json >plan.json"},
 		{"agent apply --force --plan plan.json --dry| 2>/dev/null", "agent apply --force --plan plan.json --dry-run  2>/dev/null"},
 		{"agent apply --force --plan plan.json --dry| >plan.json", "agent apply --force --plan plan.json --dry >plan.json"},
@@ -1076,6 +1084,8 @@ func TestZshReadOnlySiblings(t *testing.T) {
 
 func TestZshInlineConfigWrites(t *testing.T) {
 	queries := [][]string{
+		{"TODOIST_CONFIG=config.json todoist agent st| >config.json"},
+		{"TODOIST_CONFIG=config.json todoist agent status --he| >config.json"},
 		{"cd ~/.config/todoist && todoist completion unin| zsh --path config.json"},
 		{"TODOIST_CONFIG=demo/config.json todoist completion unin| zsh --path demo/credentials.json"},
 		{"todoist help && TODOIST_CONFIG=demo/config.json todoist completion unin| zsh --path demo/credentials.json"},

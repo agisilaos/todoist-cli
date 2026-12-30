@@ -747,36 +747,22 @@ if [[ ${(t)TODOIST_CONFIG} == *export* && -n $TODOIST_CONFIG ]]; then config_fil
 # Option arity is unknown until after shell expansion. Check every
 # word independently, including apparent values that can supply flags.
 local scalar_word='^"([^"$]|\$([a-zA-Z_][a-zA-Z_0-9]*|\{[a-zA-Z_][a-zA-Z_0-9]*\}))*"$'
-local read_action
+local -i quoted_scalar=0
 for (( i=2; i<=$#words; ++i )); do
   (( i != CURRENT )) || continue
   word=$words[i]
   if [[ $word == -*=* && ${word%%=*} != *[^a-zA-Z0-9-]* ]]; then word=${word#*=}; fi
   if [[ $word == "'"*"'" && ${word[2,-2]} != *"'"* ]]; then continue; fi
   if [[ $word == '"'*'"' && ${word[2,-2]} != *'"'* && $word != *'$'* && $word != *$'\x60'* ]]; then continue; fi
-  # A quoted parameter on an already typed read command can stay
-  # opaque. Never look up its contents or use it to choose the route.
-  if (( i > 2 && CURRENT > 2 )) && [[ $word != *$'\x60'* && $word != *'\'* && $word =~ $scalar_word ]]; then
-    case $words[2] in
-      today|upcoming|completed|activity|view) continue ;;
-    esac
-    if (( i > 3 && CURRENT > 3 )); then
-      read_action=$words[3]
-      case $read_action in
-        ls) read_action=list ;;
-        show) if [[ $words[2] == task || $words[2] == project ]]; then read_action=view; fi ;;
-      esac
-      case "$words[2] $read_action" in
-        'task list'|'task view'|'project list'|'project view'|'project collaborators'|'section list'|\
-        'label list'|'comment list'|'filter list'|'filter show'|'workspace list'|'reminder list'|\
-        'notification list'|'notification view') continue ;;
-      esac
-    fi
-  fi
   # Simple path prefixes are resolved explicitly in the path scan.
   case ${(Q)word} in
     '$PWD/'*|'${PWD}/'*|'$HOME/'*|'${HOME}/'*) word=${word#*/} ;;
   esac
+  # Defer quoted parameters until normal routing has consumed globals.
+  if [[ $word != *$'\x60'* && $word != *'\'* && $word =~ $scalar_word ]]; then
+    quoted_scalar=1
+    continue
+  fi
   # Outside quotes a backslash consumes exactly one character. Strip
   # pairs together so a doubled backslash leaves the next glob active.
   if [[ $word != *"'"* && $word != *'"'* ]]; then word=${word//\\?/}; fi
@@ -954,6 +940,9 @@ if [[ $first_word == completion || ( $editing_root == 1 &&
         $scanned_route == *' uninstall' || $scanned_route == *' install '* || $scanned_route == *' uninstall '* ) ) ]]; then
   shell_operation=1
 fi
+case $scanned_route in
+  'completion '[zfbp]*) shell_operation=0 ;;
+esac
 if (( shell_operation && ! editing_script_dir )) && [[ -n $explicit_script && ( -e $explicit_script || -L $explicit_script ) ]]; then
   # The editor cannot establish ownership of an arbitrary existing path.
   if (( editing_root )); then block_shell=1; else blocked_write=1; fi
@@ -1016,9 +1005,18 @@ for (( i=1; i<=$#buffer_tokens; ++i )); do
       # Shell truncation precedes even help and dry-run dispatch. Treat
       # the destination as an explicit write alongside CLI outputs.
       case $redirect_target in
+        '"${fpath[1]}/_todoist"')
+          [[ -n $fpath[1] ]] || return 1
+          destination="$fpath[1]/_todoist" ;;
+        '~/'*)
+          destination="$HOME/${(Q)redirect_target#*/}"
+          case $destination in
+            *'$'*|*$'\x60'*|*'*'*|*'?'*|*'['*|*'{'*|*'('*) return 1 ;;
+          esac ;;
         ''|*'$'*|*$'\x60'*|*'*'*|*'?'*|*'['*|*'{'*|*'('*|'~'*|'='*) return 1 ;;
+        *) destination=${(Q)redirect_target} ;;
       esac
-      write_paths+=("${(Q)redirect_target}")
+      write_paths+=("$destination")
       (( ++explicit_count ))
       plan_writes=1
       (( progress_file || ${global_targets[(Ie)--progress-jsonl]} )) || continue ;;
@@ -1056,6 +1054,7 @@ if (( plan_writes || agent_state )); then
       *'$'*|*$'\x60'*|*'*'*|*'?'*|*'['*|*'{'*|*'('*|*'<'*|'~'*|'='*) blocked_write=1 ;;
     esac
   done
+  if (( redirected_output && blocked_write )); then return 1; fi
   read_paths+=("$PWD/.todoist.json" "$config_file")
   local state_dir=${config_file:h:A}
   if (( agent_state )); then
@@ -1239,6 +1238,14 @@ for (( i=2; ; ++i )); do
   (( ++slot ))
 done
 
+if (( quoted_scalar )); then
+  case $route in
+    today|upcoming|completed|activity|view|'task list'|'task view'|'project list'|'project view'|\
+    'project collaborators'|'section list'|'label list'|'comment list'|'filter list'|'filter show'|\
+    'workspace list'|'reminder list'|'notification list'|'notification view') ;;
+    *) return 1 ;;
+  esac
+fi
 # The first delimiter belonged to the group. Its leaf still parses
 # flags up to a second delimiter. Include them in selector validation.
 if (( routed_boundary )) && [[ -z $children ]]; then
