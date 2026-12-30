@@ -647,7 +647,7 @@ local option_name
 local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0 plan_writes=0
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
-local -i command_words=0 editing_preview=0 preview=0 scanning_globals=1 editing_root=0
+local -i blocked_write=0 command_words=0 editing_preview=0 preview=0 scanning_globals=1 editing_root=0
 local scanned_route=''
 local skill_destination='' raw_destination=''
 local destination output_mode='' verbosity=''
@@ -782,7 +782,7 @@ for (( i=2; i<=$#words; ++i )); do
       --config) config_file=$destination ;;
       --path|-path) explicit_script=$destination; write_paths+=("$destination"); plan_writes=1 ;;
       --out|-out)
-        if [[ -e $destination || -L $destination ]]; then return 1; fi
+        if [[ -e $destination || -L $destination ]]; then blocked_write=1; fi
         write_paths+=("$destination"); plan_writes=1 ;;
       --plan|-plan|--policy|-policy) read_paths+=("$destination") ;;
       *) write_paths+=("$destination"); plan_writes=1 ;;
@@ -793,6 +793,7 @@ for (( i=2; i<=$#words; ++i )); do
       # Match delimiterPrecedesSubcommand. After a leaf the remainder
       # is literal, even for one-word commands such as add.
       (( scanning_globals )) || break
+      if (( editing_root )) && [[ ${(Q)words[i+1]} == -* ]]; then break; fi
       if (( ! editing_root )) && [[ -n $scanned_route && $scanned_route != help && -z ${subcommands[${scanned_route#help }]} ]]; then break; fi
       scanning_globals=0 ;;
     --dry-run|-n) if (( scanning_globals )); then preview=1; fi ;;
@@ -831,7 +832,7 @@ if [[ $first_word == completion || ( $editing_root == 1 &&
 fi
 if (( shell_operation )) && [[ -n $explicit_script && ( -e $explicit_script || -L $explicit_script ) ]]; then
   # The editor cannot establish ownership of an arbitrary existing path.
-  if (( editing_root )); then block_shell=1; else return 1; fi
+  if (( editing_root )); then block_shell=1; else blocked_write=1; fi
 fi
 if (( shell_operation )) && [[ -z $skill_destination ]]; then
   local data_home=${XDG_DATA_HOME:-$HOME/.local/share}
@@ -841,7 +842,7 @@ if (( shell_operation )) && [[ -z $skill_destination ]]; then
 fi
 # Include implicit CLI state next to the resolved configuration. No
 # configuration or credentials need to be loaded during completion.
-local -i agent_state=0 blocked_write=0
+local -i agent_state=0
 local operation=${scanned_route#* }
 operation=${operation%% *}
 if [[ $first_word == agent || $editing_root == 1 ]]; then
@@ -1131,6 +1132,10 @@ fi
 local -a operands shells=(bash zsh fish powershell pwsh)
 local operand_name=target
 if (( topic || help_flag )) && [[ -z $route ]]; then children+=' examples'; fi
+# A genuine help request exits before the command touches any files.
+if (( help_flag )) || { [[ ${PREFIX:l} == --he* && --help == "${PREFIX:l}"* ]] && (( ! ${later_switches[(I)--help]} )); }; then
+  blocked_write=0 block_shell=0
+fi
 if (( blocked_write )) && [[ $route != agent && $route != completion ]]; then return 1; fi
 if [[ -n $children ]]; then
   local -a choices eligible
@@ -2200,7 +2205,10 @@ for flag in "${valued[@]}"; do
             if [[ $plan_file -ef $destination ]]; then plan_exclusions+=("${(b)plan_file:t}" "*/${(b)plan_file:t}"); fi
           done
         done
-        if (( $#plan_exclusions )); then action='_path_files -F plan_exclusions'; fi
+        # Zsh can expand abbreviated directories after this check. Do
+        # not offer files until the directory can be inspected literally.
+        if [[ ! -d $plan_dir ]]; then action='_path_files -/'
+        elif (( $#plan_exclusions )); then action='_path_files -F plan_exclusions'; fi
       fi ;;
   esac
   specs+=("$repeatable$flag=:${flag#--}:$action")

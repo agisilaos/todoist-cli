@@ -100,7 +100,7 @@ zpty -r z log '*FINISHED*' || exit 1
 zpty -d z
 cat results
 `
-	for name, body := range map[string]string{"sampleFile": "", "sampleDirectory/last_plan.json": "", "setup": setup, "_todoist": zshCompletion, "queries.txt": input.String()} {
+	for name, body := range map[string]string{"README.md": "fixture", "sampleFile": "", "sampleDirectory/last_plan.json": "", "setup": setup, "_todoist": zshCompletion, "queries.txt": input.String()} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -738,6 +738,10 @@ func TestZshTabInsertion(t *testing.T) {
 		{"agent apply --config sampleDirectory/config.json --plan sampleF", "agent apply --config sampleDirectory/config.json --plan sampleFile"},
 		{"agent run --progress-jsonl events.json --plan sampleF", "agent run --progress-jsonl events.json --plan sampleFile"},
 		{"agent run --progress-jsonl sampleFile --plan sampleDirectory/link", "agent run --progress-jsonl sampleFile --plan sampleDirectory/link"},
+		{"agent apply --dry-run --progress-jsonl sampleDirectory/last_plan.json --plan sam/last_p", "agent apply --dry-run --progress-jsonl sampleDirectory/last_plan.json --plan sam/last_p"},
+		{"ad| -- --out README.md", "add  -- --out README.md"},
+		{"completion unin| zsh --path README.md", "completion unin zsh --path README.md"},
+		{"agent plan demo --out README.md --he", "agent plan demo --out README.md --help"},
 		{"task sho| 123 --sort due --include-children=false", "task sho 123 --sort due --include-children=false"},
 		{"task sho| 123 --sort due --include-children", "task show  123 --sort due --include-children"},
 		{"task add --priority 2 --nat| -- Buy milk", "task add --priority 2 --natural  -- Buy milk"},
