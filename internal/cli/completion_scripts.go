@@ -729,6 +729,10 @@ const zshSelectorExclusions = `case $leaf in
 esac
 `
 
+const zshFlagOnlyRoutes = `      today|completed|activity|review|schema|doctor|planner|'auth '*|'profile list'|'profile current'|'agent planner'|'agent examples'|'agent status'|'agent schedule print'|\
+      'task list'|'workspace list'|'notification list'|'filter list'|'filter add'|'settings '*|'stats '*|'section '*|'comment '*|'label '*|\
+      'project list'|'project add'|'project update'|'project archive'|'project unarchive'|'project delete'`
+
 const zshCompletion = `#compdef todoist
 # Resolve the command path before asking _arguments for matches. Each
 # command word occupies one positional slot even with interspersed globals.
@@ -745,7 +749,7 @@ local option_name
 local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0 plan_writes=0
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
-local -i has_instruction=0 plan_count=0 has_confirm=0 has_force=0 progress_file=0
+local -i has_instruction=0 plan_count=0 has_confirm=0 has_force=0 no_input=0 progress_file=0
 local -i editing_directory=0 editing_script_dir=0 blocked_write=0 command_words=0 editing_preview=0 preview=0 scanning_globals=1 editing_root=0
 local scanned_route='' selected_shell=''
 local -i editing_shell=0 editing_agent_group=0
@@ -879,6 +883,7 @@ for (( i=2; i<=$#words; ++i )); do
   case $word in
     --instruction|-instruction|--instruction=*|-instruction=*) has_instruction=1 ;;
     --confirm|-confirm|--confirm=*|-confirm=*) has_confirm=1 ;;
+    --no-input) if (( scanning_globals )); then no_input=1; fi ;;
     --force|-f) if (( scanning_globals )); then has_force=1; fi ;;
     --plan|-plan|--plan=*|-plan=*) (( ++plan_count )) ;;
   esac
@@ -1436,6 +1441,7 @@ local -i dry_run=${leading[(I)--dry-run]} local_write=0
 case $route in
   planner|'agent planner'|'agent plan'|'profile use'|'profile remove'|'auth login'|'auth logout'|'auth migrate'|'auth repair') local_write=1 ;;
 esac
+if (( has_force || no_input )); then block_review=1; fi
 # A genuine help request exits before the command touches any files.
 local -i editing_help=0
 if (( globals )) && [[ ${PREFIX:l} == --he* && --help == "${PREFIX:l}"* ]] && (( ! ${later_switches[(I)--help]} )); then editing_help=1; fi
@@ -2088,9 +2094,7 @@ for candidate in "${candidates[@]}" ''; do
 ` + zshSelectorExclusions + `  if (( (block_natural && ${active[(I)--natural]}) || (block_reference && ${candidate_flags[(I)--reference]}) )); then choices=(${choices:#$candidate}); continue; fi
   if (( count )); then
     case $leaf in
-      today|completed|activity|review|schema|doctor|planner|'auth '*|'profile list'|'profile current'|'agent planner'|'agent examples'|'agent status'|'agent schedule print'|\
-      'task list'|'workspace list'|'notification list'|'filter list'|'filter add'|'settings '*|'stats '*|'section '*|'comment '*|'label '*|\
-      'project list'|'project add'|'project update'|'project archive'|'project unarchive'|'project delete')
+` + zshFlagOnlyRoutes + `)
         choices=(${choices:#$candidate}); continue ;;
       'completion install'|'completion uninstall')
         target=${target#"${target%%[![:space:]]*}"}
@@ -2446,6 +2450,11 @@ case $route in
     fi ;;
 esac
 if (( block_strict )); then occupied+=(--strict); fi
+if (( position > slot )); then
+  case $route in
+` + zshFlagOnlyRoutes + `) invalid_selector=1 ;;
+  esac
+fi
 if (( position > slot )); then
   case $route in
     upcoming) occupied+=(--days) ;;
