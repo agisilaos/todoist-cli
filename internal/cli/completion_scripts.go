@@ -755,6 +755,9 @@ for (( i=2; i<=$#words; ++i )); do
   case ${(Q)word} in
     '$PWD/'*|'${PWD}/'*|'$HOME/'*|'${HOME}/'*) word=${word#*/} ;;
   esac
+  # Outside quotes a backslash consumes exactly one character. Strip
+  # pairs together so a doubled backslash leaves the next glob active.
+  if [[ $word != *"'"* && $word != *'"'* ]]; then word=${word//\\?/}; fi
   case $word in
     *'$'*|*$'\x60'*|*'*'*|*'?'*|*'['*|*'{'*|*'('*|*'<'*) return 1 ;;
   esac
