@@ -647,7 +647,7 @@ local option_name
 local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0 plan_writes=0
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
-local -i command_words=0 preview=0 scanning_globals=1 editing_root=0
+local -i command_words=0 editing_preview=0 preview=0 scanning_globals=1 editing_root=0
 local scanned_route=''
 local skill_destination='' raw_destination=''
 local destination output_mode='' verbosity=''
@@ -668,6 +668,9 @@ local explicit_script=''
 local input_path config_file=${TODOIST_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/todoist/config.json}
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
+  if (( i == CURRENT && scanning_globals )) && [[ ${word:l} == --dr* && --dry-run == "${word:l}"* ]]; then
+    editing_preview=1
+  fi
   # Record overrides before moving words across the cursor. A later
   # --help=false must never turn a suggested help request into a write.
   if (( i > CURRENT )); then
@@ -821,7 +824,7 @@ operation=${operation%% *}
 if [[ $first_word == agent || $editing_root == 1 ]]; then
   case $operation in
     plan) agent_state=1 ;;
-    run|apply) if (( ! preview )); then agent_state=2; fi ;;
+    run|apply) if (( ! preview && (!editing_preview || has_export) )); then agent_state=2; fi ;;
     status|examples|schedule|planner) ;;
     *) if [[ $first_word == agent && $preview == 0 ]]; then agent_state=2; fi ;;
   esac
@@ -847,6 +850,15 @@ if (( plan_writes || agent_state )); then
   done
   read_paths+=("$PWD/.todoist.json" "$config_file")
   local state_dir=${config_file:h:A}
+  # Review reserves these basenames even on case-sensitive volumes.
+  for destination in "${write_paths[@]}"; do
+    if [[ ${destination:t:l} == .todoist.json && ${destination:h} -ef $PWD ]]; then return 1; fi
+    if [[ ${destination:h:A} == "$state_dir" || ${destination:h} -ef $state_dir ]]; then
+      case ${destination:t:l} in
+        "${config_file:t:l}"|credentials.json|.credential-transaction.json|.credentials.lock|.todoist-config.lock|agent_policy.json|last_plan.json|agent_replay.json) return 1 ;;
+      esac
+    fi
+  done
   if (( agent_state )); then
     # Planning persists the last plan even without an export. Applying
     # actions can also write the replay journal.
@@ -864,6 +876,11 @@ fi
 for destination in "${write_paths[@]}"; do
   for input_path in "${read_paths[@]}"; do
     if [[ ${input_path:a} == "${destination:a}" || $input_path -ef $destination ]]; then return 1; fi
+    # Two future outputs cannot be compared by inode. Decline ambiguous
+    # spellings on macOS, where case-insensitive volumes are common.
+    if [[ $OSTYPE == darwin* && ! -e $input_path && ! -e $destination &&
+          ( ${input_path:a:l} == "${destination:a:l}" ||
+            ( ${input_path:t:l} == "${destination:t:l}" && ${input_path:h} -ef ${destination:h} ) ) ]]; then return 1; fi
   done
   read_paths+=("$destination")
 done
