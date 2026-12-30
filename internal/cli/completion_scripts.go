@@ -647,6 +647,7 @@ local option_name
 local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0 plan_writes=0
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
+local -i has_instruction=0 plan_count=0
 local -i blocked_write=0 command_words=0 editing_preview=0 preview=0 scanning_globals=1 editing_root=0
 local scanned_route=''
 local skill_destination='' raw_destination=''
@@ -748,6 +749,10 @@ for (( i=2; i<=$#words; ++i )); do
       -v|--verbose) if [[ $verbosity == quiet ]]; then return 1; fi; verbosity=verbose ;;
     esac
   fi
+  case $word in
+    --instruction|-instruction|--instruction=*|-instruction=*) has_instruction=1 ;;
+    --plan|-plan|--plan=*|-plan=*) (( ++plan_count )) ;;
+  esac
   # Collect paths in the argument scan so values that look like flags
   # and literal operands cannot create spurious collisions.
   destination=''
@@ -2213,6 +2218,10 @@ for flag in "${valued[@]}"; do
       # Review rejects existing files and agent exports can overwrite them.
       action='_path_files -/' ;;
     --plan)
+      if (( ${occupied[(I)--plan]} || has_instruction || plan_count > 1 )); then
+        specs+=("--plan=:plan:()")
+        continue
+      fi
       action='_files'
       if (( $#write_paths )) && [[ $words[CURRENT] == --plan=* || $words[CURRENT-1] == --plan ]]; then
         local -a plan_exclusions=()
