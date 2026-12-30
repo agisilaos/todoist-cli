@@ -699,7 +699,7 @@ local option_name
 local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0 plan_writes=0
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
-local -i unresolved_args=0 has_instruction=0 plan_count=0 has_confirm=0 has_force=0 progress_file=0
+local -i has_instruction=0 plan_count=0 has_confirm=0 has_force=0 progress_file=0
 local -i editing_directory=0 editing_script_dir=0 blocked_write=0 command_words=0 editing_preview=0 preview=0 scanning_globals=1 editing_root=0
 local scanned_route='' selected_shell=''
 local skill_destination='' raw_destination=''
@@ -743,17 +743,25 @@ local explicit_script='' resolved_plan=''
 local input_path config_file="$HOME/.config/todoist/config.json"
 if [[ ${(t)XDG_CONFIG_HOME} == *export* && -n $XDG_CONFIG_HOME ]]; then config_file="$XDG_CONFIG_HOME/todoist/config.json"; fi
 if [[ ${(t)TODOIST_CONFIG} == *export* && -n $TODOIST_CONFIG ]]; then config_file=$TODOIST_CONFIG; fi
+# Option arity is unknown until after shell expansion. Check every
+# word independently, including apparent values that can supply flags.
+for (( i=2; i<=$#words; ++i )); do
+  (( i != CURRENT )) || continue
+  word=$words[i]
+  if [[ $word == "'"*"'" && ${word[2,-2]} != *"'"* ]]; then continue; fi
+  if [[ $word == '"'*'"' && ${word[2,-2]} != *'"'* && $word != *'$'* && $word != *$'\x60'* ]]; then continue; fi
+  # Simple path prefixes are resolved explicitly in the path scan.
+  case ${(Q)word} in
+    '$PWD/'*|'${PWD}/'*|'$HOME/'*|'${HOME}/'*) word=${word#*/} ;;
+  esac
+  case $word in
+    *'$'*|*$'\x60'*|*'*'*|*'?'*|*'['*|*'{'*|*'('*|*'<'*) return 1 ;;
+  esac
+done
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
   if (( i == CURRENT && scanning_globals )) && [[ ${word:l} == --dr* && --dry-run == "${word:l}"* ]]; then
     editing_preview=1
-  fi
-  # An expansion can inject multiple arguments, including an export
-  # or a later false switch. Never expand it to predict a preview.
-  if (( i != CURRENT )); then
-    case $word in
-      *'$'*|*$'\x60'*|*'*'*|*'?'*|*'['*|*'{'*) unresolved_args=1 ;;
-    esac
   fi
   # Record overrides before moving words across the cursor. A later
   # --help=false must never turn a suggested help request into a write.
@@ -2207,9 +2215,6 @@ if [[ $route == view ]] && (( versioned && ! globals && position <= slot )); the
 # A positional selector already fills the corresponding option slot.
 # Keep the option in the parser so its values cannot become switches.
 local -a occupied
-if (( unresolved_args )) && [[ $route == agent || $route == 'agent '* || -z $route ]]; then
-  occupied+=(--dry-run -n --force -f)
-fi
 case $route in
   'agent apply'|'agent run'|'agent schedule print')
     if (( has_confirm )); then occupied+=(--force -f); fi
