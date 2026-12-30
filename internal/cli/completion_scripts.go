@@ -664,7 +664,7 @@ local -A int64_bounds=(bin 10000000000000000000000000000000000000000000000000000
 word=${(Q)words[CURRENT]}
 if [[ $word == - || ( $word == -- && ( $words[CURRENT] != -- || $CURRENT -lt $#words ) ) ]]; then return 1; fi
 local -a read_paths write_paths
-local input_path
+local input_path config_file=${TODOIST_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/todoist/config.json}
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
   # Record overrides before moving words across the cursor. A later
@@ -726,16 +726,22 @@ for (( i=2; i<=$#words; ++i )); do
   case $word in
     --progress-jsonl)
       if [[ ${(Q)words[i+1]} != -* ]]; then destination=${(Q)words[i+1]}; fi ;;
-    --plan|-plan|--policy|-policy|--config|--out|-out) destination=${(Q)words[i+1]} ;;
-    --plan=*|-plan=*|--policy=*|-policy=*|--config=*|--out=*|-out=*|--progress-jsonl=*) destination=${word#*=} ;;
+    --plan|-plan|--policy|-policy|--config|--out|-out|--path|-path) destination=${(Q)words[i+1]} ;;
+    --plan=*|-plan=*|--policy=*|-policy=*|--config=*|--out=*|-out=*|--path=*|-path=*|--progress-jsonl=*) destination=${word#*=} ;;
   esac
-  if [[ -n $destination && $destination != - ]]; then
+  if [[ $destination == - ]]; then
+    case ${word%%=*} in
+      --plan|-plan|--out|-out|--progress-jsonl) destination='' ;;
+    esac
+  fi
+  if [[ -n $destination ]]; then
     case $destination in
       '$PWD/'*|'${PWD}/'*) destination="$PWD/${destination#*/}" ;;
       '$HOME/'*|'${HOME}/'*|'~/'*) destination="$HOME/${destination#*/}" ;;
     esac
     case ${word%%=*} in
-      --plan|-plan|--policy|-policy|--config) read_paths+=("$destination") ;;
+      --config) config_file=$destination ;;
+      --plan|-plan|--policy|-policy) read_paths+=("$destination") ;;
       *) write_paths+=("$destination"); plan_writes=1 ;;
     esac
   fi
@@ -778,6 +784,15 @@ for (( i=2; i<=$#words; ++i )); do
        (( ++command_words )) ;;
   esac
 done
+# Include implicit CLI state next to the resolved configuration. No
+# configuration or credentials need to be loaded during completion.
+if (( plan_writes )); then
+  read_paths+=("$PWD/.todoist.json" "$config_file")
+  local state_dir=${config_file:A:h}
+  for word in credentials.json agent_policy.json agent_replay.json last_plan.json; do
+    read_paths+=("$state_dir/$word")
+  done
+fi
 # Each write must be distinct from all inputs and earlier writes.
 for destination in "${write_paths[@]}"; do
   for input_path in "${read_paths[@]}"; do
