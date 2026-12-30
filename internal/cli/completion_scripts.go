@@ -976,6 +976,7 @@ if (( plan_writes || agent_state )); then
 fi
 # Each write must be distinct from all inputs and earlier writes.
 for destination in "${write_paths[@]}"; do
+  if [[ -L $destination ]]; then blocked_write=1; fi
   for input_path in "${read_paths[@]}"; do
     if [[ ${input_path:a} == "${destination:a}" || $input_path -ef $destination ||
           ( ${input_path:t} == "${destination:t}" && ${input_path:h} -ef ${destination:h} ) ]]; then blocked_write=1; fi
@@ -2184,9 +2185,9 @@ if (( ! following_count && $#operands && (! blocked_operand || help_flag || topi
   specs+=("${slot}:${operand_name}:($operands[*])")
 fi
 if [[ $route == 'task add' ]] && (( literal_tail )); then task_text+="${task_text:+ }${(j: :)literal_words}"; fi
-if (( literal_tail && position == slot )) && [[ -z $children ]]; then
-  operand=$literal_operand
-  (( ++position ))
+if (( literal_tail )) && [[ -z $children ]]; then
+  if (( position == slot )); then operand=$literal_operand; fi
+  (( position+=$#literal_words ))
 fi
 if [[ $route == view ]] && (( versioned && ! globals && position <= slot )); then switches=(); fi
 # A positional selector already fills the corresponding option slot.
@@ -2195,9 +2196,9 @@ local -a occupied
 case $route in
   'agent apply'|'agent run'|'agent schedule print')
     if (( has_confirm )); then occupied+=(--force -f); fi
-    if (( has_force )); then occupied+=(--confirm); fi ;;
+    if (( has_force || ${selected_flags[(I)--force]} )); then occupied+=(--confirm); fi ;;
   'project move'|'reminder delete'|'notification read')
-    if (( position > slot+1 || (literal_tail && $#literal_words > 1) )); then invalid_selector=1; fi
+    if (( position > slot+1 )); then invalid_selector=1; fi
     if (( position > slot )); then
       normalized=${operand#"${operand%%[![:space:]]*}"}
       normalized=${normalized%"${normalized##*[![:space:]]}"}

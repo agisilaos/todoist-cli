@@ -42,6 +42,9 @@ func runZshEditor(t *testing.T, queries [][]string, insert, foldCase bool, press
 	if err := os.Symlink("../../../README.md", filepath.Join(dir, "xdg/bash-completion/completions/todoist")); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Symlink("../README.md", filepath.Join(dir, "xdg", "last_plan.json")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink("sampleDirectory", filepath.Join(dir, "dirAlias")); err != nil {
 		t.Fatal(err)
 	}
@@ -805,6 +808,14 @@ func TestZshTabInsertion(t *testing.T) {
 		{"notification read 1 2 --ye", "notification read 1 2 --ye"},
 		{"project move 'Side Projects' --to-personal --ye", "project move 'Side Projects' --to-personal --yes"},
 		{"reminder delete --id id:123 --ye", "reminder delete --id id:123 --yes"},
+		{"--config xdg/config.json agent pla| demo", "--config xdg/config.json agent pla demo"},
+		{"agent -- schedule print --plan demo --weekly 'sat 09:00' --force --confir", "agent -- schedule print --plan demo --weekly 'sat 09:00' --force --confir"},
+		{"agent schedule -- print --force=true --confir", "agent schedule -- print --force=true --confir"},
+		{"reminder delete 1 --ye| -- 2", "reminder delete 1 --ye -- 2"},
+		{"project move 1 --ye| -- 2", "project move 1 --ye -- 2"},
+		{"notification read 1 --ye| -- 2", "notification read 1 --ye -- 2"},
+		{"agent schedule -- print --force=false --confir", "agent schedule -- print --force=false --confirm"},
+		{"reminder delete --ye| -- 2", "reminder delete --yes  -- 2"},
 		{"task sho| 123 --sort due --include-children=false", "task sho 123 --sort due --include-children=false"},
 		{"task sho| 123 --sort due --include-children", "task show  123 --sort due --include-children"},
 		{"task add --priority 2 --nat| -- Buy milk", "task add --priority 2 --natural  -- Buy milk"},
