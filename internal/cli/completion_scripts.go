@@ -550,6 +550,27 @@ _todoist() {
 complete -F _todoist todoist
 `
 
+const zshDecodeResource = `  local rest=${url%%[?#]*} host='' scheme='' resource='' hex='' byte=''
+  if [[ $rest == *://* ]]; then
+    scheme=${rest%%://*}
+    rest=${rest#*:}
+  fi
+  host=${rest#//}
+  host=${host%%/*}
+  rest=${rest#"//$host"}
+  host=${host##*@}
+  while [[ $rest == *%* ]]; do
+    resource+=${rest%%[%]*}
+    rest=${rest#*%}
+    hex=${rest[1,2]}
+    if [[ $hex != [[:xdigit:]][[:xdigit:]] || $hex == 00 ]]; then rest=''; resource=''; break; fi
+    printf -v byte '%b' "\\x$hex"
+    resource+=$byte
+    rest=${rest[3,-1]}
+  done
+  resource+=$rest
+`
+
 const zshSelectorExclusions = `case $leaf in
   'task add'|'task update')
     # Match quickAddTokenKind without evaluating task text.
@@ -1332,11 +1353,30 @@ for candidate in "${candidates[@]}" ''; do
           continue 2
         fi
       fi
-      if [[ $leaf == 'task add' && $flag == --parent && $selection != *://* ]]; then
+      if [[ ( $leaf == 'task add' || $leaf == 'task move' ) && $flag == --parent ]]; then
         normalized=${selection#"${selection%%[![:space:]]*}"}
         normalized=${normalized#[iI][dD]:}
         normalized=${normalized#"${normalized%%[![:space:]]*}"}
         normalized=${normalized%"${normalized##*[![:space:]]}"}
+        if [[ $normalized == *://* ]]; then
+          local url=$normalized
+` + zshDecodeResource + `          local parent_host=${host#www.}
+          local parent_domain='^app[.]todoist[.]com(:[0-9]*)?$'
+          local parent_path='^/+app/([^/]+)/([^/]+)'
+          if [[ ( ${scheme:l} == http || ${scheme:l} == https ) && ${parent_host:l} =~ $parent_domain && $resource =~ $parent_path ]]; then
+            local entity_kind=${match[1]:l} segment=$match[2]
+            entity_kind=${entity_kind#"${entity_kind%%[![:space:]]*}"}
+            entity_kind=${entity_kind%"${entity_kind##*[![:space:]]}"}
+            segment=${segment#"${segment%%[![:space:]]*}"}
+            segment=${segment%"${segment##*[![:space:]]}"}
+            if [[ -n $segment ]]; then
+              case $entity_kind in
+                project|label|filter) choices=(${choices:#$candidate}); continue 2 ;;
+                task) normalized=$segment; if [[ $segment != *- ]]; then normalized=${segment##*-}; fi ;;
+              esac
+            fi
+          fi
+        fi
         if [[ -z $normalized || $normalized == *[[:space:][:cntrl:]]* ]]; then choices=(${choices:#$candidate}); continue 2; fi
       fi
       if [[ $leaf == 'agent schedule print' && $flag == --weekly ]]; then
@@ -1593,7 +1633,7 @@ fi
 if (( ! local_help )) && [[ -z $children ]]; then switches=(); valued=(); fi
 task_text=''
 block_natural=0 block_reference=0 use_natural=0 has_reference=0
-local -a required switch_names
+local -a required switch_names operand_flags
 blank_selectors=()
 local operand=''
 for flag in "${switches[@]}"; do switch_names+=("${flag%%[=\[]*}"); done
@@ -1617,8 +1657,16 @@ for (( i=2; i<CURRENT; ++i )); do
       words[i]=$word
     fi
   fi
-  if [[ $route == 'completion install' || $route == 'completion uninstall' ]]; then
-    if [[ $word == --path= ]] || { [[ $word == --path ]] && (( i+1 < CURRENT )) && [[ -z $words[i+1] ]]; }; then return 1; fi
+  if (( $#operands )) && [[ $word == --path || $word == --path=* || $word == --scope || $word == --scope=* ]]; then
+    flag=${word%%=*}
+    if (( ! ${valued[(Ie)$flag]} || ${operand_flags[(Ie)$flag]} )); then return 1; fi
+    operand_flags+=("$flag")
+    if [[ $word == *=* ]]; then selection=${word#*=}
+    elif (( i+1 < CURRENT )); then selection=$words[i+1]
+    else selection=; fi
+    if [[ $word == *=* ]] || (( i+1 < CURRENT )); then
+      if [[ -z $selection || ( $flag == --scope && $selection != local && $selection != global ) ]]; then return 1; fi
+    fi
   fi
   # Empty selectors still occupy their flag. PlanList only trims filter
   # and preset, while taskList checks direct selector values verbatim.
@@ -1746,9 +1794,23 @@ if (( $#operands && blocked_operand && ! help_flag && ! topic )); then
   valued=()
   if (( ! globals && local_help )); then switches=(--help -h); fi
 fi
-if [[ $route == 'completion install' || $route == 'completion uninstall' ]]; then
+if (( $#operands && ! help_flag && ! topic )); then
+  (( ! missing_value )) || return 1
   for (( i=1; i<=$#tail_flags; ++i )); do
-    if [[ $tail_flags[i] == --path && -z $tail_values[i] ]]; then return 1; fi
+    flag=$tail_flags[i]
+    selection=$tail_values[i]
+    if (( ${valued[(Ie)$flag]} )); then
+      if (( ${operand_flags[(Ie)$flag]} )) || [[ -z $selection ]]; then return 1; fi
+      if [[ $flag == --scope && $selection != local && $selection != global ]]; then return 1; fi
+      operand_flags+=("$flag")
+    elif (( ${switch_names[(Ie)$flag]} )); then
+      case $selection in
+        true|True|TRUE|1|t|T|false|False|FALSE|0|f|F) ;;
+        *) return 1 ;;
+      esac
+    else
+      return 1
+    fi
   done
 fi
 if (( ! following_count && $#operands && (! blocked_operand || help_flag || topic) )); then
@@ -1788,26 +1850,7 @@ if (( check_view )) || [[ $route == view && $position -gt $slot ]]; then
     local fragment=${url#*[#]}
     if [[ ${fragment//[%][[:xdigit:]][[:xdigit:]]/} == *%* ]]; then url=''; fi
   fi
-  local rest=${url%%[?#]*} host scheme='' resource='' hex byte
-  if [[ $rest == *://* ]]; then
-    scheme=${rest%%://*}
-    rest=${rest#*:}
-  fi
-  host=${rest#//}
-  host=${host%%/*}
-  rest=${rest#"//$host"}
-  host=${host##*@}
-  while [[ $rest == *%* ]]; do
-    resource+=${rest%%[%]*}
-    rest=${rest#*%}
-    hex=${rest[1,2]}
-    if [[ $hex != [[:xdigit:]][[:xdigit:]] || $hex == 00 ]]; then rest=''; resource=''; break; fi
-    printf -v byte '%b' "\\x$hex"
-    resource+=$byte
-    rest=${rest[3,-1]}
-  done
-  resource+=$rest
-  local todoist_host='^(www[.])?app[.]todoist[.]com(:[0-9]*)?$'
+` + zshDecodeResource + `  local todoist_host='^(www[.])?app[.]todoist[.]com(:[0-9]*)?$'
   # Entity parsing strips the literal www. prefix before lowercasing.
   local entity_host=${host#www.}
   local entity_domain='^app[.]todoist[.]com(:[0-9]*)?$'
