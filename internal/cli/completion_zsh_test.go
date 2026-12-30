@@ -64,6 +64,7 @@ compdef _todoist todoist
 unsetopt AUTO_LIST
 typeset -ar references=(important data)
 opts=(--out README.md)
+FILTER=today
 if [[ $LOCAL_XDG == true ]]; then XDG_CONFIG_HOME=$PWD/custom; fi
 if [[ $FOLD_CASE == true ]]; then zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'; fi
 compadd() {
@@ -839,6 +840,10 @@ func TestZshTabInsertion(t *testing.T) {
 		{`task list --filter=\(today\) --js`, `task list --filter=\(today\) --json`},
 		{`agent run --instruction Buy\\? --dry`, `agent run --instruction Buy\\? --dry`},
 		{`agent run --instruction Buy\? --dry`, `agent run --instruction Buy\? --dry-run`},
+		{`task list --filter "$FILTER" --js`, `task list --filter "$FILTER" --json`},
+		{`task list --filter="${FILTER}" --js`, `task list --filter="${FILTER}" --json`},
+		{`task list --filter "${opts[@]}" --js`, `task list --filter "${opts[@]}" --js`},
+		{`agent run --force --plan valid.json "$FILTER" --dry`, `agent run --force --plan valid.json "$FILTER" --dry`},
 		{`add "Call Bob (urgent)" --pri`, `add "Call Bob (urgent)" --priority`},
 		{`agent run --force --instruction "${opts[@]}" --dry`, `agent run --force --instruction "${opts[@]}" --dry`},
 		{`--dry| agent run --force --instruction "${opts[@]}"`, `--dry agent run --force --instruction "${opts[@]}"`},

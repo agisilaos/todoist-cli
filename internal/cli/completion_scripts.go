@@ -745,12 +745,27 @@ if [[ ${(t)XDG_CONFIG_HOME} == *export* && -n $XDG_CONFIG_HOME ]]; then config_f
 if [[ ${(t)TODOIST_CONFIG} == *export* && -n $TODOIST_CONFIG ]]; then config_file=$TODOIST_CONFIG; fi
 # Option arity is unknown until after shell expansion. Check every
 # word independently, including apparent values that can supply flags.
+local scalar_word='^"\$([a-zA-Z_][a-zA-Z_0-9]*|\{[a-zA-Z_][a-zA-Z_0-9]*\})"$'
 for (( i=2; i<=$#words; ++i )); do
   (( i != CURRENT )) || continue
   word=$words[i]
   if [[ $word == -*=* && ${word%%=*} != *[^a-zA-Z0-9-]* ]]; then word=${word#*=}; fi
   if [[ $word == "'"*"'" && ${word[2,-2]} != *"'"* ]]; then continue; fi
   if [[ $word == '"'*'"' && ${word[2,-2]} != *'"'* && $word != *'$'* && $word != *$'\x60'* ]]; then continue; fi
+  # A quoted parameter on an already typed read command can stay
+  # opaque. Never look up its contents or use it to choose the route.
+  if (( i > 2 && CURRENT > 2 )) && [[ $word =~ $scalar_word ]]; then
+    case $words[2] in
+      today|upcoming|completed|activity|view) continue ;;
+    esac
+    if (( i > 3 && CURRENT > 3 )); then
+      case "$words[2] $words[3]" in
+        'task list'|'task view'|'project list'|'project view'|'project collaborators'|'section list'|\
+        'label list'|'comment list'|'filter list'|'filter show'|'workspace list'|'reminder list'|\
+        'notification list'|'notification view') continue ;;
+      esac
+    fi
+  fi
   # Simple path prefixes are resolved explicitly in the path scan.
   case ${(Q)word} in
     '$PWD/'*|'${PWD}/'*|'$HOME/'*|'${HOME}/'*) word=${word#*/} ;;
