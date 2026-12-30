@@ -1336,13 +1336,22 @@ for candidate in "${candidates[@]}" ''; do
   task_text=''
   block_natural=0 block_reference=0
   block_strict=0 need_strict=0
-  if [[ $leaf == 'task add' || $leaf == 'inbox add' || $leaf == add ]] && (( count )); then
+  local -a references=()
+  if (( count )); then
     if (( literal_tail && consumed <= before_count )); then
       if (( consumed < before_count )); then task_text="${(j: :)tail_args[consumed+1,before_count]} "; fi
       task_text+="${(j: :)literal_words}"
     else
       task_text="${(j: :)tail_args[consumed+1,-1]}"
     fi
+  fi
+  if (( count )); then
+    case $leaf in
+      'task add'|'task list') ;;
+      'task '*|'reminder list'|'reminder add'|'project '*|'filter '*)
+        references+=(positional "$task_text")
+        task_text='' ;;
+    esac
   fi
   if [[ $leaf == 'task add' && $target == - ]] && (( count == 1 )); then stdin_fields=1; fi
   for flag in "${switches[@]}"; do accepted+=("${flag%%[=\[]*}"); done
@@ -1387,40 +1396,10 @@ for candidate in "${candidates[@]}" ''; do
         continue 2
       fi
       if [[ ( ( $leaf == 'task add' || $leaf == 'task move' ) && $flag == --parent ) ||
+            ( $leaf == 'reminder '* && $flag == --task ) ||
             ( $flag == --id && $leaf != 'task list' &&
               ( $leaf == 'task '* || $leaf == 'project '* || $leaf == 'label '* || $leaf == 'filter '* ) ) ]]; then
-        local expected_entity=${leaf%% *}
-        normalized=${selection#"${selection%%[![:space:]]*}"}
-        normalized=${normalized#[iI][dD]:}
-        normalized=${normalized#"${normalized%%[![:space:]]*}"}
-        normalized=${normalized%"${normalized##*[![:space:]]}"}
-        if [[ $normalized == *://* ]]; then
-          local url=$normalized
-` + zshDecodeResource + `          local entity_url_host=${host#www.}
-          local entity_url_domain='^app[.]todoist[.]com(:[0-9]*)?$'
-          local entity_url_path='^/+app/([^/]+)/([^/]+)'
-          if [[ ( ${scheme:l} == http || ${scheme:l} == https ) && ${entity_url_host:l} =~ $entity_url_domain && $resource =~ $entity_url_path ]]; then
-            local entity_kind=${match[1]:l} segment=$match[2]
-            entity_kind=${entity_kind#"${entity_kind%%[![:space:]]*}"}
-            entity_kind=${entity_kind%"${entity_kind##*[![:space:]]}"}
-            segment=${segment#"${segment%%[![:space:]]*}"}
-            segment=${segment%"${segment##*[![:space:]]}"}
-            if [[ -n $segment ]]; then
-              case $entity_kind in
-                project|label|filter|task)
-                  if [[ $entity_kind != "$expected_entity" ]]; then choices=(${choices:#$candidate}); continue 2; fi
-                  normalized=$segment
-                  if [[ $segment != *- ]]; then normalized=${segment##*-}; fi ;;
-              esac
-            fi
-          fi
-        fi
-        if [[ -z $normalized || ( $normalized == *[[:space:][:cntrl:]]* &&
-              ( $flag == --parent || $leaf == 'task view' || $leaf == 'task update' ||
-                $leaf == 'task complete' || $leaf == 'task move' || $leaf == 'task reschedule' ) ) ]]; then
-          choices=(${choices:#$candidate})
-          continue 2
-        fi
+        references+=("$flag" "$selection")
       fi
       if [[ $leaf == 'agent schedule print' && $flag == --weekly ]]; then
         weekly_parts=(${=selection:l})
@@ -1561,6 +1540,42 @@ for candidate in "${candidates[@]}" ''; do
       esac
     fi
     active+=("$flag")
+  done
+  # Names may span several words. Only explicit editing IDs disallow spaces.
+  for flag selection in "${references[@]}"; do
+    local expected_entity=${leaf%% *}
+    if [[ $expected_entity == reminder ]]; then expected_entity=task; fi
+    normalized=${selection#"${selection%%[![:space:]]*}"}
+    normalized=${normalized#[iI][dD]:}
+    normalized=${normalized#"${normalized%%[![:space:]]*}"}
+    normalized=${normalized%"${normalized##*[![:space:]]}"}
+    if [[ $normalized == *://* ]]; then
+      local url=$normalized
+` + zshDecodeResource + `          local entity_url_host=${host#www.}
+      local entity_url_domain='^app[.]todoist[.]com(:[0-9]*)?$'
+      local entity_url_path='^/+app/([^/]+)/([^/]+)'
+      if [[ ( ${scheme:l} == http || ${scheme:l} == https ) && ${entity_url_host:l} =~ $entity_url_domain && $resource =~ $entity_url_path ]]; then
+        local entity_kind=${match[1]:l} segment=$match[2]
+        entity_kind=${entity_kind#"${entity_kind%%[![:space:]]*}"}
+        entity_kind=${entity_kind%"${entity_kind##*[![:space:]]}"}
+        segment=${segment#"${segment%%[![:space:]]*}"}
+        segment=${segment%"${segment##*[![:space:]]}"}
+        if [[ -n $segment ]]; then
+          case $entity_kind in
+            project|label|filter|task)
+              if [[ $entity_kind != "$expected_entity" ]]; then choices=(${choices:#$candidate}); continue 2; fi
+              normalized=$segment
+              if [[ $segment != *- ]]; then normalized=${segment##*-}; fi ;;
+          esac
+        fi
+      fi
+    fi
+    if [[ -z $normalized || ( $flag != positional && $normalized == *[[:space:][:cntrl:]]* &&
+          ( $flag == --parent || $leaf == 'task view' || $leaf == 'task update' ||
+            $leaf == 'task complete' || $leaf == 'task move' || $leaf == 'task reschedule' ) ) ]]; then
+      choices=(${choices:#$candidate})
+      continue 2
+    fi
   done
   if [[ $leaf == add ]] && (( (block_strict && ${active[(I)--strict]}) ||
       ((need_strict || (${active[(I)--section]} && ! ${blank_selectors[(I)--section]})) && ! ${active[(I)--strict]}) )); then
