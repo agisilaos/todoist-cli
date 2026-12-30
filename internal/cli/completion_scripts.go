@@ -557,7 +557,6 @@ const zshSelectorExclusions = `case $leaf in
       if (( ! ${blank_selectors[(Ie)$flag]} )); then groups+=("--to-personal $flag"); fi
     done ;;
   'task list')
-    if (( ! ${blank_selectors[(I)--filter]} && ! ${blank_selectors[(I)--preset]} )); then groups+=('--preset --filter'); fi
     for flag in --project --section --parent --label --id; do
       if (( ${blank_selectors[(Ie)$flag]} )); then continue; fi
       if (( ! ${blank_selectors[(I)--preset]} )); then groups+=("--preset $flag"); fi
@@ -775,7 +774,7 @@ done
 # Skip values belonging to global options and local write operations.
 local following=''
 local -a tail_args tail_flags tail_values before_flags
-local -i before_count=0 first_local=-1 second_boundary=-1
+local -i before_count=0 first_local=-1 second_boundary=-1 missing_value=0
 local -i following_count=0
 local -i trailing_boundary=0 literal_tail=0
 local -i trailing_globals=$globals
@@ -807,8 +806,11 @@ for (( i=CURRENT+1; i<=$#words; ++i )); do
   # Retain command-local names for validating a partially typed route.
   flag=${word%%=*}
   if (( trailing_globals )); then
-    case $flag in
-      --profile|--config|--base-url|--timeout|--progress-jsonl|--task-output-version|--help|-h|--version|--quiet|-q|--quiet-json|--verbose|-v|--accessible|--json|--plain|--ndjson|--no-color|--fuzzy|--no-fuzzy|--no-input|--force|-f|--dry-run|-n|--ids-only) flag='' ;;
+    case $word in
+      --profile|--config|--base-url|--timeout|--task-output-version)
+        (( i < $#words )) || return 1
+        flag='' ;;
+      --profile=*|--config=*|--base-url=*|--timeout=*|--task-output-version=*|--progress-jsonl|--progress-jsonl=*|--help|-h|--help=*|-h=*|--version|--quiet|-q|--quiet-json|--verbose|-v|--accessible|--json|--plain|--ndjson|--no-color|--fuzzy|--no-fuzzy|--no-input|--force|-f|--dry-run|-n|--ids-only) flag='' ;;
     esac
   fi
   if [[ -n $flag ]]; then
@@ -816,7 +818,9 @@ for (( i=CURRENT+1; i<=$#words; ++i )); do
     if (( first_local < 0 )); then first_local=$following_count; fi
     tail_flags+=("$flag")
     if [[ $word == *=* ]]; then tail_values+=("${word#*=}")
-    elif (( ${value_names[(Ie)${flag#--}]} )); then tail_values+=("${(Q)words[i+1]}")
+    elif (( ${value_names[(Ie)${flag#--}]} )); then
+      if (( i == $#words )); then missing_value=$#tail_flags; fi
+      tail_values+=("${(Q)words[i+1]}")
     else tail_values+=(true); fi
   fi
   option_name=${word#-}
@@ -1032,6 +1036,10 @@ for candidate in "${candidates[@]}" ''; do
       candidate_flags=("${before_flags[@]}")
       (( count=before_count-consumed+$#words-literal_tail+1 ))
       if (( consumed == before_count )); then target=${(Q)words[literal_tail]}; fi
+    fi
+    if (( missing_value && missing_value <= $#candidate_flags )); then
+      choices=(${choices:#$candidate})
+      continue
     fi
     case $leaf in
       'task show'|'project show') leaf="${leaf% *} view" ;;
@@ -1520,6 +1528,8 @@ for (( i=1; i<=$#specs; ++i )); do
     specs[i]=${specs[i]/=/}
   fi
   exclude=()
+  # A filter may override a preset, but a preset cannot override a filter.
+  if [[ $route == 'task list' && $flag == --filter ]] && (( ! ${blank_selectors[(I)--filter]} )); then exclude+=(--preset); fi
   for group in "${groups[@]}"; do
     if [[ " $group " == *" $flag "* ]]; then exclude+=(${=group}); fi
   done
