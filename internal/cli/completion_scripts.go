@@ -663,35 +663,8 @@ local -A int64_bounds=(bin 10000000000000000000000000000000000000000000000000000
 # quoted delimiters and delimiters with literal arguments to their right.
 word=${(Q)words[CURRENT]}
 if [[ $word == - || ( $word == -- && ( $words[CURRENT] != -- || $CURRENT -lt $#words ) ) ]]; then return 1; fi
-# A plan may alias a write destination through a symlink. Compare
-# literal paths and existing files without evaluating shell expressions.
-local -a plan_paths write_paths
-local plan_path
-for (( i=2; i<=$#words; ++i )); do
-  word=${(Q)words[i]}
-  case $word in
-    --progress-jsonl)
-      destination=${(Q)words[i+1]}
-      if [[ $destination == -* ]]; then continue; fi ;;
-    --plan|-plan|--out|-out) destination=${(Q)words[i+1]} ;;
-    --plan=*|-plan=*|--out=*|-out=*|--progress-jsonl=*) destination=${word#*=} ;;
-    *) continue ;;
-  esac
-  if [[ -z $destination || $destination == - ]]; then continue; fi
-  case $destination in
-    '$PWD/'*|'${PWD}/'*) destination="$PWD/${destination#*/}" ;;
-    '$HOME/'*|'${HOME}/'*|'~/'*) destination="$HOME/${destination#*/}" ;;
-  esac
-  case ${word%%=*} in
-    --plan|-plan) plan_paths+=("$destination") ;;
-    *) write_paths+=("$destination"); plan_writes=1 ;;
-  esac
-done
-for plan_path in "${plan_paths[@]}"; do
-  for destination in "${write_paths[@]}"; do
-    if [[ ${plan_path:a} == "${destination:a}" || $plan_path -ef $destination ]]; then return 1; fi
-  done
-done
+local -a read_paths write_paths
+local input_path
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
   # Record overrides before moving words across the cursor. A later
@@ -747,6 +720,25 @@ for (( i=2; i<=$#words; ++i )); do
       -v|--verbose) if [[ $verbosity == quiet ]]; then return 1; fi; verbosity=verbose ;;
     esac
   fi
+  # Collect paths in the argument scan so values that look like flags
+  # and literal operands cannot create spurious collisions.
+  destination=''
+  case $word in
+    --progress-jsonl)
+      if [[ ${(Q)words[i+1]} != -* ]]; then destination=${(Q)words[i+1]}; fi ;;
+    --plan|-plan|--policy|-policy|--config|--out|-out) destination=${(Q)words[i+1]} ;;
+    --plan=*|-plan=*|--policy=*|-policy=*|--config=*|--out=*|-out=*|--progress-jsonl=*) destination=${word#*=} ;;
+  esac
+  if [[ -n $destination && $destination != - ]]; then
+    case $destination in
+      '$PWD/'*|'${PWD}/'*) destination="$PWD/${destination#*/}" ;;
+      '$HOME/'*|'${HOME}/'*|'~/'*) destination="$HOME/${destination#*/}" ;;
+    esac
+    case ${word%%=*} in
+      --plan|-plan|--policy|-policy|--config) read_paths+=("$destination") ;;
+      *) write_paths+=("$destination"); plan_writes=1 ;;
+    esac
+  fi
   case $word in
     --)
       # The only nested subgroup still takes a command after word two.
@@ -785,6 +777,13 @@ for (( i=2; i<=$#words; ++i )); do
     *) if (( command_words <= 2 )); then scanned_route="${scanned_route:+$scanned_route }$word"; fi
        (( ++command_words )) ;;
   esac
+done
+# Each write must be distinct from all inputs and earlier writes.
+for destination in "${write_paths[@]}"; do
+  for input_path in "${read_paths[@]}"; do
+    if [[ ${input_path:a} == "${destination:a}" || $input_path -ef $destination ]]; then return 1; fi
+  done
+  read_paths+=("$destination")
 done
 if (( CURRENT > 1 )); then
   local -i start=$CURRENT stop=$CURRENT
@@ -1111,9 +1110,11 @@ else
 fi
 
 if (( globals )); then
+  local config_action='_files'
+  if (( plan_writes )); then config_action='_path_files -/'; fi
   specs+=(--help -h --version --quiet -q --quiet-json --verbose -v --accessible
           --json --plain --ndjson --no-color --fuzzy --no-fuzzy
-          '--timeout=:timeout:' '--config=:configuration:_files' '--profile=:profile:'
+          '--timeout=:timeout:' "--config=:configuration:$config_action" '--profile=:profile:'
           '--base-url=:URL:' '--progress-jsonl=::progress log:_path_files -/')
   [[ $route == review ]] || specs+=(--no-input)
   case $route in
