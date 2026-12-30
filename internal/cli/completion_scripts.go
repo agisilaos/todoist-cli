@@ -833,7 +833,7 @@ done
 # Mid-line edits must respect modes to the right of the cursor too.
 # Skip values belonging to global options and local write operations.
 local following=''
-local -a tail_args tail_flags tail_values before_flags
+local -a tail_args tail_flags tail_values before_flags literal_words
 local -i before_count=0 first_local=-1 second_boundary=-1 missing_value=0
 local -i following_count=0
 local -i trailing_boundary=0 literal_tail=0
@@ -851,6 +851,7 @@ for (( i=CURRENT+1; i<=$#words; ++i )); do
       second_boundary=$following_count
     elif (( i < $#words )); then
       literal_tail=i+1
+      literal_words=("${(@Q)words[literal_tail,-1]}")
       before_count=$following_count
       before_flags=("${tail_flags[@]}")
     fi
@@ -1270,7 +1271,12 @@ for candidate in "${candidates[@]}" ''; do
   task_text=''
   block_natural=0
   if [[ $leaf == 'task add' ]] && (( count )); then
-    task_text="${(j: :)tail_args[consumed+1,-1]}"
+    if (( literal_tail && consumed <= before_count )); then
+      if (( consumed < before_count )); then task_text="${(j: :)tail_args[consumed+1,before_count]} "; fi
+      task_text+="${(j: :)literal_words}"
+    else
+      task_text="${(j: :)tail_args[consumed+1,-1]}"
+    fi
   fi
   if [[ $leaf == 'task add' && $target == - ]] && (( count == 1 )); then stdin_fields=1; fi
   for flag in "${switches[@]}"; do accepted+=("${flag%%[=\[]*}"); done
@@ -1372,6 +1378,10 @@ for candidate in "${candidates[@]}" ''; do
   if [[ -n $preset ]] && (( ! ${active[(I)--filter]} || ${blank_selectors[(I)--filter]} )); then
     allowed=(${=domains[--preset]})
     if (( ! ${allowed[(Ie)$preset]} )); then choices=(${choices:#$candidate}); continue; fi
+  fi
+  if [[ $leaf == 'task view' ]] && (( ${active[(I)--sort]} && ! ${active[(I)--include-children]} )); then
+    choices=(${choices:#$candidate})
+    continue
   fi
   if (( ${active[(I)--sort-order]} && ! ${active[(I)--sort]} )); then choices=(${choices:#$candidate}); continue; fi
   if (( ! ${active[(I)--duration]} != ! ${active[(I)--duration-unit]} )); then choices=(${choices:#$candidate}); continue; fi
@@ -1607,6 +1617,7 @@ fi
 if (( ! following_count && $#operands && (! blocked_operand || help_flag || topic) )); then
   specs+=("${slot}:${operand_name}:($operands[*])")
 fi
+if [[ $route == 'task add' ]] && (( literal_tail )); then task_text+=" ${(j: :)literal_words}"; fi
 if (( literal_tail && position == slot )) && [[ -z $children ]]; then
   operand=$literal_operand
   (( ++position ))
