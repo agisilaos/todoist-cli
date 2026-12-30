@@ -586,6 +586,10 @@ local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0
 local -i command_words=0 preview=0 scanning_globals=1
 local destination output_mode='' verbosity=''
 local -a global_targets
+# Only a plain final -- requests the option menu. Protect a lone dash,
+# quoted delimiters and delimiters with literal arguments to their right.
+word=${(Q)words[CURRENT]}
+if [[ $word == - || ( $word == -- && ( $words[CURRENT] != -- || $CURRENT -lt $#words ) ) ]]; then return 1; fi
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
   # Global parsing spans command words but stops at the first delimiter.
@@ -593,6 +597,11 @@ for (( i=2; i<=$#words; ++i )); do
   if (( scanning_globals && i != CURRENT )); then
     flag=${word%%=*}
     case $flag in
+      -h|--help)
+        case $word in
+          -h|--help|*=true|*=True|*=TRUE|*=1|*=t|*=T) help_flag=1 ;;
+          *) help_flag=0 ;;
+        esac ;;
       --profile|--config|--base-url|--progress-jsonl)
         if (( ${global_targets[(Ie)$flag]} )); then return 1; fi
         global_targets+=("$flag") ;;
@@ -639,9 +648,7 @@ if (( CURRENT > 1 && CURRENT < $#words )); then
       (( ++i ))
     fi
   done
-  # Do not let menu completion replace a delimiter protecting operands.
   word=${(Q)words[CURRENT]}
-  if [[ $word == - || $word == -- ]]; then return 1; fi
   # Never append '=' to a complete option with a separate value.
   if (( start == CURRENT )) && [[ $word == -?* && $word != *=* ]]; then
     option_name=${word#-}
@@ -724,13 +731,6 @@ for (( i=2; ; ++i )); do
       (( original_slot -= i - 1, CURRENT -= i - 1 ))
       slot=1 i=1
       continue ;;
-    -h|--help|-h=*|--help=*)
-      (( globals )) || continue
-      case $word in
-        -h|--help|*=true|*=True|*=TRUE|*=1|*=t|*=T) help_flag=1 ;;
-        *) help_flag=0 ;;
-      esac
-      continue ;;
     --task-output-version=*) versioned=1; continue ;;
     --ids-only|--force|-f|--dry-run|-n|--no-input)
       case $word in
@@ -777,7 +777,7 @@ local following=''
 local -a tail_args tail_flags tail_values before_flags
 local -i before_count=0 first_local=-1 second_boundary=-1
 local -i following_count=0
-local -i trailing_help=-1 trailing_boundary=0 literal_tail=0
+local -i trailing_boundary=0 literal_tail=0
 local -i trailing_globals=$globals
 for (( i=CURRENT+1; i<=$#words; ++i )); do
   word=${(Q)words[i]}
@@ -829,11 +829,6 @@ for (( i=CURRENT+1; i<=$#words; ++i )); do
   case $word in
     --profile|--config|--base-url|--timeout) (( ++i )) ;;
     --progress-jsonl) if [[ ${(Q)words[i+1]} != -* ]]; then (( ++i )); fi ;;
-    -h|--help|-h=*|--help=*)
-      case $word in
-        -h|--help|*=true|*=True|*=TRUE|*=1|*=t|*=T) trailing_help=1 ;;
-        *) trailing_help=0 ;;
-      esac ;;
     --task-output-version) versioned=1; (( ++i )) ;;
     --task-output-version=*) versioned=1 ;;
     -n|--dry-run) leading+=(--dry-run) ;;
@@ -841,7 +836,6 @@ for (( i=CURRENT+1; i<=$#words; ++i )); do
     --ids-only|--no-input) leading+=("$word") ;;
   esac
 done
-if (( trailing_help >= 0 )); then help_flag=$trailing_help; fi
 # The dispatcher recognizes help in the second positional slot before
 # validating task output. A preceding local flag occupies that slot.
 if [[ -z $route && $following == help ]] && (( slot == 1 && first_local != 0 )); then topic=1; fi
@@ -1322,7 +1316,6 @@ for (( i=2; i<CURRENT; ++i )); do
         # A final false overrides every earlier occurrence. Flag-shaped
         # values have already been protected, so only switches match.
         if [[ $flag == --completed ]]; then completed_mode=0; fi
-        if [[ $flag == --help ]]; then help_flag=0; fi
         words[i]=$flag
         for (( j=i; j>=2; --j )); do
           if [[ $words[j] == "$flag" ]]; then
@@ -1361,12 +1354,6 @@ for (( i=2; i<CURRENT; ++i )); do
     --dry-run|-n) if (( globals )); then dry_run=1; blocked_operand=1; fi ;;
     --ids-only|--task-output-version|--task-output-version=*) blocked_operand=1 ;;
     --force|-f) if [[ $route == 'skill '* ]]; then blocked_operand=1; fi ;;
-    -h|--help|-h=*|--help=*)
-      (( globals )) || continue
-      case $word in
-        -h|--help|*=true|*=True|*=TRUE|*=1|*=t|*=T) help_flag=1 ;;
-        *) help_flag=0 ;;
-      esac ;;
     --completed) completed_mode=1 ;;
     --completed=*) completed_mode=0 ;;
     -?*) ;;
@@ -1383,7 +1370,6 @@ for (( i=2; i<CURRENT; ++i )); do
     if [[ $words[i] == -* ]]; then words[i]=value; fi
   fi
 done
-if (( trailing_help >= 0 )); then help_flag=$trailing_help; fi
 # Local writes have no preview. A manually entered command must not
 # invite settings or credential changes under a leading or trailing dry run.
 if (( before_command )); then switches=(); valued=(); fi
