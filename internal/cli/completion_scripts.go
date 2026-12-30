@@ -738,7 +738,8 @@ done
 # Mid-line edits must respect modes to the right of the cursor too.
 # Skip values belonging to global options and local write operations.
 local following=''
-local -a tail_args tail_flags
+local -a tail_args tail_flags before_flags
+local -i before_count=0
 local -i following_count=0
 local -i trailing_help=-1 trailing_boundary=0 literal_tail=0
 local -i trailing_globals=$globals
@@ -751,7 +752,11 @@ for (( i=CURRENT+1; i<=$#words; ++i )); do
     continue
   fi
   if [[ $word == -- ]]; then
-    if (( ! trailing_boundary && i < $#words )); then literal_tail=i+1; fi
+    if (( ! trailing_boundary && i < $#words )); then
+      literal_tail=i+1
+      before_count=$following_count
+      before_flags=("${tail_flags[@]}")
+    fi
     trailing_boundary=1 trailing_globals=0
     continue
   fi
@@ -804,7 +809,8 @@ if (( (preview || dry_run) && ! help_flag && ! topic )); then
   esac
 fi
 local -i check_view=0
-local -a operands
+local -a skill_targets=(` + completionSkillTargets + `)
+local -a operands shells=(bash zsh fish powershell pwsh)
 local operand_name=target
 if (( topic || help_flag )) && [[ -z $route ]]; then children+=' examples'; fi
 if [[ -n $children ]]; then
@@ -888,8 +894,8 @@ if [[ -n $children ]]; then
   if [[ -z $route && -n $following ]] && (( versioned && ! help_flag && ! topic )); then check_view=1; fi
 else
   case $route in
-    'skill '*) operands=(` + completionSkillTargets + `) ;;
-    'completion install'|'completion uninstall') operand_name=shell; operands=(bash zsh fish powershell pwsh) ;;
+    'skill '*) operands=("${skill_targets[@]}") ;;
+    'completion install'|'completion uninstall') operand_name=shell; operands=("${shells[@]}") ;;
   esac
 fi
 
@@ -942,10 +948,11 @@ fi
 
 # Use the same option definitions for the selected command and for each
 # candidate when editing a command before existing arguments.
-local -a candidates
-local candidate leaf
+local -a candidates groups repeatable_flags candidate_flags
+local candidate leaf target group
+local -i consumed
 local -i count
-if [[ -n $children ]] && (( ! topic && ! help_flag && (following_count || $#tail_flags) )); then
+if [[ -n $children ]] && (( ! topic && ! help_flag && (following_count || $#tail_flags || literal_tail) )); then
   candidates=("${choices[@]}")
 fi
 for candidate in "${candidates[@]}" ''; do
@@ -965,6 +972,16 @@ for candidate in "${candidates[@]}" ''; do
       leaf+=" $word"
       (( --count ))
     done
+    (( consumed=following_count-count ))
+    candidate_flags=("${tail_flags[@]}")
+    target=$tail_args[consumed+1]
+    # A delimiter before the leaf ends global parsing. After the leaf
+    # every remaining word is literal, even if it looks like a flag.
+    if (( literal_tail && consumed <= before_count )); then
+      candidate_flags=("${before_flags[@]}")
+      (( count=before_count-consumed+$#words-literal_tail+1 ))
+      if (( consumed == before_count )); then target=${(Q)words[literal_tail]}; fi
+    fi
     case $leaf in
       'task show'|'project show') leaf="${leaf% *} view" ;;
       'project create') leaf='project add' ;;
@@ -1046,7 +1063,36 @@ for candidate in "${candidates[@]}" ''; do
     'upcoming') switches=(--wide); valued=(--days --project --label --sort --truncate-width --sort-order) ;;
     inbox) valued=(--sort --sort-order) ;;
   esac
+  groups=()
+  repeatable_flags=(--context-label --context-project)
+  case $leaf in
+    'task add'|'task update'|'inbox add'|add) repeatable_flags+=(--label) ;;
+  esac
+  case $leaf in
+    'agent run'|'agent schedule print') groups+=('--instruction --plan') ;;
+    'notification read') groups+=('--all --id') ;;
+    'notification list') groups+=('--read --unread') ;;
+    'stats vacation') groups+=('--on --off') ;;
+    'filter update'|'label update') groups+=('--favorite --unfavorite') ;;
+    'auth login') groups+=('--oauth --oauth-device --token-stdin' '--token-stdin --read-only') ;;
+    'task complete') groups+=('--id --filter') ;;
+    'task move')
+      groups+=('--id --filter' '--project --parent --clear-parent' '--section --parent --clear-parent'
+               '--project --parent --clear-section' '--section --parent --clear-section') ;;
+    'task reschedule') groups+=('--due-date --due-datetime --due-local-datetime') ;;
+    'task add'|'inbox add') groups+=('--due --due-date --due-datetime') ;;
+    'task update')
+      groups+=('--due --due-date --due-datetime --clear-due' '--clear-due --due-lang'
+               '--clear-description --description' '--clear-labels --label'
+               '--clear-deadline --deadline' '--clear-assignee --assignee') ;;
+  esac
+
   [[ -n $candidate ]] || break
+  case $leaf in
+    'reminder add'|'reminder update') groups+=('--before --at') ;;
+    'project move') groups+=('--to-personal --visibility' '--to-personal --to-workspace') ;;
+    'task list') groups+=('--completed --preset' '--completed --label' '--completed --id' '--preset --filter') ;;
+  esac
   local -a accepted=("${valued[@]}") conflicts=()
   for flag in "${switches[@]}"; do accepted+=("${flag%%[=\[]*}"); done
   if (( count )); then
@@ -1055,8 +1101,13 @@ for candidate in "${candidates[@]}" ''; do
       'task list'|'workspace list'|'notification list'|'filter list'|'filter add'|'settings '*|'stats '*|'section '*|'comment '*|'label '*|\
       'project list'|'project add'|'project update'|'project archive'|'project unarchive'|'project delete')
         choices=(${choices:#$candidate}); continue ;;
-      'completion install'|'completion uninstall'|'skill '*)
-        if (( count > 1 )); then choices=(${choices:#$candidate}); continue; fi ;;
+      'completion install'|'completion uninstall')
+        target=${target#"${target%%[![:space:]]*}"}
+        target=${target%"${target##*[![:space:]]}"}
+        target=${target:l}
+        if (( count > 1 || ! ${shells[(Ie)$target]} )); then choices=(${choices:#$candidate}); continue; fi ;;
+      'skill '*)
+        if (( count > 1 || ! ${skill_targets[(Ie)$target]} )); then choices=(${choices:#$candidate}); continue; fi ;;
       'completion '*) choices=(${choices:#$candidate}); continue ;;
       'project '*|'profile '*|'notification '*|'reminder update'|'reminder delete')
         if (( count > 1 )); then choices=(${choices:#$candidate}); continue; fi
@@ -1070,11 +1121,19 @@ for candidate in "${candidates[@]}" ''; do
       upcoming) conflicts=(--days) ;;
     esac
   fi
-  for flag in "${tail_flags[@]}"; do
-    if (( ! ${accepted[(Ie)$flag]} || ${conflicts[(Ie)$flag]} )); then
+  local -a seen=()
+  for flag in "${candidate_flags[@]}"; do
+    if (( ! ${accepted[(Ie)$flag]} || ${conflicts[(Ie)$flag]} ||
+          (${valued[(Ie)$flag]} && ! ${repeatable_flags[(Ie)$flag]} && ${seen[(Ie)$flag]}) )); then
       choices=(${choices:#$candidate})
       break
     fi
+    if (( ${seen[(Ie)$flag]} )); then continue; fi
+    seen+=("$flag")
+    for group in "${groups[@]}"; do
+      if [[ " $group " == *" $flag "* ]]; then conflicts+=(${=group}); fi
+    done
+    conflicts=("${(@)conflicts:#$flag}")
   done
 done
 # Global ID validation runs before local help. A group followed by
@@ -1106,11 +1165,7 @@ if (( ! globals && local_help )); then
 fi
 # Protect separate values that look like flags from _arguments, including
 # a literal --. Only adjust the completion parser's copy of earlier words.
-local -a required switch_names blank_selectors repeatable_flags
-repeatable_flags=(--context-label --context-project)
-case $route in
-  'task add'|'task update'|'inbox add'|add) repeatable_flags+=(--label) ;;
-esac
+local -a required switch_names blank_selectors
 local operand=''
 for flag in "${switches[@]}"; do switch_names+=("${flag%%[=\[]*}"); done
 required=("${valued[@]}")
@@ -1381,10 +1436,14 @@ for flag in "${valued[@]}"; do
 done
 # Native exclusion lists retain option parsing even when a flag is no
 # longer a valid suggestion. Overlapping groups express pairwise conflicts.
-local -a groups
-groups=('--json --plain --ndjson --ids-only' '--quiet -q --verbose -v'
+groups+=('--json --plain --ndjson --ids-only' '--quiet -q --verbose -v'
         '--task-output-version --plain --ids-only' '--task-output-version --dry-run -n')
 case $route in
+  'reminder add'|'reminder update') if (( ! $#blank_selectors )); then groups+=('--before --at'); fi ;;
+  'project move')
+    for flag in --to-workspace --visibility; do
+      if (( ! ${blank_selectors[(Ie)$flag]} )); then groups+=("--to-personal $flag"); fi
+    done ;;
   'task list')
     if (( ! ${blank_selectors[(I)--filter]} && ! ${blank_selectors[(I)--preset]} )); then groups+=('--preset --filter'); fi
     for flag in --project --section --parent --label --id; do
@@ -1393,29 +1452,7 @@ case $route in
       if (( ! completed_mode && ! ${blank_selectors[(I)--filter]} )); then groups+=("--filter $flag"); fi
     done
     groups+=('--completed --preset' '--completed --label' '--completed --id') ;;
-  'agent run'|'agent schedule print') groups+=('--instruction --plan') ;;
-  'notification read') groups+=('--all --id') ;;
-  'notification list') groups+=('--read --unread') ;;
-  'stats vacation') groups+=('--on --off') ;;
-  'reminder add'|'reminder update') if (( ! $#blank_selectors )); then groups+=('--before --at'); fi ;;
-  'filter update'|'label update') groups+=('--favorite --unfavorite') ;;
-  'project move')
-    for flag in --to-workspace --visibility; do
-      if (( ! ${blank_selectors[(Ie)$flag]} )); then groups+=("--to-personal $flag"); fi
-    done ;;
-  'auth login') groups+=('--oauth --oauth-device --token-stdin' '--token-stdin --read-only') ;;
-  'task complete') groups+=('--id --filter') ;;
-  'task move')
-    groups+=('--id --filter' '--project --parent --clear-parent' '--section --parent --clear-parent'
-             '--project --parent --clear-section' '--section --parent --clear-section') ;;
-  'task reschedule') groups+=('--due-date --due-datetime --due-local-datetime') ;;
-  'task add'|'inbox add') groups+=('--due --due-date --due-datetime') ;;
-  'task update')
-    groups+=('--due --due-date --due-datetime --clear-due' '--clear-due --due-lang'
-             '--clear-description --description' '--clear-labels --label'
-             '--clear-deadline --deadline' '--clear-assignee --assignee') ;;
 esac
-local group
 local -aU exclude
 for (( i=1; i<=$#specs; ++i )); do
   flag=${specs[i]%%[=:\[]*}
