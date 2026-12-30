@@ -757,6 +757,8 @@ func TestZshTabInsertion(t *testing.T) {
 		{"agent run --pla| plan.json --force", "agent run --pla plan.json --force"},
 		{"agent apply --pla| plan.json --force", "agent apply --pla plan.json --force"},
 		{"agent run --plai| plan.json", "agent run --plain  plan.json"},
+		{"--config last_plan.json | plan demo --out result.json", "--config last_plan.json  plan demo --out result.json"},
+		{"--config config.json | plan demo --out result.json", "--config config.json agent  plan demo --out result.json"},
 		{"task sho| 123 --sort due --include-children=false", "task sho 123 --sort due --include-children=false"},
 		{"task sho| 123 --sort due --include-children", "task show  123 --sort due --include-children"},
 		{"task add --priority 2 --nat| -- Buy milk", "task add --priority 2 --natural  -- Buy milk"},

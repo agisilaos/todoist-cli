@@ -828,7 +828,11 @@ for (( i=2; i<=$#words; ++i )); do
       option_name=${option_name#-}
       if (( ${value_names[(Ie)$option_name]} )); then (( ++i )); fi ;;
     *) if (( i == CURRENT && ! command_words )); then editing_root=1; fi
-       if (( command_words <= 2 )); then scanned_route="${scanned_route:+$scanned_route }$word"; fi
+       if (( command_words <= 2 )); then
+         # Preserve an empty command slot when editing before a subcommand.
+         if (( command_words )); then scanned_route+=' '; fi
+         scanned_route+=$word
+       fi
        (( ++command_words )) ;;
   esac
 done
