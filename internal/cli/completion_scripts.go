@@ -612,7 +612,7 @@ const zshCheckReferences = `  invalid_reference=0
 
 const zshPlanSource = `      invalid_source=0
       if [[ $leaf == 'agent schedule print' && $flag == --plan && $selection == - ]]; then invalid_source=1; fi
-      if [[ ( $flag == --plan || $flag == --instruction ) && $selection != *[^[:space:]]* ]]; then invalid_source=1; fi
+      if [[ ( $flag == --plan || $flag == --instruction || $flag == --confirm ) && $selection != *[^[:space:]]* ]]; then invalid_source=1; fi
       if [[ $leaf == 'agent schedule print' && $flag == --weekly ]]; then
         weekly_parts=(${=selection:l})
         case $weekly_parts[1] in
@@ -748,6 +748,7 @@ if [[ ${(t)TODOIST_CONFIG} == *export* && -n $TODOIST_CONFIG ]]; then config_fil
 for (( i=2; i<=$#words; ++i )); do
   (( i != CURRENT )) || continue
   word=$words[i]
+  if [[ $word == -*=* && ${word%%=*} != *[^a-zA-Z0-9-]* ]]; then word=${word#*=}; fi
   if [[ $word == "'"*"'" && ${word[2,-2]} != *"'"* ]]; then continue; fi
   if [[ $word == '"'*'"' && ${word[2,-2]} != *'"'* && $word != *'$'* && $word != *$'\x60'* ]]; then continue; fi
   # Simple path prefixes are resolved explicitly in the path scan.
