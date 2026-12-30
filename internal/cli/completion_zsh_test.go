@@ -59,6 +59,7 @@ autoload -Uz compinit
 compinit -D -u
 compdef _todoist todoist
 unsetopt AUTO_LIST
+typeset -ar references=(important data)
 if [[ $LOCAL_XDG == true ]]; then XDG_CONFIG_HOME=$PWD/custom; fi
 if [[ $FOLD_CASE == true ]]; then zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'; fi
 compadd() {
@@ -794,6 +795,16 @@ func TestZshTabInsertion(t *testing.T) {
 		{"task move --id 'two words' --project Work --ye", "task move --id 'two words' --project Work --ye"},
 		{"task delete https://app.todoist.com/app/project/123 --ye", "task delete https://app.todoist.com/app/project/123 --ye"},
 		{"agent run --plan= --for", "agent run --plan= --for"},
+		{"agent apply --plan plan.json --confirm abc --for", "agent apply --plan plan.json --confirm abc --for"},
+		{"agent run --force --confir", "agent run --force --confir"},
+		{"agent schedule print --plan demo --confirm token --for", "agent schedule print --plan demo --confirm token --for"},
+		{"agent apply --for| --confirm token --plan demo", "agent apply --for --confirm token --plan demo"},
+		{"project move Side Projects --to-personal --ye", "project move Side Projects --to-personal --ye"},
+		{"reminder delete --id id: --ye", "reminder delete --id id: --ye"},
+		{"reminder delete id: --ye", "reminder delete id: --ye"},
+		{"notification read 1 2 --ye", "notification read 1 2 --ye"},
+		{"project move 'Side Projects' --to-personal --ye", "project move 'Side Projects' --to-personal --yes"},
+		{"reminder delete --id id:123 --ye", "reminder delete --id id:123 --yes"},
 		{"task sho| 123 --sort due --include-children=false", "task sho 123 --sort due --include-children=false"},
 		{"task sho| 123 --sort due --include-children", "task show  123 --sort due --include-children"},
 		{"task add --priority 2 --nat| -- Buy milk", "task add --priority 2 --natural  -- Buy milk"},

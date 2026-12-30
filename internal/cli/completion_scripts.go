@@ -573,7 +573,7 @@ const zshDecodeResource = `  local rest=${url%%[?#]*} host='' scheme='' resource
 
 const zshCheckReferences = `  invalid_reference=0
   # Names may span several words. Only explicit editing IDs disallow spaces.
-  for flag selection in "${references[@]}"; do
+  for flag selection in "${todoist_references[@]}"; do
     local expected_entity=${leaf%% *}
     if [[ $expected_entity == reminder ]]; then expected_entity=task; fi
     normalized=${selection#"${selection%%[![:space:]]*}"}
@@ -686,7 +686,7 @@ local option_name
 local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0 plan_writes=0
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
-local -i has_instruction=0 plan_count=0
+local -i has_instruction=0 plan_count=0 has_confirm=0 has_force=0
 local -i editing_directory=0 editing_script_dir=0 blocked_write=0 command_words=0 editing_preview=0 preview=0 scanning_globals=1 editing_root=0
 local scanned_route='' selected_shell=''
 local skill_destination='' raw_destination=''
@@ -790,6 +790,8 @@ for (( i=2; i<=$#words; ++i )); do
   fi
   case $word in
     --instruction|-instruction|--instruction=*|-instruction=*) has_instruction=1 ;;
+    --confirm|-confirm|--confirm=*|-confirm=*) has_confirm=1 ;;
+    --force|-f) if (( scanning_globals )); then has_force=1; fi ;;
     --plan|-plan|--plan=*|-plan=*) (( ++plan_count )) ;;
   esac
   # Collect paths in the argument scan so values that look like flags
@@ -1403,6 +1405,7 @@ local normalized preset
 local -a candidates groups repeatable_flags candidate_flags blank_selectors
 local -i completed_mode=0
 local candidate leaf target group selection
+local -a todoist_references
 local -i invalid_reference=0
 local -i stdin_fields consumed title_words block_natural=0 block_reference=0
 local -a natural_kinds
@@ -1584,7 +1587,7 @@ for candidate in "${candidates[@]}" ''; do
   task_text=''
   block_natural=0 block_reference=0
   block_strict=0 need_strict=0
-  local -a references=()
+  todoist_references=()
   if (( count )); then
     if (( literal_tail && consumed <= before_count )); then
       if (( consumed < before_count )); then task_text="${(j: :)tail_args[consumed+1,before_count]} "; fi
@@ -1597,7 +1600,7 @@ for candidate in "${candidates[@]}" ''; do
     case $leaf in
       'task add'|'task list') ;;
       'task '*|'reminder list'|'reminder add'|'project '*|'filter '*)
-        references+=(positional "$task_text")
+        todoist_references+=(positional "$task_text")
         task_text='' ;;
     esac
   fi
@@ -1653,7 +1656,7 @@ for candidate in "${candidates[@]}" ''; do
             ( $leaf == 'reminder '* && $flag == --task ) ||
             ( $flag == --id && $leaf != 'task list' &&
               ( $leaf == 'task '* || $leaf == 'project '* || $leaf == 'label '* || $leaf == 'filter '* ) ) ]]; then
-        references+=("$flag" "$selection")
+        todoist_references+=("$flag" "$selection")
       fi
       if [[ $leaf == 'agent schedule print' && $flag == --weekly ]]; then
         weekly_parts=(${=selection:l})
@@ -1963,7 +1966,7 @@ block_strict=0 need_strict=0
 local -a required switch_names operand_flags selected_flags
 local -i invalid_selector=0
 local joined_operand=''
-references=()
+todoist_references=()
 blank_selectors=()
 local operand=''
 for flag in "${switches[@]}"; do switch_names+=("${flag%%[=\[]*}"); done
@@ -2037,7 +2040,11 @@ for (( i=2; i<CURRENT; ++i )); do
     if [[ $word == *=* ]]; then selection=${word#*=}; else selection=$words[i+1]; fi
     case "$route:$flag" in
       'task move:--parent'|'task '*:--id|'project '*:--id|'filter '*:--id|'label '*:--id|'reminder '*:--task)
-        references+=("$flag" "$selection") ;;
+        todoist_references+=("$flag" "$selection") ;;
+      'reminder '*:--id|'notification '*:--id)
+        normalized=${selection#"${selection%%[![:space:]]*}"}
+        normalized=${normalized%"${normalized##*[![:space:]]}"}
+        if [[ -z $normalized || ${normalized:l} == id: ]]; then invalid_selector=1; fi ;;
       'task move:--project'|'task move:--section'|'task move:--filter'|'task complete:--filter'|\
       'agent '*:--plan|'agent '*:--instruction|*:--id)
         if [[ $selection != *[^[:space:]]* ]]; then invalid_selector=1; fi ;;
@@ -2185,6 +2192,18 @@ if [[ $route == view ]] && (( versioned && ! globals && position <= slot )); the
 # A positional selector already fills the corresponding option slot.
 # Keep the option in the parser so its values cannot become switches.
 local -a occupied
+case $route in
+  'agent apply'|'agent run'|'agent schedule print')
+    if (( has_confirm )); then occupied+=(--force -f); fi
+    if (( has_force )); then occupied+=(--confirm); fi ;;
+  'project move'|'reminder delete'|'notification read')
+    if (( position > slot+1 || (literal_tail && $#literal_words > 1) )); then invalid_selector=1; fi
+    if (( position > slot )); then
+      normalized=${operand#"${operand%%[![:space:]]*}"}
+      normalized=${normalized%"${normalized##*[![:space:]]}"}
+      if [[ -z $normalized || ${normalized:l} == id: ]]; then invalid_selector=1; fi
+    fi ;;
+esac
 if (( block_strict )); then occupied+=(--strict); fi
 if (( position > slot )); then
   case $route in
@@ -2299,7 +2318,7 @@ fi
 case $route in
   'task delete'|'task complete'|'task move'|'filter delete'|'project move')
     if (( literal_tail )); then joined_operand+="${joined_operand:+ }${(j: :)literal_words}"; fi
-    if (( position > slot )); then references+=(positional "$joined_operand"); fi ;;
+    if (( position > slot )); then todoist_references+=(positional "$joined_operand"); fi ;;
 esac
 ` + zshCheckReferences + `if (( invalid_selector || invalid_reference )); then occupied+=(--force -f --yes); fi
 local -a incompatible=("${occupied[@]}")
