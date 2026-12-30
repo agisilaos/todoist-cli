@@ -634,7 +634,7 @@ esac
 const zshCompletion = `#compdef todoist
 # Resolve the command path before asking _arguments for matches. Each
 # command word occupies one positional slot even with interspersed globals.
-local -a specs switches valued
+local -a specs switches valued later_switches
 local route='' children='' word flag action repeatable
 local -i i slot=1 globals=1 topic=0 versioned=0 supports_version=0
 local -a leading
@@ -678,6 +678,21 @@ for (( i=2; i<=$#words; ++i )); do
 done
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
+  # Record overrides before moving words across the cursor. A later
+  # --help=false must never turn a suggested help request into a write.
+  if (( i > CURRENT )); then
+    case $word in
+      -?*=true|-?*=True|-?*=TRUE|-?*=1|-?*=t|-?*=T|-?*=false|-?*=False|-?*=FALSE|-?*=0|-?*=f|-?*=F)
+        flag=${word%%=*}
+        if [[ $flag != --* ]]; then flag="-$flag"; fi
+        case $flag in
+          --help|--h) later_switches+=(--help -h) ;;
+          --dry-run|--n) later_switches+=(--dry-run -n) ;;
+          --force|--f) later_switches+=(--force -f) ;;
+          *) later_switches+=("$flag") ;;
+        esac ;;
+    esac
+  fi
   # Global parsing spans command words but stops at the first delimiter.
   # The loop below skips option arguments, including flag-shaped values.
   if (( scanning_globals && i != CURRENT )); then
@@ -2048,6 +2063,11 @@ fi
 for (( i=1; i<=$#specs; ++i )); do
   flag=${specs[i]%%[=:\[]*}
   flag=${flag#\*}
+  if (( ${later_switches[(Ie)$flag]} )) && [[ $flag == -* ]] &&
+     { (( ${switch_names[(Ie)$flag]} )) || [[ $flag == --help || $flag == -h || $flag == --dry-run || $flag == -n || $flag == --force || $flag == -f ]]; }; then
+    specs[i]=''
+    continue
+  fi
   if [[ $flag == --reference && ( $block_reference == 1 || $PREFIX != --reference=* ) ]]; then specs[i]=$flag; fi
   # Empty values can clear fields or silently select a default profile,
   # policy or path. Only keep equals syntax when supplied by the user.
