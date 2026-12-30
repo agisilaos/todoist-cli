@@ -65,6 +65,9 @@ unsetopt AUTO_LIST
 typeset -ar references=(important data)
 opts=(--out README.md)
 FILTER=today
+if [[ $LINK_SCRIPT == true ]]; then
+  mkdir -p "$HOME/.zfunc" && ln README.md "$HOME/.zfunc/_todoist" || exit 1
+fi
 if [[ $LOCAL_XDG == true ]]; then XDG_CONFIG_HOME=$PWD/custom; fi
 if [[ $FOLD_CASE == true ]]; then zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'; fi
 compadd() {
@@ -717,6 +720,8 @@ func TestZshTabInsertion(t *testing.T) {
 		{`completion unin| zsh --path "${TODOIST_CONFIG:?Use the original config}"`, `completion unin zsh --path "${TODOIST_CONFIG:?Use the original config}"`},
 		{`completion ins| bash --path "$custom_path"`, `completion ins bash --path "$custom_path"`},
 		{"--config docs/config.json completion unin| zsh --path docs/con*.json", "--config docs/config.json completion unin zsh --path docs/con*.json"},
+		{"--config ~/.zfunc/_todoist completion install ba", "--config ~/.zfunc/_todoist completion install bash"},
+		{"--config ~/.zfunc/_todoist completion install zs", "--config ~/.zfunc/_todoist completion install zs"},
 		{"--config ~/.zfunc/_todoist completion unin| zsh", "--config ~/.zfunc/_todoist completion unin zsh"},
 		{"--config ~/.config/fish/completions/todoist.fish completion ins| fish", "--config ~/.config/fish/completions/todoist.fish completion ins fish"},
 		{"--config ~/.local/share/bash-completion/completions/todoist completion unin|", "--config ~/.local/share/bash-completion/completions/todoist completion unin"},
@@ -963,6 +968,16 @@ func TestZshTabInsertion(t *testing.T) {
 	for i, line := range runZshEditor(t, queries, true, false, 1) {
 		if strings.TrimSpace(line) != "todoist "+cases[i].want {
 			t.Errorf("%q got %q want %q", cases[i].query, line, cases[i].want)
+		}
+	}
+}
+
+func TestZshShellDestinations(t *testing.T) {
+	got := runZshEditor(t, [][]string{{"completion install zs"}, {"completion install ba"}, {"completion unin"}, {"completion ins| zsh"}, {"completion install pw"}}, true, false, 1, "LINK_SCRIPT=true")
+	want := []string{"completion install zs", "completion install bash", "completion unin", "completion ins zsh", "completion install pwsh"}
+	for i, line := range got {
+		if strings.TrimSpace(line) != "todoist "+want[i] {
+			t.Errorf("got %q want %q", line, want[i])
 		}
 	}
 }

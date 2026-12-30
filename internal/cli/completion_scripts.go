@@ -702,6 +702,7 @@ local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0 p
 local -i has_instruction=0 plan_count=0 has_confirm=0 has_force=0 progress_file=0
 local -i editing_directory=0 editing_script_dir=0 blocked_write=0 command_words=0 editing_preview=0 preview=0 scanning_globals=1 editing_root=0
 local scanned_route='' selected_shell=''
+local -i editing_shell=0
 local skill_destination='' raw_destination=''
 local destination output_mode='' verbosity=''
 local -a global_targets
@@ -926,7 +927,9 @@ for (( i=2; i<=$#words; ++i )); do
       option_name=${option_name#-}
       if (( ${value_names[(Ie)$option_name]} )); then (( ++i )); fi ;;
     *) if (( i == CURRENT && ! command_words )); then editing_root=1; fi
-       if (( command_words == 2 && i != CURRENT )); then selected_shell=${word:l}; fi
+       if (( command_words == 2 )); then
+         if (( i == CURRENT )); then editing_shell=1; else selected_shell=${word:l}; fi
+       fi
        if (( command_words <= 2 )); then
          # Preserve an empty command slot when editing before a subcommand.
          if (( command_words )); then scanned_route+=' '; fi
@@ -939,6 +942,7 @@ done
 # Check them before the command or shell has been fully typed.
 local first_word=${scanned_route%% *}
 local -i shell_operation=0 block_shell=0
+local -a candidate_scripts unsafe_shells script_names=(zsh fish bash powershell)
 if [[ $first_word == completion || ( $editing_root == 1 &&
       ( $first_word == install || $first_word == uninstall || $scanned_route == *' install' ||
         $scanned_route == *' uninstall' || $scanned_route == *' install '* || $scanned_route == *' uninstall '* ) ) ]]; then
@@ -959,15 +963,19 @@ if (( shell_operation )) && [[ -z $skill_destination ]]; then
     bash) default_scripts=("$default_scripts[3]") ;;
     powershell|pwsh) default_scripts=("$default_scripts[4]") ;;
   esac
-  for destination in "${default_scripts[@]}"; do
-    if [[ -L $destination || ( -e $destination && ! -f $destination ) ]]; then blocked_write=1; fi
-  done
-  write_paths+=("${default_scripts[@]}")
+  if (( editing_shell )) && [[ $first_word == completion ]]; then
+    candidate_scripts=("${default_scripts[@]}")
+  else
+    for destination in "${default_scripts[@]}"; do
+      if [[ -e $destination && ! -f $destination ]]; then blocked_write=1; fi
+    done
+    write_paths+=("${default_scripts[@]}")
+  fi
   plan_writes=1
 fi
 # Include implicit CLI state next to the resolved configuration. No
 # configuration or credentials need to be loaded during completion.
-local -i agent_state=0
+local -i agent_state=0 explicit_count=$#write_paths
 local operation=${scanned_route#* }
 operation=${operation%% *}
 if [[ $first_word == agent || $editing_root == 1 ]]; then
@@ -999,15 +1007,6 @@ if (( plan_writes || agent_state )); then
   done
   read_paths+=("$PWD/.todoist.json" "$config_file")
   local state_dir=${config_file:h:A}
-  # Review reserves these basenames even on case-sensitive volumes.
-  for destination in "${write_paths[@]}"; do
-    if [[ ${destination:t:l} == .todoist.json && ${destination:h} -ef $PWD ]]; then blocked_write=1; fi
-    if [[ ${destination:h:A} == "$state_dir" || ${destination:h} -ef $state_dir ]]; then
-      case ${destination:t:l} in
-        "${config_file:t:l}"|credentials.json|.credential-transaction.json|.credentials.lock|.todoist-config.lock|agent_policy.json|last_plan.json|agent_replay.json) blocked_write=1 ;;
-      esac
-    fi
-  done
   if (( agent_state )); then
     # Planning persists the last plan even without an export. Applying
     # actions can also write the replay journal.
@@ -1022,17 +1021,44 @@ if (( plan_writes || agent_state )); then
   done
 fi
 # Each write must be distinct from all inputs and earlier writes.
-for destination in "${write_paths[@]}"; do
-  if [[ -L $destination ]]; then blocked_write=1; fi
+# Candidate shells are alternatives, so a collision only rules out
+# the affected shell. Shell-less uninstall still checks all writes.
+local -i write_index=0 script_index=0 unsafe_path=0
+local -a single_link
+for destination in "${write_paths[@]}" "${candidate_scripts[@]}"; do
+  (( ++write_index ))
+  script_index=$(( write_index - $#write_paths ))
+  unsafe_path=0
+  if [[ -L $destination ]]; then unsafe_path=1
+  elif [[ -f $destination || ( $script_index -gt 0 && -e $destination ) ]]; then
+    single_link=("$destination"(N.l1))
+    if (( ! $#single_link )); then unsafe_path=1; fi
+  fi
+  if (( script_index > 0 || ( write_index <= explicit_count && (plan_writes || agent_state) ) )); then
+    if [[ ${destination:t:l} == .todoist.json && ${destination:h} -ef $PWD ]]; then unsafe_path=1; fi
+    if [[ ${destination:h:A} == "$state_dir" || ${destination:h} -ef $state_dir ]]; then
+      case ${destination:t:l} in
+        "${config_file:t:l}"|credentials.json|.credential-transaction.json|.credentials.lock|.todoist-config.lock|agent_policy.json|last_plan.json|agent_replay.json) unsafe_path=1 ;;
+      esac
+    fi
+  fi
   for input_path in "${read_paths[@]}"; do
     if [[ ${input_path:a} == "${destination:a}" || $input_path -ef $destination ||
-          ( ${input_path:t} == "${destination:t}" && ${input_path:h} -ef ${destination:h} ) ]]; then blocked_write=1; fi
+          ( ${input_path:t} == "${destination:t}" && ${input_path:h} -ef ${destination:h} ) ]]; then unsafe_path=1; fi
     # Two future outputs cannot be compared by inode. Decline ambiguous
     # spellings on macOS, where case-insensitive volumes are common.
     if [[ $OSTYPE == darwin* && ! -e $input_path && ! -e $destination &&
           ( ${input_path:a:l} == "${destination:a:l}" ||
-            ( ${input_path:t:l} == "${destination:t:l}" && ${input_path:h} -ef ${destination:h} ) ) ]]; then blocked_write=1; fi
+            ( ${input_path:t:l} == "${destination:t:l}" && ${input_path:h} -ef ${destination:h} ) ) ]]; then unsafe_path=1; fi
   done
+  if (( script_index > 0 )); then
+    if (( unsafe_path )); then
+      unsafe_shells+=("$script_names[script_index]")
+      if (( script_index == 4 )); then unsafe_shells+=(pwsh); fi
+    fi
+    continue
+  fi
+  if (( unsafe_path )); then blocked_write=1; fi
   read_paths+=("$destination")
 done
 if (( CURRENT > 1 )); then
@@ -1237,7 +1263,7 @@ esac
 # A genuine help request exits before the command touches any files.
 local -i editing_help=0
 if [[ ${PREFIX:l} == --he* && --help == "${PREFIX:l}"* ]] && (( ! ${later_switches[(I)--help]} )); then editing_help=1; fi
-if (( help_flag || topic || editing_help )); then blocked_write=0 block_shell=0; fi
+if (( help_flag || topic || editing_help )); then blocked_write=0 block_shell=0; unsafe_shells=(); fi
 # Local writes and agent plan exports can happen before a preview.
 # Do not complete even global options that change the target or confirm it.
 if (( (preview || dry_run) && ! help_flag && ! topic && ! editing_help )); then
@@ -1262,6 +1288,7 @@ if [[ -n $skill_destination ]]; then
   fi
 fi
 local -a operands shells=(bash zsh fish powershell pwsh)
+for word in "${unsafe_shells[@]}"; do shells=("${(@)shells:#$word}"); done
 local operand_name=target
 if (( topic || help_flag )) && [[ -z $route ]]; then children+=' examples'; fi
 # Global progress logging opens its destination before dispatch, even
