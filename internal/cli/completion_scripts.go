@@ -571,6 +571,17 @@ const zshDecodeResource = `  local rest=${url%%[?#]*} host='' scheme='' resource
   resource+=$rest
 `
 
+const zshQuickAddInputs = `normalized=${selection#"${selection%%[![:space:]]*}"}
+normalized=${normalized%"${normalized##*[![:space:]]}"}
+case $flag in
+  --project)
+    if [[ $normalized == '#'* ]]; then block_strict=1; fi
+    if [[ ${normalized:l} == id:* || ( -n $normalized && $normalized != *[^0-9]* ) ]]; then need_strict=1; fi ;;
+  --label) if [[ $normalized == '@'* ]]; then block_strict=1; fi ;;
+  --due) if [[ ${normalized:l} == due:* ]]; then block_strict=1; fi ;;
+esac
+`
+
 const zshSelectorExclusions = `case $leaf in
   'task add'|'task update')
     # Match quickAddTokenKind without evaluating task text.
@@ -1141,6 +1152,7 @@ local candidate leaf target group selection
 local -i stdin_fields consumed title_words block_natural=0 block_reference=0
 local -a natural_kinds
 local task_text='' kind token natural_title effective_title
+local -i block_strict=0 need_strict=0
 local -i use_natural=0 has_reference=0
 local -i count
 if [[ -n $children ]] && (( ! topic && ! help_flag && (following_count || $#tail_flags || literal_tail) )); then
@@ -1315,7 +1327,8 @@ for candidate in "${candidates[@]}" ''; do
   stdin_fields=0
   task_text=''
   block_natural=0 block_reference=0
-  if [[ $leaf == 'task add' ]] && (( count )); then
+  block_strict=0 need_strict=0
+  if [[ $leaf == 'task add' || $leaf == 'inbox add' || $leaf == add ]] && (( count )); then
     if (( literal_tail && consumed <= before_count )); then
       if (( consumed < before_count )); then task_text="${(j: :)tail_args[consumed+1,before_count]} "; fi
       task_text+="${(j: :)literal_words}"
@@ -1334,13 +1347,15 @@ for candidate in "${candidates[@]}" ''; do
         choices=(${choices:#$candidate})
         continue 2
       fi
+      if [[ $leaf == add ]]; then
+` + zshQuickAddInputs + `      fi
       if [[ $flag == --content ]]; then task_text=$selection; fi
       if [[ $selection != *[^[:space:]]* ]]; then
         case "$leaf:$flag" in
           'completion install:--path'|'completion uninstall:--path') choices=(${choices:#$candidate}); continue 2 ;;
           'task add:--description'|'task update:--description') ;;
           'task add:'*|'task update:'*|'task complete:'*|'task move:'*|'task reschedule:'*|\
-          'inbox add:--content'|'inbox add:--label'|'inbox add:--due'|'inbox add:--due-date'|'inbox add:--due-datetime')
+          'add:--content'|'inbox add:--content'|'inbox add:--label'|'inbox add:--due'|'inbox add:--due-date'|'inbox add:--due-datetime')
             choices=(${choices:#$candidate})
             continue 2 ;;
         esac
@@ -1488,7 +1503,8 @@ for candidate in "${candidates[@]}" ''; do
     fi
     active+=("$flag")
   done
-  if [[ $leaf == add ]] && (( ${active[(I)--section]} && ! ${blank_selectors[(I)--section]} && ! ${active[(I)--strict]} )); then
+  if [[ $leaf == add ]] && (( (block_strict && ${active[(I)--strict]}) ||
+      ((need_strict || (${active[(I)--section]} && ! ${blank_selectors[(I)--section]})) && ! ${active[(I)--strict]}) )); then
     choices=(${choices:#$candidate})
     continue
   fi
@@ -1575,7 +1591,7 @@ for candidate in "${candidates[@]}" ''; do
       'reminder list'|'reminder add') conflicts=(--task) ;;
       'task complete'|'task move') conflicts=(--id --filter) ;;
       'task add'|'inbox add'|add)
-        if (( count == 1 )) && [[ $leaf != add && $target != *[^[:space:]]* ]]; then
+        if [[ $task_text != *[^[:space:]]* ]]; then
           choices=(${choices:#$candidate})
           continue
         fi
@@ -1637,6 +1653,7 @@ fi
 if (( ! local_help )) && [[ -z $children ]]; then switches=(); valued=(); fi
 task_text=''
 block_natural=0 block_reference=0 use_natural=0 has_reference=0
+block_strict=0 need_strict=0
 local -a required switch_names operand_flags
 blank_selectors=()
 local operand=''
@@ -1672,6 +1689,10 @@ for (( i=2; i<CURRENT; ++i )); do
       if [[ -z $selection || ( $flag == --scope && $selection != local && $selection != global ) ]]; then return 1; fi
     fi
   fi
+  if [[ $route == add ]]; then
+    flag=${word%%=*}
+    if [[ $word == *=* ]]; then selection=${word#*=}; else selection=$words[i+1]; fi
+` + zshQuickAddInputs + `  fi
   # Empty selectors still occupy their flag. PlanList only trims filter
   # and preset, while taskList checks direct selector values verbatim.
   if [[ $route == 'task list' || $route == 'project move' || $route == 'reminder add' || $route == 'reminder update' ]]; then
@@ -1829,6 +1850,7 @@ if [[ $route == view ]] && (( versioned && ! globals && position <= slot )); the
 # A positional selector already fills the corresponding option slot.
 # Keep the option in the parser so its values cannot become switches.
 local -a occupied
+if (( block_strict )); then occupied+=(--strict); fi
 if (( position > slot )); then
   case $route in
     upcoming) occupied+=(--days) ;;
