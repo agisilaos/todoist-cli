@@ -685,7 +685,7 @@ local -A subcommands=(
   'inbox' '` + completionWordsInbox + `'
 )
 local -a read_paths write_paths supplied_paths
-local explicit_script=''
+local explicit_script='' resolved_plan=''
 # Only exported variables reach the CLI. Explicit shell arguments can
 # still refer to local variables, so expand those separately below.
 local input_path config_file="$HOME/.config/todoist/config.json"
@@ -800,7 +800,8 @@ for (( i=2; i<=$#words; ++i )); do
       --out|-out)
         if [[ -e $destination || -L $destination ]]; then blocked_write=1; fi
         write_paths+=("$destination"); plan_writes=1 ;;
-      --plan|-plan|--policy|-policy) read_paths+=("$destination") ;;
+      --plan|-plan) resolved_plan=$destination; read_paths+=("$destination") ;;
+      --policy|-policy) read_paths+=("$destination") ;;
       *) write_paths+=("$destination"); plan_writes=1 ;;
     esac
   fi
@@ -1580,8 +1581,8 @@ for candidate in "${candidates[@]}" ''; do
         choices=(${choices:#$candidate})
         continue 2
       fi
-      if [[ $leaf == 'agent schedule print' ]]; then
-        if [[ ( $flag == --plan && $selection == - ) ||
+      if [[ $leaf == 'agent schedule print' || $leaf == 'agent apply' || $leaf == 'agent run' ]]; then
+        if [[ ( $leaf == 'agent schedule print' && $flag == --plan && $selection == - ) ||
               ( ( $flag == --plan || $flag == --instruction ) && $selection != *[^[:space:]]* ) ]]; then
           choices=(${choices:#$candidate})
           continue 2
@@ -2225,12 +2226,9 @@ for flag in "${valued[@]}"; do
       action='_files'
       if (( $#write_paths )) && [[ $words[CURRENT] == --plan=* || $words[CURRENT-1] == --plan ]]; then
         local -a plan_exclusions=()
-        local plan_dir=${(Q)words[CURRENT]}
-        plan_dir=${plan_dir#--plan=}
+        local plan_dir=${resolved_plan:-.}
         if [[ $plan_dir == */ ]]; then plan_dir=${plan_dir%/}; plan_dir=${plan_dir:-/}
         else plan_dir=${plan_dir:h}; fi
-        if [[ $plan_dir == '~' ]]; then plan_dir=$HOME
-        elif [[ $plan_dir == '~/'* ]]; then plan_dir="$HOME/${plan_dir#*/}"; fi
         local plan_file
         for destination in "${write_paths[@]}"; do
           [[ -e $destination || -L $destination ]] || continue
