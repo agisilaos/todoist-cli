@@ -610,7 +610,53 @@ const zshCheckReferences = `  invalid_reference=0
   done
 `
 
-const zshPlanSource = `      invalid_source=0
+const zshValidateOption = `      invalid_source=0
+      if [[ $flag == --auto-reminder || $flag == --context-completed || ( $leaf == 'stats goals' && ( $flag == --daily || $flag == --weekly ) ) ]]; then
+        normalized=${selection#"${selection%%[![:space:]]*}"}
+        normalized=${normalized%"${normalized##*[![:space:]]}"}
+        if [[ $flag == --context-completed && -n $selection ]]; then
+          normalized=${normalized%[dD]}
+          if [[ -z $normalized ]]; then invalid_source=1; fi
+        fi
+        if [[ -n $normalized ]]; then
+          magnitude=${normalized#[+-]}
+          magnitude=${magnitude#"${magnitude%%[!0]*}"}
+          bound=$int64_bounds[dec]
+          if ! [[ $normalized =~ $decimal_integer ]] || [[ $normalized == -* && -n $magnitude ]] ||
+             (( $#magnitude > $#bound )) || { (( $#magnitude == $#bound )) && [[ ! $magnitude < $bound ]]; }; then
+            invalid_source=1
+          fi
+        fi
+      fi
+      case $flag in
+        --limit|--offset|--order|--duration|--days|--truncate-width|--plan-version)
+          if ! [[ $selection =~ $flag_integer ]]; then invalid_source=1; else
+            # Compare magnitudes as strings to avoid shell arithmetic on
+            # editor input. Task order uses int32, other flags use int.
+            magnitude=${selection#[+-]}
+            magnitude=${magnitude//_/}
+            magnitude=${magnitude:l}
+            case $magnitude in
+              0x*) radix=hex; magnitude=${magnitude#0x} ;;
+              0b*) radix=bin; magnitude=${magnitude#0b} ;;
+              0*) radix=oct; magnitude=${magnitude#0o} ;;
+              *) radix=dec ;;
+            esac
+            bound=$int64_bounds[$radix]
+            if [[ $flag == --order && $leaf == 'task '* ]]; then bound=$int32_bounds[$radix]; fi
+            magnitude=${magnitude#"${magnitude%%[!0]*}"}
+            if (( $#magnitude > $#bound )) ||
+               { (( $#magnitude == $#bound )) && [[ $magnitude > $bound || ( $magnitude == $bound && $selection != -* ) ]]; } ||
+               [[ $flag == --duration && ( -z $magnitude || $selection == -* ) ]] ||
+               [[ $flag == --days && -n $magnitude && $selection == -* ]]; then
+              invalid_source=1
+            fi
+          fi ;;
+      esac
+      if [[ $flag == --on-error ]]; then
+        allowed=(${=domains[$flag]})
+        if (( ! ${allowed[(Ie)$selection]} )); then invalid_source=1; fi
+      fi
       if [[ $leaf == 'agent schedule print' && $flag == --plan && $selection == - ]]; then invalid_source=1; fi
       if [[ ( $flag == --plan || $flag == --instruction || $flag == --confirm ) && $selection != *[^[:space:]]* ]]; then invalid_source=1; fi
       if [[ $leaf == 'agent schedule print' && $flag == --weekly ]]; then
@@ -1240,9 +1286,9 @@ for (( i=2; ; ++i )); do
   (( ++slot ))
 done
 
-local -a read_routes=(today upcoming completed activity view inbox schema help doctor
+local -a read_routes=(today upcoming completed activity view inbox schema help doctor stats
   'auth status' 'profile list' 'profile current' 'settings view' 'settings themes'
-  'agent examples' 'agent status' 'skill list' 'project browse'
+  'agent examples' 'agent status' 'agent schedule' 'agent schedule print' 'skill list' 'project browse'
   'completion bash' 'completion zsh' 'completion fish' 'completion powershell' 'completion pwsh'
   'task list' 'task ls' 'task view' 'task show'
   'project list' 'project ls' 'project view' 'project show' 'project collaborators'
@@ -1813,7 +1859,7 @@ for candidate in "${candidates[@]}" ''; do
         choices=(${choices:#$candidate})
         continue 2
       fi
-` + zshPlanSource + `      if (( invalid_source )); then choices=(${choices:#$candidate}); continue 2; fi
+` + zshValidateOption + `      if (( invalid_source )); then choices=(${choices:#$candidate}); continue 2; fi
       if [[ $flag == --id && $leaf != 'task list' && $selection != *[^[:space:]]* ]]; then
         choices=(${choices:#$candidate})
         continue 2
@@ -1823,24 +1869,6 @@ for candidate in "${candidates[@]}" ''; do
             ( $flag == --id && $leaf != 'task list' &&
               ( $leaf == 'task '* || $leaf == 'project '* || $leaf == 'label '* || $leaf == 'filter '* ) ) ]]; then
         todoist_references+=("$flag" "$selection")
-      fi
-      if [[ $flag == --auto-reminder || $flag == --context-completed || ( $leaf == 'stats goals' && ( $flag == --daily || $flag == --weekly ) ) ]]; then
-        normalized=${selection#"${selection%%[![:space:]]*}"}
-        normalized=${normalized%"${normalized##*[![:space:]]}"}
-        if [[ $flag == --context-completed && -n $selection ]]; then
-          normalized=${normalized%[dD]}
-          if [[ -z $normalized ]]; then choices=(${choices:#$candidate}); continue 2; fi
-        fi
-        if [[ -n $normalized ]]; then
-          magnitude=${normalized#[+-]}
-          magnitude=${magnitude#"${magnitude%%[!0]*}"}
-          bound=$int64_bounds[dec]
-          if ! [[ $normalized =~ $decimal_integer ]] || [[ $normalized == -* && -n $magnitude ]] ||
-             (( $#magnitude > $#bound )) || { (( $#magnitude == $#bound )) && [[ ! $magnitude < $bound ]]; }; then
-            choices=(${choices:#$candidate})
-            continue 2
-          fi
-        fi
       fi
       if [[ ( $leaf == 'reminder '* && ( $flag == --before || $flag == --at || $flag == --id ) ) ||
             ( $leaf == 'notification '* && $flag == --id ) ]]; then
@@ -1892,38 +1920,12 @@ for candidate in "${candidates[@]}" ''; do
             if (( day > month_days[month] )); then choices=(${choices:#$candidate}); continue 2; fi ;;
         esac
       fi
-      case $flag in
-        --limit|--offset|--order|--duration|--days|--truncate-width|--plan-version)
-          if ! [[ $selection =~ $flag_integer ]]; then choices=(${choices:#$candidate}); continue 2; fi
-          # Compare magnitudes as strings to avoid shell arithmetic on
-          # editor input. Task order uses int32, other flags use int.
-          magnitude=${selection#[+-]}
-          magnitude=${magnitude//_/}
-          magnitude=${magnitude:l}
-          case $magnitude in
-            0x*) radix=hex; magnitude=${magnitude#0x} ;;
-            0b*) radix=bin; magnitude=${magnitude#0b} ;;
-            0*) radix=oct; magnitude=${magnitude#0o} ;;
-            *) radix=dec ;;
-          esac
-          bound=$int64_bounds[$radix]
-          if [[ $flag == --order && $leaf == 'task '* ]]; then bound=$int32_bounds[$radix]; fi
-          magnitude=${magnitude#"${magnitude%%[!0]*}"}
-          if (( $#magnitude > $#bound )) ||
-             { (( $#magnitude == $#bound )) && [[ $magnitude > $bound || ( $magnitude == $bound && $selection != -* ) ]]; } ||
-             [[ $flag == --duration && ( -z $magnitude || $selection == -* ) ]] ||
-             [[ $flag == --days && -n $magnitude && $selection == -* ]]; then
-            choices=(${choices:#$candidate})
-            continue 2
-          fi ;;
-
-      esac
       if [[ $flag == --priority && $leaf == 'inbox add' ]]; then
         if ! [[ $selection =~ $inbox_priority || $selection =~ $binary_priority ]]; then
           choices=(${choices:#$candidate})
           continue 2
         fi
-      elif [[ -n ${domains[$flag]} && ( $flag != --type || $leaf == activity ) && ( $flag != --name || $leaf == schema ) ]]; then
+      elif [[ $flag != --on-error && -n ${domains[$flag]} && ( $flag != --type || $leaf == activity ) && ( $flag != --name || $leaf == schema ) ]]; then
         allowed=(${=domains[$flag]})
         normalized=$selection
         case $flag in
@@ -2201,7 +2203,7 @@ for (( i=2; i<CURRENT; ++i )); do
   if (( ${valued[(Ie)$flag]} )); then
     selected_flags+=("$flag")
     if [[ $word == *=* ]]; then selection=${word#*=}; else selection=$words[i+1]; fi
-` + zshPlanSource + `    if (( invalid_source )); then invalid_selector=1; fi
+` + zshValidateOption + `    if (( invalid_source )); then invalid_selector=1; fi
     if [[ $flag == --cmd ]]; then
       if [[ -z $selection ]]; then empty_cmd=1; else empty_cmd=0; fi
     fi
@@ -2504,10 +2506,10 @@ case $route in
     if (( literal_tail )); then joined_operand+="${joined_operand:+ }${(j: :)literal_words}"; fi
     if (( position > slot )); then todoist_references+=(positional "$joined_operand"); fi ;;
 esac
-` + zshCheckReferences + `if (( invalid_selector || invalid_reference )); then occupied+=(--force -f --yes); fi
+` + zshCheckReferences + `if (( invalid_selector || invalid_reference )); then occupied+=(--force -f --yes --confirm); fi
 local -a incompatible=("${occupied[@]}")
 for flag in "${selected_flags[@]}"; do
-  if (( ${incompatible[(Ie)$flag]} )); then occupied+=(--force -f --yes); break; fi
+  if (( ${incompatible[(Ie)$flag]} )); then occupied+=(--force -f --yes --confirm); break; fi
   if (( ! ${repeatable_flags[(Ie)$flag]} )); then incompatible+=("$flag"); fi
   for group in "${groups[@]}"; do
     if [[ " $group " == *" $flag "* ]]; then incompatible+=(${=group}); fi
