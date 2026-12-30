@@ -994,18 +994,18 @@ if [[ $first_word == agent || $editing_root == 1 ]]; then
 fi
 # Redirects are absent from words. Tokenize the editor buffer without
 # expanding paths. Logging starts before stdin is read, even in preview.
-if (( progress_file || ${global_targets[(Ie)--progress-jsonl]} )) || [[ $PREFIX == --progress-* ]]; then
-  local redirect_token
-  for redirect_token in "${(@z)BUFFER}"; do
-    case $redirect_token in
-      '<'*|[0-9]'<'*) (( progress_file )) || continue ;;
-      '>'*|[0-9]'>'*) ;; # stderr may be redirected directly or via stdout
-      *) continue ;;
-    esac
-    progress_file=1 blocked_write=1
-    break
-  done
-fi
+local -i redirected_output=0
+local redirect_token
+for redirect_token in "${(@z)BUFFER}"; do
+  case $redirect_token in
+    '<'*|[0-9]'<'*) (( progress_file )) || continue ;;
+    '>'*|'&>'*|[0-9]'>'*)
+      redirected_output=1
+      (( progress_file || ${global_targets[(Ie)--progress-jsonl]} )) || continue ;;
+    *) continue ;;
+  esac
+  progress_file=1 blocked_write=1
+done
 # Confirmed reviews persist both the applied plan and replay journal.
 # When the root is still being completed, keep unrelated commands usable.
 local -i review_candidate=0 block_review=0
@@ -1440,7 +1440,7 @@ fi
 
 if (( globals )); then
   local config_action='_files'
-  if (( plan_writes || agent_state )); then config_action='_path_files -/'; fi
+  if (( plan_writes || agent_state || redirected_output )); then config_action='_path_files -/'; fi
   specs+=(--help -h --version --quiet -q --quiet-json --verbose -v --accessible
           --json --plain --ndjson --no-color --fuzzy --no-fuzzy
           '--timeout=:timeout:' "--config=:configuration:$config_action" '--profile=:profile:'
@@ -2320,6 +2320,13 @@ if [[ $route == view ]] && (( versioned && ! globals && position <= slot )); the
 # A positional selector already fills the corresponding option slot.
 # Keep the option in the parser so its values cannot become switches.
 local -a occupied
+# With redirected output the shell can truncate an input before the CLI
+# opens it. Withhold the progress switch at every completion prefix.
+if (( redirected_output )); then
+  if [[ ${PREFIX:l} == --pro* && --progress-jsonl == "${PREFIX:l}"* ]]; then return 1; fi
+  occupied+=(--progress-jsonl)
+fi
+if [[ $route == 'task complete' && ${PREFIX:l} == --f ]]; then return 1; fi
 # Neither confirmation nor permanent completion may be inferred from
 # their shared prefix just because the other flag has been filtered.
 if [[ $route == 'task complete' && ${PREFIX:l} == --f* && --forever == "${PREFIX:l}"* && --force == "${PREFIX:l}"* ]]; then
@@ -2419,7 +2426,7 @@ for flag in "${valued[@]}"; do
       # Review rejects existing files and agent exports can overwrite them.
       action='_path_files -/' ;;
     --plan)
-      if (( ${occupied[(I)--plan]} || has_instruction || plan_count > 1 )); then
+      if (( redirected_output || ${occupied[(I)--plan]} || has_instruction || plan_count > 1 )); then
         specs+=("--plan=:plan:()")
         continue
       fi
