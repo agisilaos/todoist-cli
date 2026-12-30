@@ -739,13 +739,24 @@ for (( i=2; i<=$#words; ++i )); do
     esac
   fi
   if [[ -n $destination ]]; then
+    if [[ $word == *=* ]]; then raw_destination=${words[i]#*=}
+    else raw_destination=$words[i+1]; fi
     supplied_paths+=("$destination")
-    case $destination in
-      '$TODOIST_CONFIG'|'${TODOIST_CONFIG}') [[ -n $TODOIST_CONFIG ]] || return 1; destination=$TODOIST_CONFIG ;;
-      '$XDG_DATA_HOME/'*|'${XDG_DATA_HOME}/'*) [[ -n $XDG_DATA_HOME ]] || return 1; destination="$XDG_DATA_HOME/${destination#*/}" ;;
-      '$XDG_CONFIG_HOME/'*|'${XDG_CONFIG_HOME}/'*) [[ -n $XDG_CONFIG_HOME ]] || return 1; destination="$XDG_CONFIG_HOME/${destination#*/}" ;;
-      '$PWD/'*|'${PWD}/'*) destination="$PWD/${destination#*/}" ;;
-      '$HOME/'*|'${HOME}/'*|'~/'*) destination="$HOME/${destination#*/}" ;;
+    # Use original quoting and the caller's options to distinguish
+    # literal paths from home-directory and variable expansions.
+    case $raw_destination in
+      '~/'*)
+        if [[ $word != *=* || $_comp_caller_options[magicequalsubst] == on ]]; then
+          destination="$HOME/${destination#*/}"
+        fi ;;
+      '$'*|'"$'*)
+        case $destination in
+          '$TODOIST_CONFIG'|'${TODOIST_CONFIG}') [[ -n $TODOIST_CONFIG ]] || return 1; destination=$TODOIST_CONFIG ;;
+          '$XDG_DATA_HOME/'*|'${XDG_DATA_HOME}/'*) [[ -n $XDG_DATA_HOME ]] || return 1; destination="$XDG_DATA_HOME/${destination#*/}" ;;
+          '$XDG_CONFIG_HOME/'*|'${XDG_CONFIG_HOME}/'*) [[ -n $XDG_CONFIG_HOME ]] || return 1; destination="$XDG_CONFIG_HOME/${destination#*/}" ;;
+          '$PWD/'*|'${PWD}/'*) destination="$PWD/${destination#*/}" ;;
+          '$HOME/'*|'${HOME}/'*) destination="$HOME/${destination#*/}" ;;
+        esac ;;
     esac
     case ${word%%=*} in
       --config) config_file=$destination ;;
@@ -764,18 +775,8 @@ for (( i=2; i<=$#words; ++i )); do
       scanning_globals=0 ;;
     --dry-run|-n) if (( scanning_globals )); then preview=1; fi ;;
     --path|-path|--path=*|-path=*)
-      if [[ $word == *=* ]]; then raw_destination=${words[i]#*=}
-      else (( ++i )); raw_destination=$words[i]; fi
-      skill_destination=${(Q)raw_destination}
-      # Match common home prefixes without evaluating shell expressions.
-      case $raw_destination in
-        '~/'*)
-          if [[ $word != *=* || $_comp_caller_options[magicequalsubst] == on ]]; then
-            skill_destination="$HOME/${skill_destination#*/}"
-          fi ;;
-        '$HOME/'*|'"$HOME/'*|'${HOME}/'*|'"${HOME}/'*) skill_destination="$HOME/${skill_destination#*/}" ;;
-        '$PWD/'*|'"$PWD/'*|'${PWD}/'*|'"${PWD}/'*) skill_destination="$PWD/${skill_destination#*/}" ;;
-      esac ;;
+      skill_destination=$destination
+      if [[ $word != *=* ]]; then (( ++i )); fi ;;
     --out|-out|--out=*|-out=*)
       if [[ $word == *=* ]]; then destination=${word#*=}
       else (( ++i )); destination=${(Q)words[i]}; fi
