@@ -583,6 +583,7 @@ local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
 local -i command_words=0 preview=0 scanning_globals=1
+local skill_destination='' raw_destination=''
 local destination output_mode='' verbosity=''
 local -a global_targets
 local decimal_integer='^[+-]?[0-9]+$'
@@ -636,6 +637,18 @@ for (( i=2; i<=$#words; ++i )); do
   case $word in
     --) scanning_globals=0; if (( command_words >= 2 )); then break; fi ;;
     --dry-run|-n) if (( scanning_globals )); then preview=1; fi ;;
+    --path|-path|--path=*|-path=*)
+      if [[ $word == *=* ]]; then raw_destination=${words[i]#*=}
+      else (( ++i )); raw_destination=$words[i]; fi
+      skill_destination=${(Q)raw_destination}
+      # Match common home prefixes without evaluating shell expressions.
+      case $raw_destination in
+        '~/'*)
+          if [[ $word != *=* || $_comp_caller_options[magicequalsubst] == on ]]; then
+            skill_destination="$HOME/${skill_destination#*/}"
+          fi ;;
+        '$HOME/'*|'"$HOME/'*|'${HOME}/'*|'"${HOME}/'*) skill_destination="$HOME/${skill_destination#*/}" ;;
+      esac ;;
     --out|-out|--out=*|-out=*)
       if [[ $word == *=* ]]; then destination=${word#*=}
       else (( ++i )); destination=${(Q)words[i]}; fi
@@ -884,6 +897,17 @@ fi
 local -i check_view=0
 local view_target positive_days='^[[:space:]]*[+]?0*[1-9][0-9]*[[:space:]]*$'
 local -a skill_targets=(` + completionSkillTargets + `)
+local -A skill_directories=(` + completionSkillDirectories + `)
+if [[ -n $skill_destination ]]; then
+  skill_targets=()
+  if [[ $skill_destination == /* && "$skill_destination/" != */../* ]]; then
+    # Match the lexical suffix only. Installation validates the filesystem.
+    local clean_destination=${skill_destination:a}
+    for word in "${(@k)skill_directories}"; do
+      if [[ $clean_destination == */"$word"/skills/todoist-cli ]]; then skill_targets+=("$skill_directories[$word]"); fi
+    done
+  fi
+fi
 local -a operands shells=(bash zsh fish powershell pwsh)
 local operand_name=target
 if (( topic || help_flag )) && [[ -z $route ]]; then children+=' examples'; fi
@@ -1243,6 +1267,13 @@ for candidate in "${candidates[@]}" ''; do
             ( $flag == --content || $flag == --description ) ]]; then
         if (( ++stdin_fields > 1 )); then choices=(${choices:#$candidate}); continue 2; fi
       fi
+      if [[ $leaf == 'agent schedule print' ]]; then
+        if [[ ( $flag == --plan && $selection == - ) ||
+              ( ( $flag == --plan || $flag == --instruction ) && $selection != *[^[:space:]]* ) ]]; then
+          choices=(${choices:#$candidate})
+          continue 2
+        fi
+      fi
       case $flag in
         --limit|--offset|--order|--duration|--days|--truncate-width|--plan-version)
           if ! [[ $selection =~ $flag_integer ]]; then choices=(${choices:#$candidate}); continue 2; fi
@@ -1335,7 +1366,12 @@ for candidate in "${candidates[@]}" ''; do
         if [[ $leaf == 'project collaborators' ]]; then conflicts=(--id); fi ;;
       'reminder list'|'reminder add') conflicts=(--task) ;;
       'task complete'|'task move') conflicts=(--id --filter) ;;
-      'task add'|'inbox add'|add) conflicts=(--content) ;;
+      'task add'|'inbox add'|add)
+        if (( count == 1 )) && [[ $leaf != add && $target != *[^[:space:]]* ]]; then
+          choices=(${choices:#$candidate})
+          continue
+        fi
+        conflicts=(--content) ;;
       'task '*|'filter update'|'filter delete') conflicts=(--id) ;;
       'agent run'|'agent apply') conflicts=(--plan --instruction) ;;
       upcoming)

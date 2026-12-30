@@ -41,11 +41,13 @@ func TestCompletionInventoryGenerated(t *testing.T) {
 	}
 	slices.Sort(valueFlags)
 	fmt.Fprintf(&out, "completionValueFlags = %q\n", strings.Join(slices.Compact(valueFlags), " "))
-	var targets []string
+	var targets, directories []string
 	for _, target := range skillinstall.Targets() {
 		targets = append(targets, target.Name)
+		directories = append(directories, target.Directory, target.Name)
 	}
 	fmt.Fprintf(&out, "completionSkillTargets = %q\n", strings.Join(targets, " "))
+	fmt.Fprintf(&out, "completionSkillDirectories = %q\n", strings.Join(directories, " "))
 	fmt.Fprintf(&out, "completionWordsRoot = %q\n", strings.Join(commandNames(""), " "))
 	for _, command := range commandCatalog {
 		if command.group {

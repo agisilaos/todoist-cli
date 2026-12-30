@@ -5,6 +5,7 @@ package cli
 const (
 	completionValueFlags         = "assignee at auto-reminder before bin by client-id cmd color completed-by completed-sound-desktop completed-sound-mobile confirm content context-completed context-label context-project credential-store cursor daily date-format days deadline description due due-date due-datetime due-lang due-local-datetime duration duration-unit event filter id instruction label limit name next-week oauth-authorize-url oauth-device-url oauth-listen oauth-redirect-uri oauth-token-url offset on-error order out parent path plan plan-version planner policy preset priority project query reminder-desktop reminder-email reminder-push scope section since sort sort-order start-day start-page task theme time-format timezone to-workspace truncate-width type until view visibility weekly workspace"
 	completionSkillTargets       = "codex claude-code"
+	completionSkillDirectories   = ".agents codex .claude claude-code"
 	completionWordsRoot          = "review today completed upcoming inbox add auth profile task filter project workspace section label comment reminder notification activity stats settings view agent skill completion doctor schema planner help"
 	completionWordsInbox         = "add"
 	completionWordsAuth          = "login status logout migrate repair"
