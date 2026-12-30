@@ -121,9 +121,10 @@ When adding or changing a command:
 4. Keep shell-specific flags, value/file completion, and traversal in
    `completion_scripts.go` and `completion_powershell.go`. A new group may need a
    shell context. Run `go generate ./internal/cli` after changing the command
-   catalog, aliases, or skill targets. Commit changes to `command_lookup_generated.go`,
+   catalog, aliases, skill targets, or which command flags take a value.
+   Commit changes to `command_lookup_generated.go`,
    `root_help_generated.go` and `completion_inventory_generated.go` with the
-   catalog change. For a new group, generate its
+   corresponding source change. For a new group, generate its
    constant before referencing it in a shell template (for example,
    `completionWordsTask`). Go combines the generated listings with the root
    help and shell templates at compile time. Tests check freshness. The

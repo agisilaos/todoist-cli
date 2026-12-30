@@ -900,6 +900,11 @@ if [[ -n $children ]]; then
         inbox) eligible=(add) ;;
         *) eligible=() ;;
       esac
+      # The user may still add JSON output, but an explicit incompatible
+      # mode already rules out every versioned task result.
+      if (( dry_run )) || [[ $output_mode == --plain || $output_mode == --ids-only ]]; then
+        eligible=(help)
+      fi
       choices=("${(@)choices:*eligible}")
     fi
     local -i force=${leading[(I)--force]}
@@ -1510,8 +1515,10 @@ for flag in "${valued[@]}"; do
 done
 # Native exclusion lists retain option parsing even when a flag is no
 # longer a valid suggestion. Overlapping groups express pairwise conflicts.
-groups+=('--json --plain --ndjson --ids-only' '--quiet -q --verbose -v'
-        '--task-output-version --plain --ids-only' '--task-output-version --dry-run -n')
+groups+=('--json --plain --ndjson --ids-only' '--quiet -q --verbose -v')
+if (( ! topic && ! help_flag )); then
+  groups+=('--task-output-version --plain --ids-only' '--task-output-version --dry-run -n')
+fi
 ` + zshSelectorExclusions + `local -aU exclude
 for (( i=1; i<=$#specs; ++i )); do
   flag=${specs[i]%%[=:\[]*}
