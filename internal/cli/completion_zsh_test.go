@@ -23,7 +23,7 @@ func zshReplies(t *testing.T, queries [][]string) [][]string {
 	return got
 }
 
-func runZshEditor(t *testing.T, queries [][]string, insert, foldCase bool, presses int) []string {
+func runZshEditor(t *testing.T, queries [][]string, insert, foldCase bool, presses int, env ...string) []string {
 	t.Helper()
 	shell, err := exec.LookPath("zsh")
 	if err != nil {
@@ -106,7 +106,8 @@ cat results
 	defer cancel()
 	cmd := exec.CommandContext(ctx, shell, "-f", "-c", harness)
 	cmd.Dir = dir
-	cmd.Env = []string{"PRESSES=" + strconv.Itoa(presses), "FOLD_CASE=" + strconv.FormatBool(foldCase), "INSERT=" + strconv.FormatBool(insert), "HOME=" + dir, "TODOIST_CONFIG=" + filepath.Join(dir, "custom-config/config.json"), "TERM=dumb", "PATH=" + filepath.Dir(shell) + ":/usr/bin:/bin"}
+	cmd.Env = []string{"PRESSES=" + strconv.Itoa(presses), "FOLD_CASE=" + strconv.FormatBool(foldCase), "INSERT=" + strconv.FormatBool(insert), "HOME=" + dir, "TERM=dumb", "PATH=" + filepath.Dir(shell) + ":/usr/bin:/bin"}
+	cmd.Env = append(cmd.Env, env...)
 	buf, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("zsh: %v %s", err, buf)
@@ -143,9 +144,11 @@ func TestZshPreservesDelimiterOnRepeatedTab(t *testing.T) {
 }
 
 func TestZshCaseInsensitiveInsertion(t *testing.T) {
-	queries := [][]string{strings.Fields("task update id:123 --Desc| --priority 2"), strings.Fields("task update id:123 --Desc")}
-	got := runZshEditor(t, queries, true, true, 1)
-	if got[0] != "todoist task update id:123 --Desc --priority 2" || strings.TrimSpace(got[1]) != "todoist task update id:123 --description" {
+	queries := [][]string{strings.Fields("task update id:123 --Desc| --priority 2"), strings.Fields("task update id:123 --Desc"), strings.Fields("--config ~/.zfunc/_todoist Comp| uninstall zsh"),
+		strings.Fields("completion unin| zsh --path $TODOIST_CONFIG")}
+	got := runZshEditor(t, queries, true, true, 1, "TODOIST_CONFIG=custom-config/config.json")
+	if got[0] != "todoist task update id:123 --Desc --priority 2" || strings.TrimSpace(got[1]) != "todoist task update id:123 --description" ||
+		got[2] != "todoist --config ~/.zfunc/_todoist Comp uninstall zsh" || got[3] != "todoist completion unin zsh --path $TODOIST_CONFIG" {
 		t.Fatalf("case-insensitive completion: %q", got)
 	}
 }
@@ -311,6 +314,7 @@ func TestZshTabInsertion(t *testing.T) {
 		{"task update Buy milk --label=Work --lab", "task update Buy milk --label=Work --label"},
 		{"task update Buy milk --label=Work --label Home --lab", "task update Buy milk --label=Work --label Home --label"},
 		{"agent run --out sampleFile --config=sampleF", "agent run --out sampleFile --config=sampleF"},
+		{"task add install --config=sampleF", "task add install --config=sampleFile"},
 		{"--config sampleF", "--config sampleFile"},
 		{"--config=sampleF", "--config=sampleFile"},
 		{"--progress-jsonl=sampleD", "--progress-jsonl=sampleDirectory/"},
@@ -699,6 +703,9 @@ func TestZshTabInsertion(t *testing.T) {
 		{"--config ~/.local/share/bash-completion/completions/todoist completion unin|", "--config ~/.local/share/bash-completion/completions/todoist completion unin"},
 		{"--config ~/.local/share/todoist/completions/todoist.ps1 comp| uninstall powershell", "--config ~/.local/share/todoist/completions/todoist.ps1 comp uninstall powershell"},
 		{"agent run --plan valid.json --out result?.json --for", "agent run --plan valid.json --out result?.json --for"},
+		{`completion unin| zsh --path "$TODOIST_CONFIG" --config ~/.zfunc/_todoist`, `completion unin zsh --path "$TODOIST_CONFIG" --config ~/.zfunc/_todoist`},
+		{`completion ins| bash --path "$XDG_DATA_HOME/file"`, `completion ins bash --path "$XDG_DATA_HOME/file"`},
+		{`completion unin| fish --path "${XDG_CONFIG_HOME}/file"`, `completion unin fish --path "${XDG_CONFIG_HOME}/file"`},
 		{"task sho| 123 --sort due --include-children=false", "task sho 123 --sort due --include-children=false"},
 		{"task sho| 123 --sort due --include-children", "task show  123 --sort due --include-children"},
 		{"task add --priority 2 --nat| -- Buy milk", "task add --priority 2 --natural  -- Buy milk"},

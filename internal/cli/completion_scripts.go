@@ -647,7 +647,7 @@ local option_name
 local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0 plan_writes=0
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
-local -i command_words=0 preview=0 scanning_globals=1
+local -i command_words=0 preview=0 scanning_globals=1 editing_root=0
 local scanned_route=''
 local skill_destination='' raw_destination=''
 local destination output_mode='' verbosity=''
@@ -737,9 +737,9 @@ for (( i=2; i<=$#words; ++i )); do
   if [[ -n $destination ]]; then
     supplied_paths+=("$destination")
     case $destination in
-      '$TODOIST_CONFIG'|'${TODOIST_CONFIG}') destination=${TODOIST_CONFIG:-$config_file} ;;
-      '$XDG_DATA_HOME/'*|'${XDG_DATA_HOME}/'*) destination="${XDG_DATA_HOME:-$HOME/.local/share}/${destination#*/}" ;;
-      '$XDG_CONFIG_HOME/'*|'${XDG_CONFIG_HOME}/'*) destination="${XDG_CONFIG_HOME:-$HOME/.config}/${destination#*/}" ;;
+      '$TODOIST_CONFIG'|'${TODOIST_CONFIG}') [[ -n $TODOIST_CONFIG ]] || return 1; destination=$TODOIST_CONFIG ;;
+      '$XDG_DATA_HOME/'*|'${XDG_DATA_HOME}/'*) [[ -n $XDG_DATA_HOME ]] || return 1; destination="$XDG_DATA_HOME/${destination#*/}" ;;
+      '$XDG_CONFIG_HOME/'*|'${XDG_CONFIG_HOME}/'*) [[ -n $XDG_CONFIG_HOME ]] || return 1; destination="$XDG_CONFIG_HOME/${destination#*/}" ;;
       '$PWD/'*|'${PWD}/'*) destination="$PWD/${destination#*/}" ;;
       '$HOME/'*|'${HOME}/'*|'~/'*) destination="$HOME/${destination#*/}" ;;
     esac
@@ -784,14 +784,18 @@ for (( i=2; i<=$#words; ++i )); do
       option_name=${word#-}
       option_name=${option_name#-}
       if (( ${value_names[(Ie)$option_name]} )); then (( ++i )); fi ;;
-    *) if (( command_words <= 2 )); then scanned_route="${scanned_route:+$scanned_route }$word"; fi
+    *) if (( i == CURRENT && ! command_words )); then editing_root=1; fi
+       if (( command_words <= 2 )); then scanned_route="${scanned_route:+$scanned_route }$word"; fi
        (( ++command_words )) ;;
   esac
 done
 # Uninstall without a shell can touch all default completion locations.
 # Check them before the command or shell has been fully typed.
 local first_word=${scanned_route%% *}
-if [[ -z $skill_destination && -n $first_word && ( completion == "$first_word"* || $first_word == install || $first_word == uninstall ) ]]; then
+if [[ -z $skill_destination &&
+      ( $first_word == completion || ( $editing_root == 1 &&
+        ( $first_word == install || $first_word == uninstall || $scanned_route == *' install' ||
+          $scanned_route == *' uninstall' || $scanned_route == *' install '* || $scanned_route == *' uninstall '* ) ) ) ]]; then
   local data_home=${XDG_DATA_HOME:-$HOME/.local/share}
   write_paths+=("$HOME/.zfunc/_todoist" "$HOME/.config/fish/completions/todoist.fish"
                 "$data_home/bash-completion/completions/todoist" "$data_home/todoist/completions/todoist.ps1")
