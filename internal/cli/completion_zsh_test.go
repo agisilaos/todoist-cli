@@ -82,7 +82,7 @@ probe() {
   local query
   while IFS= read -r query; do
     found=()
-    if [[ $query == *"| todoist "* || $query == *"|& todoist "* || $query == TODOIST_CONFIG=* || $query == XDG_CONFIG_HOME=* || $query == *"&& todoist "* || $query == "todoist help && "* ]]; then
+    if [[ $query == preview=* || $query == *"| todoist "* || $query == *"|& todoist "* || $query == TODOIST_CONFIG=* || $query == XDG_CONFIG_HOME=* || $query == *"&& todoist "* || $query == "todoist help && "* ]]; then
       BUFFER=$query
     else
       BUFFER="todoist $query"
@@ -773,6 +773,17 @@ func TestZshTabInsertion(t *testing.T) {
 		{"review --force --he", "review --force --help"},
 		{"--no-input review --he", "--no-input review --help"},
 		{"project delete --id 123 --for", "project delete --id 123 --force"},
+		{"task list --label=home --compl", "task list --label=home --compl"},
+		{"task list --id 123 --sin", "task list --id 123 --sin"},
+		{"task list --preset today --unt", "task list --preset today --unt"},
+		{"task list --until today --pre", "task list --until today --preset"},
+		{"task list --completed-by due --id", "task list --completed-by due --id"},
+		{"comment list --task 123 --proj", "comment list --task 123 --proj"},
+		{"comment list --project Home --tas", "comment list --project Home --tas"},
+		{"comment add --task 123 --proj", "comment add --task 123 --proj"},
+		{"comment add --project Home --tas", "comment add --project Home --tas"},
+		{"task add 'literal $(date)' --pri", "task add 'literal $(date)' --priority"},
+		{"task list --id=123 --compl", "task list --id=123 --compl"},
 		{"task add --pri| <d.txt >log", "task add --priority  <d.txt >log"},
 		{`task --profile work list --filter "$FILTER" --js`, `task --profile work list --filter "$FILTER" --json`},
 		{`--profile work task list --filter "$FILTER" --js`, `--profile work task list --filter "$FILTER" --json`},
@@ -1179,6 +1190,8 @@ func TestZshInlineConfigWrites(t *testing.T) {
 		{"cat README.md |& todoist --dry-run rev"},
 		{"cat README.md | todoist --profile todoist rev"},
 		{"cat README.md | todoist review --fil"},
+		{"preview=$(todoist agent apply --plan plan.json --force --dry| >plan.json)"},
+		{"preview=$(todoist agent run --force --plan plan.json --dry| 2>plan.json)"},
 		{"cd ~/.config/todoist && todoist completion unin| zsh --path config.json"},
 		{"TODOIST_CONFIG=demo/config.json todoist completion unin| zsh --path demo/credentials.json"},
 		{"todoist help && TODOIST_CONFIG=demo/config.json todoist completion unin| zsh --path demo/credentials.json"},

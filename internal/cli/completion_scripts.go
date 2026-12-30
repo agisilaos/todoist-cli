@@ -714,6 +714,7 @@ const zshSelectorExclusions = `case $leaf in
       block_reference=1
     fi
     if (( $#natural_kinds && ! title_words )); then block_natural=1; fi ;;
+  'comment add'|'comment list') groups+=('--task --project') ;;
   'reminder add'|'reminder update') if (( ! $#blank_selectors )); then groups+=('--before --at'); fi ;;
   'project move')
     for flag in --to-workspace --visibility; do
@@ -1040,13 +1041,19 @@ if [[ $first_word == agent || $editing_root == 1 ]]; then
     *) if [[ $first_word == agent && $preview == 0 ]]; then agent_state=2; fi ;;
   esac
 fi
+# A substitution is one outer token. Its internal redirects cannot
+# be checked against the active command by the top-level scan.
+local -a prefix_tokens=("${(@z)LBUFFER}")
+case $prefix_tokens[-1] in
+  *'$('*|*'<'\(*|*'>'\(*|*'='\(*|*$'\x60'*) return 1 ;;
+esac
 # Redirects are absent from words. Tokenize the editor buffer without
 # expanding paths. Logging starts before stdin is read, even in preview.
 local -i redirected_output=0 redirected_stdin=0 unknown_input=0 cli_writes=$explicit_count
 # Review reads interactively even in preview mode.
 local prefix_token script_shell
 local -i token_index=0 command_start=1
-for prefix_token in "${(@z)LBUFFER}"; do
+for prefix_token in "${prefix_tokens[@]}"; do
   (( ++token_index ))
   case $prefix_token in
     '|'|'|&') redirected_stdin=1 command_start=$(( token_index+1 )) ;;
@@ -2417,6 +2424,11 @@ if [[ $route == view ]] && (( versioned && ! globals && position <= slot )); the
 # A positional selector already fills the corresponding option slot.
 # Keep the option in the parser so its values cannot become switches.
 local -a occupied
+# History flags are ignored on active lists. Keep active selectors
+# available, but don't suggest history when completed mode is excluded.
+if [[ $route == 'task list' ]] && (( ${selected_flags[(I)--id]} || ${selected_flags[(I)--label]} || ${selected_flags[(I)--preset]} )); then
+  occupied+=(--completed-by --since --until)
+fi
 # The shortcut parser accepts --all-projects, but only active lists
 # use it. Recognize existing invocations without advertising a no-op.
 if [[ $route == completed ]]; then occupied+=(--all-projects); fi
