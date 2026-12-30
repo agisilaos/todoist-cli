@@ -1,0 +1,147 @@
+package cli
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	appsettings "github.com/agisilaos/todoist-cli/internal/app/settings"
+)
+
+// Fish applies the argument mode to every option on a registration line.
+// Check the partitions even on builders without Fish.
+func TestFishOptionArity(t *testing.T) {
+	for line := range strings.SplitSeq(fishCompletion, "\n") {
+		fields := strings.Fields(line)
+		for i, field := range fields {
+			if field != "-l" {
+				continue
+			}
+			name := fields[i+1]
+			var want string
+			switch name {
+			case "config", "policy", "plan", "out", "path", "cmd", "planner":
+				want = "-r"
+			case "timeout", "task-output-version", "profile", "base-url":
+				want = "-x"
+			default:
+				if commandFlagTakesValue(name) {
+					want = "-x"
+				}
+			}
+			for _, mode := range []string{"-r", "-x"} {
+				if slices.Contains(fields, mode) != (mode == want) {
+					t.Errorf("--%s: expected argument mode %q in %s", name, want, line)
+				}
+			}
+		}
+	}
+}
+
+func TestFishValueCompletion(t *testing.T) {
+	fish, err := exec.LookPath("fish")
+	if err != nil {
+		t.Skip("fish unavailable")
+	}
+	dir := t.TempDir()
+	for name, body := range map[string]string{"todoist.fish": fishCompletion, "unrelated.txt": ""} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var queries []string
+	var wants [][]string
+	check := func(prefix string, values ...string) {
+		queries = append(queries, "todoist "+prefix)
+		wants = append(wants, values)
+	}
+	value := func(option, candidates string) {
+		values := strings.Fields(candidates)
+		check(option+" ", slices.Clone(values)...)
+		flag := option[strings.LastIndex(option, " ")+1:]
+		for i := range values {
+			values[i] = flag + "=" + values[i]
+		}
+		check(option+"=", values...)
+	}
+	for _, path := range []string{"task list", "filter show", "inbox", "completed", "today", "upcoming"} {
+		value(path+" --sort", "due deadline priority added updated completed content order none")
+		value(path+" --sort due --sort-order", "asc desc")
+	}
+	for _, path := range []string{"add", "task add", "task update", "inbox add"} {
+		value(path+" --priority", "1 2 3 4")
+	}
+	value("task add --duration-unit", "minute day")
+	value("inbox add --duration-unit", "minute day")
+	value("task list --completed --completed-by", "completion due")
+	value("completed --completed-by", "completion due")
+	value("project move --visibility", "restricted team public")
+	value("agent apply --on-error", "fail continue")
+	value("auth login --credential-store", "native file")
+	value("task list --task-output-version", "1 2")
+	value("skill list --scope", "local global")
+	value("settings update --time-format", "12 12h 24 24h")
+	value("settings update --date-format", "us mm-dd-yyyy mdy intl dd-mm-yyyy dmy")
+	for _, flag := range []string{"start-day", "next-week"} {
+		value("settings update --"+flag, "monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun")
+	}
+	for _, flag := range []string{"reminder-push", "reminder-desktop", "reminder-email", "completed-sound-desktop", "completed-sound-mobile"} {
+		value("settings update --"+flag, "true on yes 1 false off no 0")
+	}
+	var themes []string
+	for _, theme := range appsettings.Themes() {
+		themes = append(themes, theme.Name)
+	}
+	value("settings update --theme", strings.Join(themes, " "))
+	for _, option := range []string{"task add --content", "task list --filter", "review --filter", "project add --name", "comment add --task", "today --timeout", "today --profile", "agent run --instruction"} {
+		value(option, "")
+	}
+	for _, option := range []string{"today --config", "agent run --plan", "agent run --policy", "agent plan --out", "planner --cmd"} {
+		check(option+" unr", "unrelated.txt")
+	}
+	check("task list --wide --js", "--json")
+	check("task list --filter work --js", "--json")
+	check("task list --sort=due --js", "--json")
+	check("task list --progress-jsonl --js", "--json")
+
+	// Query the shell's completion engine without executing any CLI command.
+	const probe = `source ./todoist.fish; or exit 1
+while read -l query
+    echo BEGIN
+    complete -C "$query"
+end
+exit 0`
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, fish, "--no-config", "-c", probe)
+	cmd.Dir = dir
+	cmd.Env = []string{"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "XDG_CONFIG_HOME=" + dir, "XDG_DATA_HOME=" + dir}
+	cmd.Stdin = strings.NewReader(strings.Join(queries, "\n") + "\n")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("fish: %v: %s", err, out)
+	}
+	replies := strings.Split(string(out), "BEGIN\n")
+	if len(replies) != len(queries)+1 || replies[0] != "" {
+		t.Fatalf("unexpected fish output: %s", out)
+	}
+	for i, reply := range replies[1:] {
+		var got []string
+		for line := range strings.SplitSeq(strings.TrimSpace(reply), "\n") {
+			if line != "" {
+				candidate, _, _ := strings.Cut(line, "\t")
+				got = append(got, candidate)
+			}
+		}
+		slices.Sort(got)
+		slices.Sort(wants[i])
+		if !slices.Equal(got, wants[i]) {
+			t.Errorf("%q: got %q, want %q", queries[i], got, wants[i])
+		}
+	}
+}

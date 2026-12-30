@@ -146,6 +146,12 @@ use them differently; the existing parser-registration checks still validate
 leaf-help flag names. Help-only `examples`, shell normalization (`pwsh`, case,
 whitespace), and completion-install shell arguments keep their existing owners.
 
+For Fish, keep switches separate from options that take values. Use `-x`
+for required non-file arguments and `-r` for required arguments that allow
+filenames. Fish applies the mode to every option on the same line. Run
+`go test ./internal/cli -run Fish` with Fish on `PATH` to exercise both
+space-separated and equals forms in the shell.
+
 For PowerShell command-flag completion, add a flag once: switches belong in
 `$todoistSwitchFlags`, and flags that consume a value belong in
 `$todoistValueFlags`. Suggestions combine both tables. Keep the lists disjoint;
