@@ -716,6 +716,7 @@ for (( i=2; i<=$#words; ++i )); do
             skill_destination="$HOME/${skill_destination#*/}"
           fi ;;
         '$HOME/'*|'"$HOME/'*|'${HOME}/'*|'"${HOME}/'*) skill_destination="$HOME/${skill_destination#*/}" ;;
+        '$PWD/'*|'"$PWD/'*|'${PWD}/'*|'"${PWD}/'*) skill_destination="$PWD/${skill_destination#*/}" ;;
       esac ;;
     --out|-out|--out=*|-out=*)
       if [[ $word == *=* ]]; then destination=${word#*=}
@@ -1142,6 +1143,8 @@ local clock_part='T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,9})?'
 local completed_clock='T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.,][0-9]+)?'
 local zone_part='(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])'
 local pattern
+local reminder_part='^([0-9]+)[[:space:]]*(h((our|r)s?)?|m((inute|in)s?)?|s)[[:space:]]*'
+local -i minutes seconds amount
 local weekly_time='^([+]?0*([0-9]|1[0-9]|2[0-3])|-0+):([+]?0*[0-5]?[0-9]|-0+)$'
 local -a weekly_parts
 local relative_date='^([0-9]+)[[:space:]]+(days?|weeks?)[[:space:]]+ago$'
@@ -1445,12 +1448,46 @@ for candidate in "${candidates[@]}" ''; do
           fi
         fi
       fi
-      if [[ $leaf == 'task '* ]]; then
+      if [[ $leaf == 'reminder '* && ( $flag == --before || $flag == --at || $flag == --id ) ]]; then
+        normalized=${selection#"${selection%%[![:space:]]*}"}
+        normalized=${normalized%"${normalized##*[![:space:]]}"}
+        if [[ $flag == --id && ${normalized:l} == id: ]]; then choices=(${choices:#$candidate}); continue 2; fi
+        if [[ $flag == --before && -n $normalized ]]; then
+          normalized=${normalized:l}
+          if [[ $normalized != *[^0-9]* ]]; then normalized+=m; fi
+          minutes=0 seconds=0
+          while [[ $normalized =~ $reminder_part ]]; do
+            normalized=${normalized[${#MATCH}+1,-1]}
+            magnitude=$match[1]
+            magnitude=${magnitude#"${magnitude%%[!0]*}"}
+            if (( $#magnitude > 19 )) || { (( $#magnitude == 19 )) && [[ $magnitude > 9223372036854775807 ]]; }; then
+              choices=(${choices:#$candidate}); continue 3
+            fi
+            amount=10#${magnitude:-0}
+            case $match[2] in
+              h*) if (( amount > 9223372036854775807/60 )); then choices=(${choices:#$candidate}); continue 3; fi
+                  (( amount*=60 )) ;;
+              s) (( seconds+=amount%60, amount=amount/60+seconds/60, seconds%=60 )) ;;
+            esac
+            if (( amount > 9223372036854775807-minutes )); then choices=(${choices:#$candidate}); continue 3; fi
+            (( minutes+=amount ))
+          done
+          if [[ -n $normalized ]] || (( (!minutes && !seconds) || (minutes == 9223372036854775807 && seconds) )); then
+            choices=(${choices:#$candidate}); continue 2
+          fi
+        fi
+      fi
+      if [[ $leaf == 'task '* || ( $leaf == 'reminder '* && $flag == --at && -n $normalized ) ]]; then
         case $flag in
-          --due-date|--deadline|--due-datetime|--due-local-datetime)
+          --at|--due-date|--deadline|--due-datetime|--due-local-datetime)
             pattern="^${date_part}"
             if [[ $flag == *datetime ]]; then pattern+=$clock_part; fi
             if [[ $flag == --due-datetime ]]; then pattern+=$zone_part; fi
+            if [[ $flag == --at ]]; then
+              selection=$normalized
+              if [[ $selection == ??????????T[0-9]:* ]]; then selection="${selection[1,11]}0${selection[12,-1]}"; fi
+              pattern+="(${completed_clock}${zone_part}| +([01]?[0-9]|2[0-3]):[0-5][0-9])?"
+            fi
             pattern+='$'
             if ! [[ $selection =~ $pattern ]]; then choices=(${choices:#$candidate}); continue 2; fi
             # Only the fixed-width digits matched above enter arithmetic.
@@ -1610,6 +1647,11 @@ for candidate in "${candidates[@]}" ''; do
       'completion '*) choices=(${choices:#$candidate}); continue ;;
       'project '*|'profile '*|'notification '*|'reminder update'|'reminder delete')
         if (( count > 1 )); then choices=(${choices:#$candidate}); continue; fi
+        if [[ $leaf == 'reminder '* ]]; then
+          normalized=${target#"${target%%[![:space:]]*}"}
+          normalized=${normalized%"${normalized##*[![:space:]]}"}
+          if [[ -z $normalized || ${normalized:l} == id: ]]; then choices=(${choices:#$candidate}); continue; fi
+        fi
         conflicts=(--id --all)
         if [[ $leaf == 'project collaborators' ]]; then conflicts=(--id); fi ;;
       'reminder list'|'reminder add') conflicts=(--task) ;;
