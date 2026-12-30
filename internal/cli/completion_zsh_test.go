@@ -82,12 +82,12 @@ probe() {
   local query
   while IFS= read -r query; do
     found=()
-    if [[ $query == TODOIST_CONFIG=* || $query == XDG_CONFIG_HOME=* || $query == *"&& todoist "* || $query == "todoist help && "* ]]; then
+    if [[ $query == *"| todoist "* || $query == *"|& todoist "* || $query == TODOIST_CONFIG=* || $query == XDG_CONFIG_HOME=* || $query == *"&& todoist "* || $query == "todoist help && "* ]]; then
       BUFFER=$query
     else
       BUFFER="todoist $query"
     fi
-    if [[ $BUFFER == *'|'* ]]; then
+    if [[ $BUFFER == *'|'* && $BUFFER != *"| todoist "* && $BUFFER != *"|& todoist "* ]]; then
       local before_cursor=${BUFFER%%|*}
       BUFFER="$before_cursor${BUFFER#*|}"
       CURSOR=$#before_cursor
@@ -741,6 +741,13 @@ func TestZshTabInsertion(t *testing.T) {
 		{`completed --all-projects --js`, `completed --all-projects --json`},
 		{`rev| 3<README.md`, `review  3<README.md`},
 		{`agent sch| -- print --weekly "sat 09:00" --plan plan.json >out`, `agent schedule  -- print --weekly "sat 09:00" --plan plan.json >out`},
+		{"completion zs| > README.md", "completion zs > README.md"},
+		{"completion ba| >|README.md", "completion ba >|README.md"},
+		{"completion fi| 1>sampleFile", "completion fi 1>sampleFile"},
+		{"review --dry| < README.md", "review --dry < README.md"},
+		{"review --fil| 0<README.md", "review --fil 0<README.md"},
+		{"completion zs| >>README.md", "completion zsh  >>README.md"},
+		{"review --he| < README.md", "review --help  < README.md"},
 		{"task add --pri| <d.txt >log", "task add --priority  <d.txt >log"},
 		{`task --profile work list --filter "$FILTER" --js`, `task --profile work list --filter "$FILTER" --json`},
 		{`--profile work task list --filter "$FILTER" --js`, `--profile work task list --filter "$FILTER" --json`},
@@ -1123,17 +1130,32 @@ func TestZshReadOnlySiblings(t *testing.T) {
 	}
 }
 
+func TestZshConditionalIsNotPipeline(t *testing.T) {
+	got := runZshEditor(t, [][]string{{"false || todoist --dry-run rev"}}, true, false, 1)
+	if strings.TrimSpace(got[0]) != "false || todoist --dry-run review" {
+		t.Errorf("conditional: %q", got)
+	}
+}
+
 func TestZshInlineConfigWrites(t *testing.T) {
 	queries := [][]string{
 		{"TODOIST_CONFIG=config.json todoist agent st| >config.json"},
 		{"TODOIST_CONFIG=config.json todoist agent status --he| >config.json"},
+		{"cat README.md | todoist --dry-run rev"},
+		{"cat README.md |& todoist --dry-run rev"},
+		{"cat README.md | todoist --profile todoist rev"},
+		{"cat README.md | todoist review --fil"},
 		{"cd ~/.config/todoist && todoist completion unin| zsh --path config.json"},
 		{"TODOIST_CONFIG=demo/config.json todoist completion unin| zsh --path demo/credentials.json"},
 		{"todoist help && TODOIST_CONFIG=demo/config.json todoist completion unin| zsh --path demo/credentials.json"},
 		{"XDG_CONFIG_HOME=demo todoist completion ins| zsh --path demo/todoist/config.json"},
 	}
 	for i, line := range runZshEditor(t, queries, true, false, 1) {
-		if want := strings.ReplaceAll(queries[i][0], "|", ""); line != want {
+		want := queries[i][0]
+		if !strings.Contains(want, "| todoist ") && !strings.Contains(want, "|& todoist ") {
+			want = strings.ReplaceAll(want, "|", "")
+		}
+		if line != want {
 			t.Errorf("got %q want %q", line, want)
 		}
 	}

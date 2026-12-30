@@ -1038,6 +1038,14 @@ fi
 # Redirects are absent from words. Tokenize the editor buffer without
 # expanding paths. Logging starts before stdin is read, even in preview.
 local -i redirected_output=0 redirected_stdin=0 unknown_input=0 cli_writes=$explicit_count
+# Review reads interactively even in preview mode.
+local prefix_token
+for prefix_token in "${(@z)LBUFFER}"; do
+  case $prefix_token in
+    '|'|'|&') redirected_stdin=1 ;;
+    '||'|'&&'|';'|'&') redirected_stdin=0 ;;
+  esac
+done
 local -a buffer_tokens=("${(@z)BUFFER}")
 local redirect_token redirect_target
 for (( i=1; i<=$#buffer_tokens; ++i )); do
@@ -1073,6 +1081,16 @@ for (( i=1; i<=$#buffer_tokens; ++i )); do
         ''|*'$'*|*$'\x60'*|*'*'*|*'?'*|*'['*|*'{'*|*'('*|'~'*|'='*) return 1 ;;
         *) destination=${(Q)redirect_target} ;;
       esac
+      # The shell opens truncating targets before dispatch. Only
+      # recognize existing scripts at documented generation paths.
+      if [[ -f $destination && $redirect_token != *'>>'* ]]; then
+        [[ $first_word == completion ]] || return 1
+        case $destination in
+          "$fpath[1]/_todoist"|"$HOME/.zfunc/_todoist"|"$HOME/.config/fish/completions/todoist.fish"|\
+          "$HOME/.local/share/todoist/completions/todoist.ps1"|/usr/local/etc/bash_completion.d/todoist) ;;
+          *) return 1 ;;
+        esac
+      fi
       write_paths+=("$destination")
       (( ++explicit_count ))
       plan_writes=1
@@ -1407,6 +1425,7 @@ esac
 local -i editing_help=0
 if (( globals )) && [[ ${PREFIX:l} == --he* && --help == "${PREFIX:l}"* ]] && (( ! ${later_switches[(I)--help]} )); then editing_help=1; fi
 if (( help_flag || topic || editing_help )); then blocked_write=0 block_shell=0 block_review=0; unsafe_shells=(); fi
+if (( block_review )) && [[ $route == review ]]; then return 1; fi
 # Local writes and agent plan exports can happen before a preview.
 # Do not complete even global options that change the target or confirm it.
 if (( (preview || dry_run) && ! help_flag && ! topic && ! editing_help )); then
