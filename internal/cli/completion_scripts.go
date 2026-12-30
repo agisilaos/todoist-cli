@@ -1240,11 +1240,17 @@ for (( i=2; ; ++i )); do
   (( ++slot ))
 done
 
-local -a read_routes=(today upcoming completed activity view 'task list' 'task ls' 'task view' 'task show'
+local -a read_routes=(today upcoming completed activity view inbox schema help doctor
+  'auth status' 'profile list' 'profile current' 'settings view' 'settings themes'
+  'agent examples' 'agent status' 'skill list' 'project browse'
+  'completion bash' 'completion zsh' 'completion fish' 'completion powershell' 'completion pwsh'
+  'task list' 'task ls' 'task view' 'task show'
   'project list' 'project ls' 'project view' 'project show' 'project collaborators'
   'section list' 'section ls' 'label list' 'label ls' 'comment list' 'comment ls'
   'filter list' 'filter ls' 'filter show' 'workspace list' 'workspace ls'
   'reminder list' 'reminder ls' 'notification list' 'notification ls' 'notification view')
+# Keep groups that lead to an eligible read-only command.
+if (( quoted_scalar )); then read_routes+=("${(@)read_routes%% *}"); fi
 if (( quoted_scalar )) && [[ -z $children ]] && (( ! ${read_routes[(Ie)$route]} )); then return 1; fi
 # The first delimiter belonged to the group. Its leaf still parses
 # flags up to a second delimiter. Include them in selector validation.
