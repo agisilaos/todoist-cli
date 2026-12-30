@@ -785,15 +785,18 @@ for (( i=CURRENT+1; i<=$#words; ++i )); do
   fi
   # Retain command-local names for validating a partially typed route.
   flag=${word%%=*}
-  case $flag in
-    --profile|--config|--base-url|--timeout|--progress-jsonl|--task-output-version|--help|-h|--version|--quiet|-q|--quiet-json|--verbose|-v|--accessible|--json|--plain|--ndjson|--no-color|--fuzzy|--no-fuzzy|--no-input|--force|-f|--dry-run|-n|--ids-only) ;;
-    -?*)
-      if [[ $flag != --* ]]; then flag="-$flag"; fi
-      tail_flags+=("$flag")
-      if [[ $word == *=* ]]; then tail_values+=("${word#*=}")
-      elif (( ${value_names[(Ie)${flag#--}]} )); then tail_values+=("${(Q)words[i+1]}")
-      else tail_values+=(true); fi ;;
-  esac
+  if (( trailing_globals )); then
+    case $flag in
+      --profile|--config|--base-url|--timeout|--progress-jsonl|--task-output-version|--help|-h|--version|--quiet|-q|--quiet-json|--verbose|-v|--accessible|--json|--plain|--ndjson|--no-color|--fuzzy|--no-fuzzy|--no-input|--force|-f|--dry-run|-n|--ids-only) flag='' ;;
+    esac
+  fi
+  if [[ -n $flag ]]; then
+    if [[ $flag != --* && $flag != -h ]]; then flag="-$flag"; fi
+    tail_flags+=("$flag")
+    if [[ $word == *=* ]]; then tail_values+=("${word#*=}")
+    elif (( ${value_names[(Ie)${flag#--}]} )); then tail_values+=("${(Q)words[i+1]}")
+    else tail_values+=(true); fi
+  fi
   option_name=${word#-}
   option_name=${option_name#-}
   if (( ${value_names[(Ie)$option_name]} )); then
@@ -831,6 +834,7 @@ if (( (preview || dry_run) && ! help_flag && ! topic )); then
   esac
 fi
 local -i check_view=0
+local view_target positive_days='^[[:space:]]*[+]?0*[1-9][0-9]*[[:space:]]*$'
 local -a skill_targets=(` + completionSkillTargets + `)
 local -a operands shells=(bash zsh fish powershell pwsh)
 local operand_name=target
@@ -876,15 +880,6 @@ if [[ -n $children ]]; then
       esac
       choices=("${(@)choices:*eligible}")
     fi
-    if [[ -z $route ]] && (( following_count )); then
-      choices=(${choices:#today})
-      choices=(${choices:#completed})
-      choices=(${choices:#activity})
-      local positive_days='^[[:space:]]*[+]?0*[1-9][0-9]*[[:space:]]*$'
-      if (( following_count > 1 )) || ! [[ $following =~ $positive_days ]]; then
-        choices=(${choices:#upcoming})
-      fi
-    fi
     local -i force=${leading[(I)--force]}
     if (( dry_run || force )); then
       case $route in
@@ -912,8 +907,6 @@ if [[ -n $children ]]; then
     fi
     if [[ -z $route ]] && (( force || ${leading[(I)--no-input]} )); then choices=(${choices:#review}); fi
   fi
-  # A trailing operand can already determine whether view is eligible.
-  if [[ -z $route && -n $following ]] && (( versioned && ! help_flag && ! topic )); then check_view=1; fi
 else
   case $route in
     'skill '*) operands=("${skill_targets[@]}") ;;
@@ -1114,6 +1107,13 @@ for candidate in "${candidates[@]}" ''; do
   # Validate membership and arity before testing the effective values.
   # Boolean switches use their last occurrence, including explicit false.
   local -a accepted=("${valued[@]}") conflicts=() active=()
+  if (( ! globals || (literal_tail && consumed > before_count) )); then
+    case $leaf in
+      'agent schedule print') accepted+=(--dry-run --force --help -h) ;;
+      'skill '*|'task reopen'|'project archive'|'project unarchive'|'project delete'|'comment delete'|'section delete'|'label delete'|'agent examples'|'agent status') ;;
+      *) accepted+=(--help -h) ;;
+    esac
+  fi
   blank_selectors=()
   for flag in "${switches[@]}"; do accepted+=("${flag%%[=\[]*}"); done
   for (( i=1; i<=$#candidate_flags; ++i )); do
@@ -1139,7 +1139,7 @@ for candidate in "${candidates[@]}" ''; do
   completed_mode=${active[(I)--completed]}
 ` + zshSelectorExclusions + `  if (( count )); then
     case $leaf in
-      review|schema|doctor|planner|'auth '*|'profile list'|'profile current'|'agent planner'|'agent examples'|'agent status'|'agent schedule print'|\
+      today|completed|activity|review|schema|doctor|planner|'auth '*|'profile list'|'profile current'|'agent planner'|'agent examples'|'agent status'|'agent schedule print'|\
       'task list'|'workspace list'|'notification list'|'filter list'|'filter add'|'settings '*|'stats '*|'section '*|'comment '*|'label '*|\
       'project list'|'project add'|'project update'|'project archive'|'project unarchive'|'project delete')
         choices=(${choices:#$candidate}); continue ;;
@@ -1160,7 +1160,12 @@ for candidate in "${candidates[@]}" ''; do
       'task add'|'inbox add'|add) conflicts=(--content) ;;
       'task '*|'filter update'|'filter delete') conflicts=(--id) ;;
       'agent run'|'agent apply') conflicts=(--plan --instruction) ;;
-      upcoming) conflicts=(--days) ;;
+      upcoming)
+        if (( count > 1 )) || ! [[ $target =~ $positive_days ]]; then choices=(${choices:#$candidate}); continue; fi
+        conflicts=(--days) ;;
+      view)
+        if (( count > 1 )); then choices=(${choices:#$candidate}); continue; fi
+        if (( versioned )); then check_view=1; view_target=$target; fi ;;
     esac
   fi
   for flag in "${active[@]}"; do
@@ -1372,12 +1377,12 @@ if (( position > slot )); then
     'notification view'|'notification accept'|'notification reject'|'notification unread') valued=(${valued:#--id}) ;;
   esac
 fi
-if (( check_view )); then operand=$following; fi
+if (( check_view )); then operand=$view_target; fi
 if (( check_view )) || [[ $route == view && $position -gt $slot ]]; then
   # Match taskResourceURL locally. Only decode validated path bytes.
   local url=${operand#"${operand%%[![:space:]]*}"}
   url=${url%"${url##*[![:space:]]}"}
-  if (( check_view ? following_count != 1 : position != slot+1 )); then url=''; fi
+  if (( ! check_view && position != slot+1 )); then url=''; fi
   # Go validates fragment escapes but leaves the raw query untouched.
   if [[ $url == *'#'* ]]; then
     local fragment=${url#*[#]}
