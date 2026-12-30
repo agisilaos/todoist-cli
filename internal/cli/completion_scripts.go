@@ -634,7 +634,7 @@ esac
 const zshCompletion = `#compdef todoist
 # Resolve the command path before asking _arguments for matches. Each
 # command word occupies one positional slot even with interspersed globals.
-local -a specs switches valued later_switches
+local -a specs switches valued later_switches child_names
 local route='' children='' word flag action repeatable
 local -i i slot=1 globals=1 topic=0 versioned=0 supports_version=0
 local -a leading
@@ -648,7 +648,7 @@ local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0 p
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
 local -i has_instruction=0 plan_count=0
-local -i blocked_write=0 command_words=0 editing_preview=0 preview=0 scanning_globals=1 editing_root=0
+local -i editing_directory=0 editing_script_dir=0 blocked_write=0 command_words=0 editing_preview=0 preview=0 scanning_globals=1 editing_root=0
 local scanned_route=''
 local skill_destination='' raw_destination=''
 local destination output_mode='' verbosity=''
@@ -789,16 +789,20 @@ for (( i=2; i<=$#words; ++i )); do
         esac ;;
       *'$'*) blocked_write=1 ;;
     esac
+    editing_directory=0
+    if [[ -d $destination ]] && { (( i == CURRENT )) || { [[ $word != *=* ]] && (( i+1 == CURRENT )); }; }; then
+      editing_directory=1
+    fi
     case ${word%%=*} in
       --config) config_file=$destination ;;
       --path|-path)
         if [[ $scanned_route == 'skill list' || $scanned_route == 'skill list '* ]]; then
           read_paths+=("$destination")
         else
-          explicit_script=$destination; write_paths+=("$destination"); plan_writes=1
+          editing_script_dir=$editing_directory; explicit_script=$destination; write_paths+=("$destination"); plan_writes=1
         fi ;;
       --out|-out)
-        if [[ -e $destination || -L $destination ]]; then blocked_write=1; fi
+        if (( ! editing_directory )) && [[ -e $destination || -L $destination ]]; then blocked_write=1; fi
         write_paths+=("$destination"); plan_writes=1 ;;
       --plan|-plan) resolved_plan=$destination; read_paths+=("$destination") ;;
       --policy|-policy) read_paths+=("$destination") ;;
@@ -851,7 +855,7 @@ if [[ $first_word == completion || ( $editing_root == 1 &&
         $scanned_route == *' uninstall' || $scanned_route == *' install '* || $scanned_route == *' uninstall '* ) ) ]]; then
   shell_operation=1
 fi
-if (( shell_operation )) && [[ -n $explicit_script && ( -e $explicit_script || -L $explicit_script ) ]]; then
+if (( shell_operation && ! editing_script_dir )) && [[ -n $explicit_script && ( -e $explicit_script || -L $explicit_script ) ]]; then
   # The editor cannot establish ownership of an arbitrary existing path.
   if (( editing_root )); then block_shell=1; else blocked_write=1; fi
 fi
@@ -993,7 +997,8 @@ for (( i=2; ; ++i )); do
   if (( i == CURRENT && globals && CURRENT+2 <= $#words )) &&
       [[ -n $children && ${(Q)words[CURRENT]} == -* && ${(Q)words[CURRENT+1]} == -- ]]; then
     word=${(Q)words[CURRENT+2]}
-    if [[ " $children " == *" $word "* ]]; then
+    child_names=(${=children})
+    if (( ${child_names[(Ie)$word]} )); then
       words[CURRENT,CURRENT+2]=("$word" "$words[CURRENT]" --)
       (( ++CURRENT ))
     fi
@@ -1376,7 +1381,8 @@ for candidate in "${candidates[@]}" ''; do
         target=${target:l}
         if (( ${shells[(Ie)$target]} )); then word=$target; fi
       fi
-      if [[ " ${subcommands[$leaf]} " != *" $word "* ]]; then
+      child_names=(${=subcommands[$leaf]})
+      if (( ! ${child_names[(Ie)$word]} )); then
         choices=(${choices:#$candidate})
         continue 2
       fi
@@ -1938,7 +1944,7 @@ if (( ! local_help )) && [[ -z $children ]]; then switches=(); valued=(); fi
 task_text=''
 block_natural=0 block_reference=0 use_natural=0 has_reference=0
 block_strict=0 need_strict=0
-local -a required switch_names operand_flags
+local -a required switch_names operand_flags selected_flags
 blank_selectors=()
 local operand=''
 for flag in "${switches[@]}"; do switch_names+=("${flag%%[=\[]*}"); done
@@ -2007,6 +2013,15 @@ for (( i=2; i<CURRENT; ++i )); do
   esac
   words[i]=$word
   flag=${word%%=*}
+  if (( ${valued[(Ie)$flag]} )); then
+    selected_flags+=("$flag")
+  elif (( ${switch_names[(Ie)$flag]} )); then
+    selected_flags=("${(@)selected_flags:#$flag}")
+    case $word in
+      *=false|*=False|*=FALSE|*=0|*=f|*=F) ;;
+      *) selected_flags+=("$flag") ;;
+    esac
+  fi
   # Normalize previous repeatable values in the parser copy. This keeps
   # exclusions active without forcing equals syntax on the next value.
   if [[ $word == *=* ]] && (( ${repeatable_flags[(Ie)$flag]} && ${valued[(Ie)$flag]} )); then
@@ -2151,7 +2166,7 @@ if (( position > slot )); then
     add|'task add'|'inbox add') occupied+=(--content) ;;
     'reminder list'|'reminder add') occupied+=(--task) ;;
     'task complete'|'task move') occupied+=(--id); occupied+=(--filter) ;;
-    'notification read') occupied+=(--id); switches=(${switches:#--all}) ;;
+    'notification read') occupied+=(--id --all); switches=(${switches:#--all}) ;;
     'task view'|'task update'|'task reschedule'|'task reopen'|'task delete'|'filter update'|'filter delete'|\
     'project move'|'project view'|'project browse'|'project collaborators'|'reminder update'|'reminder delete'|\
     'notification view'|'notification accept'|'notification reject'|'notification unread') occupied+=(--id) ;;
@@ -2251,6 +2266,16 @@ if (( ! topic && ! help_flag )); then
   groups+=('--task-output-version --plain --ids-only' '--task-output-version --dry-run -n')
 fi
 ` + zshSelectorExclusions + `local -aU exclude
+# Reuse selector groups when the command is already complete. Never
+# offer confirmation for incompatible positional and named selectors.
+local -a incompatible=("${occupied[@]}")
+for flag in "${selected_flags[@]}"; do
+  if (( ${incompatible[(Ie)$flag]} )); then occupied+=(--force -f --yes); break; fi
+  if (( ! ${repeatable_flags[(Ie)$flag]} )); then incompatible+=("$flag"); fi
+  for group in "${groups[@]}"; do
+    if [[ " $group " == *" $flag "* ]]; then incompatible+=(${=group}); fi
+  done
+done
 for (( i=1; i<=$#specs; ++i )); do
   flag=${specs[i]%%[=:\[]*}
   flag=${flag#\*}

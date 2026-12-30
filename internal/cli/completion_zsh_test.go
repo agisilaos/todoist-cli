@@ -30,7 +30,7 @@ func runZshEditor(t *testing.T, queries [][]string, insert, foldCase bool, press
 		t.Skip("zsh unavailable")
 	}
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "sampleDirectory"), 0700); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "sampleDirectory/child"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, ".agents/skills/todoist-cli"), 0700); err != nil {
@@ -775,6 +775,14 @@ func TestZshTabInsertion(t *testing.T) {
 		{"agent ap| --plan= --force", "agent ap --plan= --force"},
 		{"agent ru| --instruction='  ' --force", "agent ru --instruction='  ' --force"},
 		{"agent ru| --plan - --force", "agent run  --plan - --force"},
+		{"ta| 'list ls'", "ta 'list ls'"},
+		{"task delete --id 123 456 --ye", "task delete --id 123 456 --ye"},
+		{"agent run --plan foo --instruction hi --for", "agent run --plan foo --instruction hi --for"},
+		{"task move 123 --filter Work --ye", "task move 123 --filter Work --ye"},
+		{"task complete --filter Work --id 1 --ye", "task complete --filter Work --id 1 --ye"},
+		{"review --out sampleDirectory/", "review --out sampleDirectory/child/"},
+		{"completion install zsh --path sampleDirectory/", "completion install zsh --path sampleDirectory/child/"},
+		{"task delete --id 123 --ye", "task delete --id 123 --yes"},
 		{"task sho| 123 --sort due --include-children=false", "task sho 123 --sort due --include-children=false"},
 		{"task sho| 123 --sort due --include-children", "task show  123 --sort due --include-children"},
 		{"task add --priority 2 --nat| -- Buy milk", "task add --priority 2 --natural  -- Buy milk"},
