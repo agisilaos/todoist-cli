@@ -100,7 +100,7 @@ zpty -r z log '*FINISHED*' || exit 1
 zpty -d z
 cat results
 `
-	for name, body := range map[string]string{"sampleFile": "", "setup": setup, "_todoist": zshCompletion, "queries.txt": input.String()} {
+	for name, body := range map[string]string{"sampleFile": "", "sampleDirectory/last_plan.json": "", "setup": setup, "_todoist": zshCompletion, "queries.txt": input.String()} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -731,6 +731,10 @@ func TestZshTabInsertion(t *testing.T) {
 		{"agent ap| --plan ~/plan.json --progress-jsonl ./plan.json --dry-run", "agent ap --plan ~/plan.json --progress-jsonl ./plan.json --dry-run"},
 		{"agent ap| --plan '$HOME/plan.json' --progress-jsonl './$HOME/plan.json' --dry-run", "agent ap --plan '$HOME/plan.json' --progress-jsonl './$HOME/plan.json' --dry-run"},
 		{"agent ap| --plan=~/plan.json --progress-jsonl ./plan.json --dry-run", "agent apply  --plan=~/plan.json --progress-jsonl ./plan.json --dry-run"},
+		{"agent plan demo --config sampleDirectory/last_p", "agent plan demo --config sampleDirectory/last_p"},
+		{"agent apply --config sampleDirectory/config.json --plan sampleDirectory/last_p", "agent apply --config sampleDirectory/config.json --plan sampleDirectory/last_p"},
+		{"agent apply --dry-run --config sampleDirectory/config.json --plan sampleDirectory/last_p", "agent apply --dry-run --config sampleDirectory/config.json --plan sampleDirectory/last_plan.json"},
+		{"add --dry| -- --out sampleFile", "add --dry-run  -- --out sampleFile"},
 		{"task sho| 123 --sort due --include-children=false", "task sho 123 --sort due --include-children=false"},
 		{"task sho| 123 --sort due --include-children", "task show  123 --sort due --include-children"},
 		{"task add --priority 2 --nat| -- Buy milk", "task add --priority 2 --natural  -- Buy milk"},

@@ -663,6 +663,26 @@ local -A int64_bounds=(bin 10000000000000000000000000000000000000000000000000000
 # quoted delimiters and delimiters with literal arguments to their right.
 word=${(Q)words[CURRENT]}
 if [[ $word == - || ( $word == -- && ( $words[CURRENT] != -- || $CURRENT -lt $#words ) ) ]]; then return 1; fi
+local -A subcommands=(
+  'auth' '` + completionWordsAuth + `'
+  'profile' '` + completionWordsProfile + `'
+  'task' '` + completionWordsTask + `'
+  'filter' '` + completionWordsFilter + `'
+  'project' '` + completionWordsProject + `'
+  'workspace' '` + completionWordsWorkspace + `'
+  'section' '` + completionWordsSection + `'
+  'label' '` + completionWordsLabel + `'
+  'comment' '` + completionWordsComment + `'
+  'reminder' '` + completionWordsReminder + `'
+  'notification' '` + completionWordsNotification + `'
+  'stats' '` + completionWordsStats + `'
+  'settings' '` + completionWordsSettings + `'
+  'agent' '` + completionWordsAgent + `'
+  'agent schedule' '` + completionWordsAgentSchedule + `'
+  'skill' '` + completionWordsSkill + `'
+  'completion' '` + completionWordsCompletion + `'
+  'inbox' '` + completionWordsInbox + `'
+)
 local -a read_paths write_paths supplied_paths
 local explicit_script=''
 local input_path config_file=${TODOIST_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/todoist/config.json}
@@ -770,8 +790,10 @@ for (( i=2; i<=$#words; ++i )); do
   fi
   case $word in
     --)
-      # The only nested subgroup still takes a command after word two.
-      if (( ! scanning_globals )) || { (( command_words >= 2 )) && [[ $scanned_route != 'agent schedule' ]]; }; then break; fi
+      # Match delimiterPrecedesSubcommand. After a leaf the remainder
+      # is literal, even for one-word commands such as add.
+      (( scanning_globals )) || break
+      if (( ! editing_root )) && [[ -n $scanned_route && $scanned_route != help && -z ${subcommands[${scanned_route#help }]} ]]; then break; fi
       scanning_globals=0 ;;
     --dry-run|-n) if (( scanning_globals )); then preview=1; fi ;;
     --path|-path|--path=*|-path=*)
@@ -939,26 +961,6 @@ fi
 for (( i=2; i<CURRENT; ++i )); do
   words[i]=${(Q)words[i]}
 done
-local -A subcommands=(
-  'auth' '` + completionWordsAuth + `'
-  'profile' '` + completionWordsProfile + `'
-  'task' '` + completionWordsTask + `'
-  'filter' '` + completionWordsFilter + `'
-  'project' '` + completionWordsProject + `'
-  'workspace' '` + completionWordsWorkspace + `'
-  'section' '` + completionWordsSection + `'
-  'label' '` + completionWordsLabel + `'
-  'comment' '` + completionWordsComment + `'
-  'reminder' '` + completionWordsReminder + `'
-  'notification' '` + completionWordsNotification + `'
-  'stats' '` + completionWordsStats + `'
-  'settings' '` + completionWordsSettings + `'
-  'agent' '` + completionWordsAgent + `'
-  'agent schedule' '` + completionWordsAgentSchedule + `'
-  'skill' '` + completionWordsSkill + `'
-  'completion' '` + completionWordsCompletion + `'
-  'inbox' '` + completionWordsInbox + `'
-)
 for (( i=2; ; ++i )); do
   if [[ -z $route ]]; then children='` + completionWordsRoot + `'
   else children=${subcommands[$route]}; fi
@@ -1212,7 +1214,7 @@ fi
 
 if (( globals )); then
   local config_action='_files'
-  if (( plan_writes )); then config_action='_path_files -/'; fi
+  if (( plan_writes || agent_state )); then config_action='_path_files -/'; fi
   specs+=(--help -h --version --quiet -q --quiet-json --verbose -v --accessible
           --json --plain --ndjson --no-color --fuzzy --no-fuzzy
           '--timeout=:timeout:' "--config=:configuration:$config_action" '--profile=:profile:'
@@ -2171,7 +2173,12 @@ for flag in "${valued[@]}"; do
       if [[ $route == 'agent run' ]] && (( dry_run )); then continue; fi
       # Review rejects existing files and agent exports can overwrite them.
       action='_path_files -/' ;;
-    --plan) if (( plan_writes )); then action='_path_files -/'; else action='_files'; fi ;;
+    --plan)
+      if (( plan_writes )) || { (( agent_state )) && [[ -e $state_dir/last_plan.json || -e $state_dir/agent_replay.json ]]; }; then
+        action='_path_files -/'
+      else
+        action='_files'
+      fi ;;
   esac
   specs+=("$repeatable$flag=:${flag#--}:$action")
 done
