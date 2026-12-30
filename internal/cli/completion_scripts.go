@@ -1047,7 +1047,7 @@ local normalized preset
 local -a candidates groups repeatable_flags candidate_flags blank_selectors
 local -i completed_mode=0
 local candidate leaf target group selection
-local -i consumed
+local -i stdin_fields consumed
 local -i count
 if [[ -n $children ]] && (( ! topic && ! help_flag && (following_count || $#tail_flags || literal_tail) )); then
   candidates=("${choices[@]}")
@@ -1218,6 +1218,8 @@ for candidate in "${candidates[@]}" ''; do
   fi
   blank_selectors=()
   preset=''
+  stdin_fields=0
+  if [[ $leaf == 'task add' && $target == - ]] && (( count == 1 )); then stdin_fields=1; fi
   for flag in "${switches[@]}"; do accepted+=("${flag%%[=\[]*}"); done
   for (( i=1; i<=$#candidate_flags; ++i )); do
     flag=$candidate_flags[i]
@@ -1228,10 +1230,18 @@ for candidate in "${candidates[@]}" ''; do
         choices=(${choices:#$candidate})
         continue 2
       fi
-      if [[ ( $leaf == 'task update' || $leaf == 'task add' ) && $flag != --description &&
-            $selection != *[^[:space:]]* ]]; then
-        choices=(${choices:#$candidate})
-        continue 2
+      if [[ $selection != *[^[:space:]]* ]]; then
+        case "$leaf:$flag" in
+          'task add:--description'|'task update:--description') ;;
+          'task add:'*|'task update:'*|'task complete:'*|'task move:'*|'task reschedule:'*|\
+          'inbox add:--content'|'inbox add:--label'|'inbox add:--due'|'inbox add:--due-date'|'inbox add:--due-datetime')
+            choices=(${choices:#$candidate})
+            continue 2 ;;
+        esac
+      fi
+      if [[ ( $leaf == 'task add' || $leaf == 'task update' ) && $selection == - &&
+            ( $flag == --content || $flag == --description ) ]]; then
+        if (( ++stdin_fields > 1 )); then choices=(${choices:#$candidate}); continue 2; fi
       fi
       case $flag in
         --limit|--offset|--order|--duration|--days|--truncate-width|--plan-version)
@@ -1330,6 +1340,12 @@ for candidate in "${candidates[@]}" ''; do
       'agent run'|'agent apply') conflicts=(--plan --instruction) ;;
       upcoming)
         if (( count > 1 )) || ! [[ $target =~ $positive_days ]]; then choices=(${choices:#$candidate}); continue; fi
+        magnitude=${target//[[:space:]+]/}
+        magnitude=${magnitude#"${magnitude%%[!0]*}"}
+        if (( $#magnitude > 19 )) || { (( $#magnitude == 19 )) && [[ $magnitude > 9223372036854775807 ]]; }; then
+          choices=(${choices:#$candidate})
+          continue
+        fi
         conflicts=(--days) ;;
       view)
         if (( count > 1 )); then choices=(${choices:#$candidate}); continue; fi
