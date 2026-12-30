@@ -571,7 +571,7 @@ const zshCompletion = `#compdef todoist
 # command word occupies one positional slot even with interspersed globals.
 local -a specs switches valued
 local route='' children='' word flag action repeatable
-local -i i slot=1 globals=1 topic=0 versioned=0
+local -i i slot=1 globals=1 topic=0 versioned=0 supports_version=0
 local -a leading
 local -i help_flag=0 ids_help=0
 # For mid-line option edits, present the rest of the invocation to the
@@ -969,7 +969,7 @@ if (( globals )); then
   case $route in
     ''|today|upcoming|completed|add|inbox|'inbox add'|view|task|filter|'filter show'|\
     'task list'|'task view'|'task add'|'task update'|'task reschedule')
-      versioned=1 ;;
+      supports_version=1 ;;
   esac
   # Even restricted flags already present must be recognized by
   # _arguments so they do not consume positional slots on help routes.
@@ -980,7 +980,7 @@ if (( globals )); then
       (( ${specs[(I)$flag]} )) || specs+=("$flag")
     fi
   done
-  if (( versioned )); then
+  if (( supports_version || versioned )); then
     specs+=('--task-output-version=[Task resource output version]:version:(1 2)')
   fi
 fi
@@ -1001,7 +1001,22 @@ local -A domains=(
   --visibility 'restricted team public'
   --priority '1 2 3 4 p1 p2 p3 p4'
   --preset 'today overdue next7'
+  --name 'task_write_ack task_unchanged task_partial_edit task_batch task_expanded_view task_expanded_view_v2 task_write_result task_write_result_v2 task_write_record task_write_record_v2 skill_result skill_list review_report authorization auth_status profile_list profile_current profile_use profile_remove doctor ids_only task_item task_list task_item_ndjson task_item_v2 task_list_v2 error plan plan_preview planner_request'
+  --type 'task comment project'
+  --credential-store 'native file'
+  --time-format '12 12h 24 24h'
+  --date-format 'us mm-dd-yyyy mdy intl dd-mm-yyyy dmy'
+  --start-day 'monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun'
+  --theme 'todoist dark moonstone tangerine kale blueberry lavender raspberry'
+  --reminder-push 'true on yes 1 false off no 0'
 )
+domains[--next-week]=$domains[--start-day]
+for flag in --reminder-desktop --reminder-email --completed-sound-desktop --completed-sound-mobile; do
+  domains[$flag]=$domains[--reminder-push]
+done
+# Go integer flags accept signed decimal and base-prefixed spellings.
+local inbox_priority='^[+]?(0[xXoO]_?)?(0_?)*[1-4]$'
+local binary_priority='^[+]?0[bB]_?(0_?)*1(_?[01]|_?0_?0)?$'
 local -a allowed
 local normalized preset
 local -a candidates groups repeatable_flags candidate_flags blank_selectors
@@ -1188,18 +1203,23 @@ for candidate in "${candidates[@]}" ''; do
         choices=(${choices:#$candidate})
         continue 2
       fi
-      if [[ -n ${domains[$flag]} ]]; then
+      if [[ $flag == --priority && $leaf == 'inbox add' ]]; then
+        if ! [[ $selection =~ $inbox_priority || $selection =~ $binary_priority ]]; then
+          choices=(${choices:#$candidate})
+          continue 2
+        fi
+      elif [[ -n ${domains[$flag]} && ( $flag != --type || $leaf == activity ) && ( $flag != --name || $leaf == schema ) ]]; then
         allowed=(${=domains[$flag]})
         normalized=$selection
         case $flag in
-          --preset|--visibility|--priority)
+          --name) allowed+=('') ;;
+          --credential-store) if [[ $leaf == 'auth login' ]]; then allowed+=(''); fi ;;
+          --preset|--visibility|--priority|--type|--time-format|--date-format|--start-day|--next-week|--theme|--reminder-*|--completed-sound-*)
             normalized=${selection#"${selection%%[![:space:]]*}"}
             normalized=${normalized%"${normalized##*[![:space:]]}"}
             if [[ $flag == --preset ]]; then
               preset=$normalized
               # Defer validation until we know whether a filter overrides it.
-            elif [[ $leaf == 'inbox add' ]]; then
-              allowed=(1 2 3 4)
             else
               normalized=${normalized:l}
               allowed+=('')
@@ -1515,25 +1535,17 @@ specs+=("${switches[@]}")
 for flag in "${valued[@]}"; do
   action='' repeatable=''
   if (( ${repeatable_flags[(Ie)$flag]} )); then repeatable='*'; fi
+  if [[ -n ${domains[$flag]} && ( $flag != --type || $route == activity ) && ( $flag != --name || $route == schema ) ]]; then action="(${domains[$flag]})"; fi
   case $flag in
     --sort)
-      action="(${domains[$flag]})"
       if (( direction )); then
         action='(due deadline priority added updated completed content order)'
       fi ;;
     --sort-order)
       if (( unsorted )); then continue; fi
-      action="(${domains[$flag]})" ;;
+      ;;
     --completed-by) action='(completion due)' ;;
-    --preset) action="(${domains[$flag]})" ;;
-    --priority)
-      if [[ $route == 'inbox add' ]]; then action='(1 2 3 4)'
-      else action="(${domains[$flag]})"; fi ;;
-    --duration-unit) action="(${domains[$flag]})" ;;
-    --visibility) action="(${domains[$flag]})" ;;
-    --type) if [[ $route == activity ]]; then action='(task comment project)'; fi ;;
-    --scope) action="(${domains[$flag]})" ;;
-    --credential-store) action='(native file)' ;;
+    --priority) if [[ $route == 'inbox add' ]]; then action='(1 2 3 4)'; fi ;;
     --path)
       # Uninstall can remove even an empty directory.
       if [[ $route == 'completion uninstall' ]]; then action=''
@@ -1545,17 +1557,6 @@ for flag in "${valued[@]}"; do
       # Review rejects existing files and agent exports can overwrite them.
       action='_path_files -/' ;;
     --plan) action='_files' ;;
-    --time-format) action='(12 12h 24 24h)' ;;
-    --date-format) action='(us mm-dd-yyyy mdy intl dd-mm-yyyy dmy)' ;;
-    --start-day|--next-week) action='(monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun)' ;;
-    --theme) action='(todoist dark moonstone tangerine kale blueberry lavender raspberry)' ;;
-    --reminder-push|--reminder-desktop|--reminder-email|--completed-sound-desktop|--completed-sound-mobile)
-      action='(true on yes 1 false off no 0)' ;;
-    --name)
-      if [[ $route == schema ]]; then
-        action='(task_write_ack task_unchanged task_partial_edit task_batch task_expanded_view task_expanded_view_v2 task_write_result task_write_result_v2 task_write_record task_write_record_v2 skill_result skill_list review_report authorization auth_status profile_list profile_current profile_use profile_remove doctor ids_only task_item task_list task_item_ndjson task_item_v2 task_list_v2 error plan plan_preview planner_request)'
-      fi ;;
-    --on-error) action="(${domains[$flag]})" ;;
   esac
   specs+=("$repeatable$flag=:${flag#--}:$action")
 done
