@@ -992,6 +992,26 @@ if [[ $first_word == agent || $editing_root == 1 ]]; then
     *) if [[ $first_word == agent && $preview == 0 ]]; then agent_state=2; fi ;;
   esac
 fi
+# Redirects are absent from words. Tokenize the editor buffer without
+# expanding paths. Logging starts before stdin is read, even in preview.
+if (( progress_file )); then
+  local redirect_token
+  for redirect_token in "${(@z)BUFFER}"; do
+    case $redirect_token in
+      '<'*|[0-9]'<'*) blocked_write=1; break ;;
+    esac
+  done
+fi
+# Confirmed reviews persist both the applied plan and replay journal.
+# When the root is still being completed, keep unrelated commands usable.
+local -i review_candidate=0 block_review=0
+if (( ! preview && ! editing_preview && ! agent_state )); then
+  if [[ $first_word == review ]]; then
+    agent_state=2
+  elif (( editing_root && ! shell_operation )); then
+    agent_state=2 review_candidate=1
+  fi
+fi
 if (( plan_writes || agent_state )); then
   # The completion environment does not inherit command-scoped assignments.
   # Decline ambiguous writes instead of evaluating expressions in the buffer.
@@ -1064,7 +1084,10 @@ for destination in "${write_paths[@]}" "${candidate_scripts[@]}"; do
     fi
     continue
   fi
-  if (( unsafe_path )); then blocked_write=1; fi
+  if (( unsafe_path )); then
+    if (( review_candidate && write_index > explicit_count )); then block_review=1
+    else blocked_write=1; fi
+  fi
   read_paths+=("$destination")
 done
 if (( CURRENT > 1 )); then
@@ -1289,7 +1312,7 @@ esac
 # A genuine help request exits before the command touches any files.
 local -i editing_help=0
 if [[ ${PREFIX:l} == --he* && --help == "${PREFIX:l}"* ]] && (( ! ${later_switches[(I)--help]} )); then editing_help=1; fi
-if (( help_flag || topic || editing_help )); then blocked_write=0 block_shell=0; unsafe_shells=(); fi
+if (( help_flag || topic || editing_help )); then blocked_write=0 block_shell=0 block_review=0; unsafe_shells=(); fi
 # Local writes and agent plan exports can happen before a preview.
 # Do not complete even global options that change the target or confirm it.
 if (( (preview || dry_run) && ! help_flag && ! topic && ! editing_help )); then
@@ -1332,6 +1355,7 @@ if [[ -n $children ]]; then
       for word in plan apply run; do choices=("${(@)choices:#$word}"); done
     fi
   fi
+  if (( block_review )); then choices=("${(@)choices:#review}"); fi
   if (( block_shell )); then choices=(${choices:#completion}); fi
   if (( ! help_flag )); then
     # Intersect the generated inventory with the selected output mode.
