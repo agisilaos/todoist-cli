@@ -686,7 +686,7 @@ local option_name
 local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0 plan_writes=0
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
-local -i has_instruction=0 plan_count=0 has_confirm=0 has_force=0
+local -i has_instruction=0 plan_count=0 has_confirm=0 has_force=0 progress_file=0
 local -i editing_directory=0 editing_script_dir=0 blocked_write=0 command_words=0 editing_preview=0 preview=0 scanning_globals=1 editing_root=0
 local scanned_route='' selected_shell=''
 local skill_destination='' raw_destination=''
@@ -847,7 +847,7 @@ for (( i=2; i<=$#words; ++i )); do
         write_paths+=("$destination"); plan_writes=1 ;;
       --plan|-plan) resolved_plan=$destination; read_paths+=("$destination") ;;
       --policy|-policy) read_paths+=("$destination") ;;
-      *) write_paths+=("$destination"); plan_writes=1 ;;
+      --progress-jsonl) write_paths+=("$destination"); plan_writes=1 progress_file=1 ;;
     esac
   fi
   case $word in
@@ -1217,7 +1217,9 @@ fi
 local -a operands shells=(bash zsh fish powershell pwsh)
 local operand_name=target
 if (( topic || help_flag )) && [[ -z $route ]]; then children+=' examples'; fi
-if (( blocked_write )) && [[ $route != agent && $route != completion ]]; then return 1; fi
+# Global progress logging opens its destination before dispatch, even
+# for operations that only inspect state.
+if (( blocked_write )) && { (( progress_file )) || [[ $route != agent && $route != completion ]]; }; then return 1; fi
 if [[ -n $children ]]; then
   local -a choices eligible
   choices=(${=children})
@@ -1804,6 +1806,10 @@ for candidate in "${candidates[@]}" ''; do
 ` + zshCheckReferences + `  if (( invalid_reference )); then choices=(${choices:#$candidate}); continue; fi
   if [[ $leaf == add ]] && (( (block_strict && ${active[(I)--strict]}) ||
       ((need_strict || (${active[(I)--section]} && ! ${blank_selectors[(I)--section]})) && ! ${active[(I)--strict]}) )); then
+    choices=(${choices:#$candidate})
+    continue
+  fi
+  if (( ${active[(I)--confirm]} && (has_force || ${active[(I)--force]}) )); then
     choices=(${choices:#$candidate})
     continue
   fi
