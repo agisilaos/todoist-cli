@@ -841,7 +841,7 @@ if (( shell_operation )) && [[ -z $skill_destination ]]; then
 fi
 # Include implicit CLI state next to the resolved configuration. No
 # configuration or credentials need to be loaded during completion.
-local -i agent_state=0
+local -i agent_state=0 blocked_write=0
 local operation=${scanned_route#* }
 operation=${operation%% *}
 if [[ $first_word == agent || $editing_root == 1 ]]; then
@@ -858,9 +858,9 @@ if (( plan_writes || agent_state )); then
   local invocation_prefix=${LBUFFER%todoist *}
   # A previous command may have changed directories or the environment.
   case $invocation_prefix in
-    *'&'*|*';'*|*'|'*|*$'\n'*) return 1 ;;
+    *'&'*|*';'*|*'|'*|*$'\n'*) blocked_write=1 ;;
   esac
-  if [[ $invocation_prefix == *TODOIST_CONFIG=* || $invocation_prefix == *XDG_CONFIG_HOME=* || $invocation_prefix == *HOME=* ]]; then return 1; fi
+  if [[ $invocation_prefix == *TODOIST_CONFIG=* || $invocation_prefix == *XDG_CONFIG_HOME=* || $invocation_prefix == *HOME=* ]]; then blocked_write=1; fi
   for input_path in "${supplied_paths[@]}"; do
     case $input_path in
       '$TODOIST_CONFIG'|'${TODOIST_CONFIG}') continue ;;
@@ -868,17 +868,17 @@ if (( plan_writes || agent_state )); then
       '$PWD/'*|'${PWD}/'*|'$HOME/'*|'${HOME}/'*|'~/'*) input_path="/${input_path#*/}" ;;
     esac
     case $input_path in
-      *'$'*|*$'\x60'*|*'*'*|*'?'*|*'['*|*'{'*|*'('*|*'<'*|'~'*|'='*) return 1 ;;
+      *'$'*|*$'\x60'*|*'*'*|*'?'*|*'['*|*'{'*|*'('*|*'<'*|'~'*|'='*) blocked_write=1 ;;
     esac
   done
   read_paths+=("$PWD/.todoist.json" "$config_file")
   local state_dir=${config_file:h:A}
   # Review reserves these basenames even on case-sensitive volumes.
   for destination in "${write_paths[@]}"; do
-    if [[ ${destination:t:l} == .todoist.json && ${destination:h} -ef $PWD ]]; then return 1; fi
+    if [[ ${destination:t:l} == .todoist.json && ${destination:h} -ef $PWD ]]; then blocked_write=1; fi
     if [[ ${destination:h:A} == "$state_dir" || ${destination:h} -ef $state_dir ]]; then
       case ${destination:t:l} in
-        "${config_file:t:l}"|credentials.json|.credential-transaction.json|.credentials.lock|.todoist-config.lock|agent_policy.json|last_plan.json|agent_replay.json) return 1 ;;
+        "${config_file:t:l}"|credentials.json|.credential-transaction.json|.credentials.lock|.todoist-config.lock|agent_policy.json|last_plan.json|agent_replay.json) blocked_write=1 ;;
       esac
     fi
   done
@@ -898,12 +898,12 @@ fi
 # Each write must be distinct from all inputs and earlier writes.
 for destination in "${write_paths[@]}"; do
   for input_path in "${read_paths[@]}"; do
-    if [[ ${input_path:a} == "${destination:a}" || $input_path -ef $destination ]]; then return 1; fi
+    if [[ ${input_path:a} == "${destination:a}" || $input_path -ef $destination ]]; then blocked_write=1; fi
     # Two future outputs cannot be compared by inode. Decline ambiguous
     # spellings on macOS, where case-insensitive volumes are common.
     if [[ $OSTYPE == darwin* && ! -e $input_path && ! -e $destination &&
           ( ${input_path:a:l} == "${destination:a:l}" ||
-            ( ${input_path:t:l} == "${destination:t:l}" && ${input_path:h} -ef ${destination:h} ) ) ]]; then return 1; fi
+            ( ${input_path:t:l} == "${destination:t:l}" && ${input_path:h} -ef ${destination:h} ) ) ]]; then blocked_write=1; fi
   done
   read_paths+=("$destination")
 done
@@ -1131,9 +1131,19 @@ fi
 local -a operands shells=(bash zsh fish powershell pwsh)
 local operand_name=target
 if (( topic || help_flag )) && [[ -z $route ]]; then children+=' examples'; fi
+if (( blocked_write )) && [[ $route != agent && $route != completion ]]; then return 1; fi
 if [[ -n $children ]]; then
   local -a choices eligible
   choices=(${=children})
+  if (( blocked_write )); then
+    # Keep read-only siblings available even when a write is ambiguous.
+    if [[ $route == completion ]]; then
+      choices=("${(@)choices:#install}")
+      choices=("${(@)choices:#uninstall}")
+    else
+      for word in plan apply run; do choices=("${(@)choices:#$word}"); done
+    fi
+  fi
   if (( block_shell )); then choices=(${choices:#completion}); fi
   if (( ! help_flag )); then
     # Intersect the generated inventory with the selected output mode.
@@ -2174,10 +2184,23 @@ for flag in "${valued[@]}"; do
       # Review rejects existing files and agent exports can overwrite them.
       action='_path_files -/' ;;
     --plan)
-      if (( plan_writes )) || { (( agent_state )) && [[ -e $state_dir/last_plan.json || -e $state_dir/agent_replay.json ]]; }; then
-        action='_path_files -/'
-      else
-        action='_files'
+      action='_files'
+      if (( $#write_paths )) && [[ $words[CURRENT] == --plan=* || $words[CURRENT-1] == --plan ]]; then
+        local -a plan_exclusions=()
+        local plan_dir=${(Q)words[CURRENT]}
+        plan_dir=${plan_dir#--plan=}
+        if [[ $plan_dir == */ ]]; then plan_dir=${plan_dir%/}; plan_dir=${plan_dir:-/}
+        else plan_dir=${plan_dir:h}; fi
+        if [[ $plan_dir == '~' ]]; then plan_dir=$HOME
+        elif [[ $plan_dir == '~/'* ]]; then plan_dir="$HOME/${plan_dir#*/}"; fi
+        local plan_file
+        for destination in "${write_paths[@]}"; do
+          [[ -e $destination || -L $destination ]] || continue
+          for plan_file in "$plan_dir"/*(ND); do
+            if [[ $plan_file -ef $destination ]]; then plan_exclusions+=("${(b)plan_file:t}" "*/${(b)plan_file:t}"); fi
+          done
+        done
+        if (( $#plan_exclusions )); then action='_path_files -F plan_exclusions'; fi
       fi ;;
   esac
   specs+=("$repeatable$flag=:${flag#--}:$action")

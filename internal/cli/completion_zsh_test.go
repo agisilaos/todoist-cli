@@ -735,6 +735,9 @@ func TestZshTabInsertion(t *testing.T) {
 		{"agent apply --config sampleDirectory/config.json --plan sampleDirectory/last_p", "agent apply --config sampleDirectory/config.json --plan sampleDirectory/last_p"},
 		{"agent apply --dry-run --config sampleDirectory/config.json --plan sampleDirectory/last_p", "agent apply --dry-run --config sampleDirectory/config.json --plan sampleDirectory/last_plan.json"},
 		{"add --dry| -- --out sampleFile", "add --dry-run  -- --out sampleFile"},
+		{"agent apply --config sampleDirectory/config.json --plan sampleF", "agent apply --config sampleDirectory/config.json --plan sampleFile"},
+		{"agent run --progress-jsonl events.json --plan sampleF", "agent run --progress-jsonl events.json --plan sampleFile"},
+		{"agent run --progress-jsonl sampleFile --plan sampleDirectory/link", "agent run --progress-jsonl sampleFile --plan sampleDirectory/link"},
 		{"task sho| 123 --sort due --include-children=false", "task sho 123 --sort due --include-children=false"},
 		{"task sho| 123 --sort due --include-children", "task show  123 --sort due --include-children"},
 		{"task add --priority 2 --nat| -- Buy milk", "task add --priority 2 --natural  -- Buy milk"},
@@ -845,6 +848,14 @@ func TestZshTabInsertion(t *testing.T) {
 		if strings.TrimSpace(line) != "todoist "+cases[i].want {
 			t.Errorf("%q got %q want %q", cases[i].query, line, cases[i].want)
 		}
+	}
+}
+
+func TestZshReadOnlySiblings(t *testing.T) {
+	queries := [][]string{{"todoist help && todoist completion zs"}, {"TODOIST_CONFIG=demo/config.json todoist agent st"}}
+	got := runZshEditor(t, queries, true, false, 1)
+	if strings.TrimSpace(got[0]) != "todoist help && todoist completion zsh" || strings.TrimSpace(got[1]) != "TODOIST_CONFIG=demo/config.json todoist agent status" {
+		t.Errorf("missing read-only suggestions: %q", got)
 	}
 }
 
