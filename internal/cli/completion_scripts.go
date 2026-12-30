@@ -994,12 +994,16 @@ if [[ $first_word == agent || $editing_root == 1 ]]; then
 fi
 # Redirects are absent from words. Tokenize the editor buffer without
 # expanding paths. Logging starts before stdin is read, even in preview.
-if (( progress_file )); then
+if (( progress_file || ${global_targets[(Ie)--progress-jsonl]} )) || [[ $PREFIX == --progress-* ]]; then
   local redirect_token
   for redirect_token in "${(@z)BUFFER}"; do
     case $redirect_token in
-      '<'*|[0-9]'<'*) blocked_write=1; break ;;
+      '<'*|[0-9]'<'*) (( progress_file )) || continue ;;
+      '>'*|[0-9]'>'*) ;; # stderr may be redirected directly or via stdout
+      *) continue ;;
     esac
+    progress_file=1 blocked_write=1
+    break
   done
 fi
 # Confirmed reviews persist both the applied plan and replay journal.
@@ -2316,11 +2320,12 @@ if [[ $route == view ]] && (( versioned && ! globals && position <= slot )); the
 # A positional selector already fills the corresponding option slot.
 # Keep the option in the parser so its values cannot become switches.
 local -a occupied
-# Hiding a previously supplied --forever must never turn a shared
-# prefix into an instruction to bypass batch confirmation.
-if (( ${selected_flags[(I)--forever]} || ${later_switches[(I)--forever]} )) &&
-   [[ $route == 'task complete' && ${PREFIX:l} == --f* && --forever == "${PREFIX:l}"* && --force == "${PREFIX:l}"* ]]; then
-  occupied+=(--force)
+# Neither confirmation nor permanent completion may be inferred from
+# their shared prefix just because the other flag has been filtered.
+if [[ $route == 'task complete' && ${PREFIX:l} == --f* && --forever == "${PREFIX:l}"* && --force == "${PREFIX:l}"* ]]; then
+  if (( ! routed_boundary || ${selected_flags[(I)--forever]} || ${later_switches[(I)--forever]} )); then
+    occupied+=(--force --forever)
+  fi
 fi
 case $route in
   planner|'agent planner')
