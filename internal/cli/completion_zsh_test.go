@@ -36,6 +36,12 @@ func runZshEditor(t *testing.T, queries [][]string, insert, foldCase bool, press
 	if err := os.MkdirAll(filepath.Join(dir, ".agents/skills/todoist-cli"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(dir, "xdg/bash-completion/completions"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../../../README.md", filepath.Join(dir, "xdg/bash-completion/completions/todoist")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink("sampleDirectory", filepath.Join(dir, "dirAlias")); err != nil {
 		t.Fatal(err)
 	}
@@ -783,6 +789,11 @@ func TestZshTabInsertion(t *testing.T) {
 		{"review --out sampleDirectory/", "review --out sampleDirectory/child/"},
 		{"completion install zsh --path sampleDirectory/", "completion install zsh --path sampleDirectory/child/"},
 		{"task delete --id 123 --ye", "task delete --id 123 --yes"},
+		{"task delete --id= --ye", "task delete --id= --ye"},
+		{"task complete --filter= --ye", "task complete --filter= --ye"},
+		{"task move --id 'two words' --project Work --ye", "task move --id 'two words' --project Work --ye"},
+		{"task delete https://app.todoist.com/app/project/123 --ye", "task delete https://app.todoist.com/app/project/123 --ye"},
+		{"agent run --plan= --for", "agent run --plan= --for"},
 		{"task sho| 123 --sort due --include-children=false", "task sho 123 --sort due --include-children=false"},
 		{"task sho| 123 --sort due --include-children", "task show  123 --sort due --include-children"},
 		{"task add --priority 2 --nat| -- Buy milk", "task add --priority 2 --natural  -- Buy milk"},
@@ -893,6 +904,13 @@ func TestZshTabInsertion(t *testing.T) {
 		if strings.TrimSpace(line) != "todoist "+cases[i].want {
 			t.Errorf("%q got %q want %q", cases[i].query, line, cases[i].want)
 		}
+	}
+}
+
+func TestZshLinkedDefaultScript(t *testing.T) {
+	got := runZshEditor(t, [][]string{{"completion ins| bash"}, {"completion ins| zsh"}}, true, false, 1, "XDG_DATA_HOME=xdg")
+	if got[0] != "todoist completion ins bash" || got[1] != "todoist completion install  zsh" {
+		t.Errorf("offered install over a symlink: %q", got)
 	}
 }
 

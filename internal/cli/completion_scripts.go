@@ -571,6 +571,45 @@ const zshDecodeResource = `  local rest=${url%%[?#]*} host='' scheme='' resource
   resource+=$rest
 `
 
+const zshCheckReferences = `  invalid_reference=0
+  # Names may span several words. Only explicit editing IDs disallow spaces.
+  for flag selection in "${references[@]}"; do
+    local expected_entity=${leaf%% *}
+    if [[ $expected_entity == reminder ]]; then expected_entity=task; fi
+    normalized=${selection#"${selection%%[![:space:]]*}"}
+    normalized=${normalized#[iI][dD]:}
+    normalized=${normalized#"${normalized%%[![:space:]]*}"}
+    normalized=${normalized%"${normalized##*[![:space:]]}"}
+    if [[ $normalized == *://* ]]; then
+      local url=$normalized
+` + zshDecodeResource + `          local entity_url_host=${host#www.}
+      local entity_url_domain='^app[.]todoist[.]com(:[0-9]*)?$'
+      local entity_url_path='^/+app/([^/]+)/([^/]+)'
+      if [[ ( ${scheme:l} == http || ${scheme:l} == https ) && ${entity_url_host:l} =~ $entity_url_domain && $resource =~ $entity_url_path ]]; then
+        local entity_kind=${match[1]:l} segment=$match[2]
+        entity_kind=${entity_kind#"${entity_kind%%[![:space:]]*}"}
+        entity_kind=${entity_kind%"${entity_kind##*[![:space:]]}"}
+        segment=${segment#"${segment%%[![:space:]]*}"}
+        segment=${segment%"${segment##*[![:space:]]}"}
+        if [[ -n $segment ]]; then
+          case $entity_kind in
+            project|label|filter|task)
+              if [[ $entity_kind != "$expected_entity" ]]; then invalid_reference=1; break; fi
+              normalized=$segment
+              if [[ $segment != *- ]]; then normalized=${segment##*-}; fi ;;
+          esac
+        fi
+      fi
+    fi
+    if [[ -z $normalized || ( $flag != positional && $normalized == *[[:space:][:cntrl:]]* &&
+          ( $flag == --parent || $leaf == 'task view' || $leaf == 'task update' ||
+            $leaf == 'task complete' || $leaf == 'task move' || $leaf == 'task reschedule' ) ) ]]; then
+      invalid_reference=1
+      break
+    fi
+  done
+`
+
 const zshQuickAddInputs = `normalized=${selection#"${selection%%[![:space:]]*}"}
 normalized=${normalized%"${normalized##*[![:space:]]}"}
 if [[ -n $selection && -z $normalized ]]; then
@@ -649,7 +688,7 @@ local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0 p
 # sides of the cursor, including options beyond a routing delimiter.
 local -i has_instruction=0 plan_count=0
 local -i editing_directory=0 editing_script_dir=0 blocked_write=0 command_words=0 editing_preview=0 preview=0 scanning_globals=1 editing_root=0
-local scanned_route=''
+local scanned_route='' selected_shell=''
 local skill_destination='' raw_destination=''
 local destination output_mode='' verbosity=''
 local -a global_targets
@@ -838,6 +877,7 @@ for (( i=2; i<=$#words; ++i )); do
       option_name=${option_name#-}
       if (( ${value_names[(Ie)$option_name]} )); then (( ++i )); fi ;;
     *) if (( i == CURRENT && ! command_words )); then editing_root=1; fi
+       if (( command_words == 2 && i != CURRENT )); then selected_shell=${word:l}; fi
        if (( command_words <= 2 )); then
          # Preserve an empty command slot when editing before a subcommand.
          if (( command_words )); then scanned_route+=' '; fi
@@ -862,8 +902,18 @@ fi
 if (( shell_operation )) && [[ -z $skill_destination ]]; then
   local data_home="$HOME/.local/share"
   if [[ ${(t)XDG_DATA_HOME} == *export* && -n $XDG_DATA_HOME ]]; then data_home=$XDG_DATA_HOME; fi
-  write_paths+=("$HOME/.zfunc/_todoist" "$HOME/.config/fish/completions/todoist.fish"
+  local -a default_scripts=("$HOME/.zfunc/_todoist" "$HOME/.config/fish/completions/todoist.fish"
                 "$data_home/bash-completion/completions/todoist" "$data_home/todoist/completions/todoist.ps1")
+  case $selected_shell in
+    zsh) default_scripts=("$default_scripts[1]") ;;
+    fish) default_scripts=("$default_scripts[2]") ;;
+    bash) default_scripts=("$default_scripts[3]") ;;
+    powershell|pwsh) default_scripts=("$default_scripts[4]") ;;
+  esac
+  for destination in "${default_scripts[@]}"; do
+    if [[ -L $destination || ( -e $destination && ! -f $destination ) ]]; then blocked_write=1; fi
+  done
+  write_paths+=("${default_scripts[@]}")
   plan_writes=1
 fi
 # Include implicit CLI state next to the resolved configuration. No
@@ -1353,6 +1403,7 @@ local normalized preset
 local -a candidates groups repeatable_flags candidate_flags blank_selectors
 local -i completed_mode=0
 local candidate leaf target group selection
+local -i invalid_reference=0
 local -i stdin_fields consumed title_words block_natural=0 block_reference=0
 local -a natural_kinds
 local task_text='' kind token natural_title effective_title
@@ -1746,42 +1797,7 @@ for candidate in "${candidates[@]}" ''; do
     fi
     active+=("$flag")
   done
-  # Names may span several words. Only explicit editing IDs disallow spaces.
-  for flag selection in "${references[@]}"; do
-    local expected_entity=${leaf%% *}
-    if [[ $expected_entity == reminder ]]; then expected_entity=task; fi
-    normalized=${selection#"${selection%%[![:space:]]*}"}
-    normalized=${normalized#[iI][dD]:}
-    normalized=${normalized#"${normalized%%[![:space:]]*}"}
-    normalized=${normalized%"${normalized##*[![:space:]]}"}
-    if [[ $normalized == *://* ]]; then
-      local url=$normalized
-` + zshDecodeResource + `          local entity_url_host=${host#www.}
-      local entity_url_domain='^app[.]todoist[.]com(:[0-9]*)?$'
-      local entity_url_path='^/+app/([^/]+)/([^/]+)'
-      if [[ ( ${scheme:l} == http || ${scheme:l} == https ) && ${entity_url_host:l} =~ $entity_url_domain && $resource =~ $entity_url_path ]]; then
-        local entity_kind=${match[1]:l} segment=$match[2]
-        entity_kind=${entity_kind#"${entity_kind%%[![:space:]]*}"}
-        entity_kind=${entity_kind%"${entity_kind##*[![:space:]]}"}
-        segment=${segment#"${segment%%[![:space:]]*}"}
-        segment=${segment%"${segment##*[![:space:]]}"}
-        if [[ -n $segment ]]; then
-          case $entity_kind in
-            project|label|filter|task)
-              if [[ $entity_kind != "$expected_entity" ]]; then choices=(${choices:#$candidate}); continue 2; fi
-              normalized=$segment
-              if [[ $segment != *- ]]; then normalized=${segment##*-}; fi ;;
-          esac
-        fi
-      fi
-    fi
-    if [[ -z $normalized || ( $flag != positional && $normalized == *[[:space:][:cntrl:]]* &&
-          ( $flag == --parent || $leaf == 'task view' || $leaf == 'task update' ||
-            $leaf == 'task complete' || $leaf == 'task move' || $leaf == 'task reschedule' ) ) ]]; then
-      choices=(${choices:#$candidate})
-      continue 2
-    fi
-  done
+` + zshCheckReferences + `  if (( invalid_reference )); then choices=(${choices:#$candidate}); continue; fi
   if [[ $leaf == add ]] && (( (block_strict && ${active[(I)--strict]}) ||
       ((need_strict || (${active[(I)--section]} && ! ${blank_selectors[(I)--section]})) && ! ${active[(I)--strict]}) )); then
     choices=(${choices:#$candidate})
@@ -1945,6 +1961,9 @@ task_text=''
 block_natural=0 block_reference=0 use_natural=0 has_reference=0
 block_strict=0 need_strict=0
 local -a required switch_names operand_flags selected_flags
+local -i invalid_selector=0
+local joined_operand=''
+references=()
 blank_selectors=()
 local operand=''
 for flag in "${switches[@]}"; do switch_names+=("${flag%%[=\[]*}"); done
@@ -2015,6 +2034,14 @@ for (( i=2; i<CURRENT; ++i )); do
   flag=${word%%=*}
   if (( ${valued[(Ie)$flag]} )); then
     selected_flags+=("$flag")
+    if [[ $word == *=* ]]; then selection=${word#*=}; else selection=$words[i+1]; fi
+    case "$route:$flag" in
+      'task move:--parent'|'task '*:--id|'project '*:--id|'filter '*:--id|'label '*:--id|'reminder '*:--task)
+        references+=("$flag" "$selection") ;;
+      'task move:--project'|'task move:--section'|'task move:--filter'|'task complete:--filter'|\
+      'agent '*:--plan|'agent '*:--instruction|*:--id)
+        if [[ $selection != *[^[:space:]]* ]]; then invalid_selector=1; fi ;;
+    esac
   elif (( ${switch_names[(Ie)$flag]} )); then
     selected_flags=("${(@)selected_flags:#$flag}")
     case $word in
@@ -2102,6 +2129,7 @@ for (( i=2; i<CURRENT; ++i )); do
     --content=*) task_text=${word#*=} ;;
     -?*) ;;
     *) if [[ $route == 'task add' ]] && (( position >= slot )); then task_text+="${task_text:+ }$word"; fi
+       if (( position >= slot )); then joined_operand+="${joined_operand:+ }$word"; fi
        operand=$word; (( ++position )) ;;
   esac
   case $word in
@@ -2268,6 +2296,12 @@ fi
 ` + zshSelectorExclusions + `local -aU exclude
 # Reuse selector groups when the command is already complete. Never
 # offer confirmation for incompatible positional and named selectors.
+case $route in
+  'task delete'|'task complete'|'task move'|'filter delete'|'project move')
+    if (( literal_tail )); then joined_operand+="${joined_operand:+ }${(j: :)literal_words}"; fi
+    if (( position > slot )); then references+=(positional "$joined_operand"); fi ;;
+esac
+` + zshCheckReferences + `if (( invalid_selector || invalid_reference )); then occupied+=(--force -f --yes); fi
 local -a incompatible=("${occupied[@]}")
 for flag in "${selected_flags[@]}"; do
   if (( ${incompatible[(Ie)$flag]} )); then occupied+=(--force -f --yes); break; fi
