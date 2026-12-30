@@ -747,7 +747,7 @@ if [[ ${(t)TODOIST_CONFIG} == *export* && -n $TODOIST_CONFIG ]]; then config_fil
 # Option arity is unknown until after shell expansion. Check every
 # word independently, including apparent values that can supply flags.
 local scalar_word='^"([^"$]|\$([a-zA-Z_][a-zA-Z_0-9]*|\{[a-zA-Z_][a-zA-Z_0-9]*\}))*"$'
-local -i quoted_scalar=0
+local -i quoted_scalar=0 opaque_argument=0
 for (( i=2; i<=$#words; ++i )); do
   (( i != CURRENT )) || continue
   word=$words[i]
@@ -761,6 +761,8 @@ for (( i=2; i<=$#words; ++i )); do
   # Defer quoted parameters until normal routing has consumed globals.
   if [[ $word != *$'\x60'* && $word != *'\'* && $word =~ $scalar_word ]]; then
     quoted_scalar=1
+    # A standalone parameter may expand to a global path option.
+    if [[ $words[i] != --filter=* && $words[i-1] != --filter ]]; then opaque_argument=1; fi
     continue
   fi
   # Outside quotes a backslash consumes exactly one character. Strip
@@ -1024,7 +1026,7 @@ for (( i=1; i<=$#buffer_tokens; ++i )); do
   esac
   progress_file=1 blocked_write=1
 done
-if (( unknown_input && redirected_output )); then return 1; fi
+if (( (unknown_input || opaque_argument) && redirected_output )); then return 1; fi
 # Confirmed reviews persist both the applied plan and replay journal.
 # When the root is still being completed, keep unrelated commands usable.
 local -i review_candidate=0 block_review=0
@@ -1377,13 +1379,6 @@ if (( blocked_write )) && { (( progress_file )) || [[ $route != agent && $route 
 if [[ -n $children ]]; then
   local -a choices eligible
   choices=(${=children})
-  if (( quoted_scalar )); then
-    for word in "${choices[@]}"; do
-      local read_route="${route:+$route }$word"
-      if (( ! ${read_routes[(Ie)$read_route]} )); then choices=("${(@)choices:#$word}"); fi
-    done
-    (( $#choices )) || return 1
-  fi
   if (( blocked_write )); then
     # Keep read-only siblings available even when a write is ambiguous.
     if [[ $route == completion ]]; then
@@ -1579,7 +1574,7 @@ local task_text='' kind token natural_title effective_title
 local -i block_strict=0 need_strict=0
 local -i use_natural=0 has_reference=0
 local -i count
-if [[ -n $children ]] && (( ! topic && ! help_flag && (following_count || $#tail_flags || literal_tail) )); then
+if [[ -n $children ]] && (( ! topic && ! help_flag && (quoted_scalar || following_count || $#tail_flags || literal_tail) )); then
   candidates=("${choices[@]}")
 fi
 for candidate in "${candidates[@]}" ''; do
@@ -1609,6 +1604,10 @@ for candidate in "${candidates[@]}" ''; do
       leaf+=" $word"
       (( --count ))
     done
+    if (( quoted_scalar && ! ${read_routes[(Ie)$leaf]} )); then
+      choices=("${(@)choices:#$candidate}")
+      continue
+    fi
     (( consumed=following_count-count ))
     # Local options cannot precede a subcommand. Only the first
     # delimiter can be consumed by the global parser.
