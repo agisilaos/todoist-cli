@@ -550,6 +550,23 @@ _todoist() {
 complete -F _todoist todoist
 `
 
+const zshSelectorExclusions = `case $leaf in
+  'reminder add'|'reminder update') if (( ! $#blank_selectors )); then groups+=('--before --at'); fi ;;
+  'project move')
+    for flag in --to-workspace --visibility; do
+      if (( ! ${blank_selectors[(Ie)$flag]} )); then groups+=("--to-personal $flag"); fi
+    done ;;
+  'task list')
+    if (( ! ${blank_selectors[(I)--filter]} && ! ${blank_selectors[(I)--preset]} )); then groups+=('--preset --filter'); fi
+    for flag in --project --section --parent --label --id; do
+      if (( ${blank_selectors[(Ie)$flag]} )); then continue; fi
+      if (( ! ${blank_selectors[(I)--preset]} )); then groups+=("--preset $flag"); fi
+      if (( ! completed_mode && ! ${blank_selectors[(I)--filter]} )); then groups+=("--filter $flag"); fi
+    done
+    groups+=('--completed --preset' '--completed --label' '--completed --id') ;;
+esac
+`
+
 const zshCompletion = `#compdef todoist
 # Resolve the command path before asking _arguments for matches. Each
 # command word occupies one positional slot even with interspersed globals.
@@ -738,7 +755,7 @@ done
 # Mid-line edits must respect modes to the right of the cursor too.
 # Skip values belonging to global options and local write operations.
 local following=''
-local -a tail_args tail_flags before_flags
+local -a tail_args tail_flags tail_values before_flags
 local -i before_count=0
 local -i following_count=0
 local -i trailing_help=-1 trailing_boundary=0 literal_tail=0
@@ -760,7 +777,7 @@ for (( i=CURRENT+1; i<=$#words; ++i )); do
     trailing_boundary=1 trailing_globals=0
     continue
   fi
-  if [[ $word != -* ]]; then
+  if [[ $word != -?* ]]; then
     tail_args+=("$word")
     (( ++following_count ))
     if (( following_count == 1 )); then following=$word; fi
@@ -770,7 +787,12 @@ for (( i=CURRENT+1; i<=$#words; ++i )); do
   flag=${word%%=*}
   case $flag in
     --profile|--config|--base-url|--timeout|--progress-jsonl|--task-output-version|--help|-h|--version|--quiet|-q|--quiet-json|--verbose|-v|--accessible|--json|--plain|--ndjson|--no-color|--fuzzy|--no-fuzzy|--no-input|--force|-f|--dry-run|-n|--ids-only) ;;
-    -?*) if [[ $flag != --* ]]; then flag="-$flag"; fi; tail_flags+=("$flag") ;;
+    -?*)
+      if [[ $flag != --* ]]; then flag="-$flag"; fi
+      tail_flags+=("$flag")
+      if [[ $word == *=* ]]; then tail_values+=("${word#*=}")
+      elif (( ${value_names[(Ie)${flag#--}]} )); then tail_values+=("${(Q)words[i+1]}")
+      else tail_values+=(true); fi ;;
   esac
   option_name=${word#-}
   option_name=${option_name#-}
@@ -948,8 +970,9 @@ fi
 
 # Use the same option definitions for the selected command and for each
 # candidate when editing a command before existing arguments.
-local -a candidates groups repeatable_flags candidate_flags
-local candidate leaf target group
+local -a candidates groups repeatable_flags candidate_flags blank_selectors
+local -i completed_mode=0
+local candidate leaf target group selection
 local -i consumed
 local -i count
 if [[ -n $children ]] && (( ! topic && ! help_flag && (following_count || $#tail_flags || literal_tail) )); then
@@ -1088,14 +1111,33 @@ for candidate in "${candidates[@]}" ''; do
   esac
 
   [[ -n $candidate ]] || break
-  case $leaf in
-    'reminder add'|'reminder update') groups+=('--before --at') ;;
-    'project move') groups+=('--to-personal --visibility' '--to-personal --to-workspace') ;;
-    'task list') groups+=('--completed --preset' '--completed --label' '--completed --id' '--preset --filter') ;;
-  esac
-  local -a accepted=("${valued[@]}") conflicts=()
+  # Validate membership and arity before testing the effective values.
+  # Boolean switches use their last occurrence, including explicit false.
+  local -a accepted=("${valued[@]}") conflicts=() active=()
+  blank_selectors=()
   for flag in "${switches[@]}"; do accepted+=("${flag%%[=\[]*}"); done
-  if (( count )); then
+  for (( i=1; i<=$#candidate_flags; ++i )); do
+    flag=$candidate_flags[i]
+    selection=$tail_values[i]
+    if (( ! ${accepted[(Ie)$flag]} )); then choices=(${choices:#$candidate}); continue 2; fi
+    if (( ${valued[(Ie)$flag]} )); then
+      if (( ! ${repeatable_flags[(Ie)$flag]} && ${active[(Ie)$flag]} )); then
+        choices=(${choices:#$candidate})
+        continue 2
+      fi
+      case $flag in
+        --filter|--preset|--before|--at|--visibility|--to-workspace) if [[ $selection != *[^[:space:]]* ]]; then blank_selectors+=("$flag"); fi ;;
+        --project|--section|--parent|--label|--id) if [[ -z $selection ]]; then blank_selectors+=("$flag"); fi ;;
+        --sort) if [[ $selection == none ]]; then groups+=('--sort --sort-order'); fi ;;
+      esac
+    else
+      active=("${(@)active:#$flag}")
+      case $selection in false|False|FALSE|0|f|F) continue ;; esac
+    fi
+    active+=("$flag")
+  done
+  completed_mode=${active[(I)--completed]}
+` + zshSelectorExclusions + `  if (( count )); then
     case $leaf in
       review|schema|doctor|planner|'auth '*|'profile list'|'profile current'|'agent planner'|'agent examples'|'agent status'|'agent schedule print'|\
       'task list'|'workspace list'|'notification list'|'filter list'|'filter add'|'settings '*|'stats '*|'section '*|'comment '*|'label '*|\
@@ -1121,15 +1163,8 @@ for candidate in "${candidates[@]}" ''; do
       upcoming) conflicts=(--days) ;;
     esac
   fi
-  local -a seen=()
-  for flag in "${candidate_flags[@]}"; do
-    if (( ! ${accepted[(Ie)$flag]} || ${conflicts[(Ie)$flag]} ||
-          (${valued[(Ie)$flag]} && ! ${repeatable_flags[(Ie)$flag]} && ${seen[(Ie)$flag]}) )); then
-      choices=(${choices:#$candidate})
-      break
-    fi
-    if (( ${seen[(Ie)$flag]} )); then continue; fi
-    seen+=("$flag")
+  for flag in "${active[@]}"; do
+    if (( ${conflicts[(Ie)$flag]} )); then choices=(${choices:#$candidate}); break; fi
     for group in "${groups[@]}"; do
       if [[ " $group " == *" $flag "* ]]; then conflicts+=(${=group}); fi
     done
@@ -1165,7 +1200,8 @@ if (( ! globals && local_help )); then
 fi
 # Protect separate values that look like flags from _arguments, including
 # a literal --. Only adjust the completion parser's copy of earlier words.
-local -a required switch_names blank_selectors
+local -a required switch_names
+blank_selectors=()
 local operand=''
 for flag in "${switches[@]}"; do switch_names+=("${flag%%[=\[]*}"); done
 required=("${valued[@]}")
@@ -1438,22 +1474,7 @@ done
 # longer a valid suggestion. Overlapping groups express pairwise conflicts.
 groups+=('--json --plain --ndjson --ids-only' '--quiet -q --verbose -v'
         '--task-output-version --plain --ids-only' '--task-output-version --dry-run -n')
-case $route in
-  'reminder add'|'reminder update') if (( ! $#blank_selectors )); then groups+=('--before --at'); fi ;;
-  'project move')
-    for flag in --to-workspace --visibility; do
-      if (( ! ${blank_selectors[(Ie)$flag]} )); then groups+=("--to-personal $flag"); fi
-    done ;;
-  'task list')
-    if (( ! ${blank_selectors[(I)--filter]} && ! ${blank_selectors[(I)--preset]} )); then groups+=('--preset --filter'); fi
-    for flag in --project --section --parent --label --id; do
-      if (( ${blank_selectors[(Ie)$flag]} )); then continue; fi
-      if (( ! ${blank_selectors[(I)--preset]} )); then groups+=("--preset $flag"); fi
-      if (( ! completed_mode && ! ${blank_selectors[(I)--filter]} )); then groups+=("--filter $flag"); fi
-    done
-    groups+=('--completed --preset' '--completed --label' '--completed --id') ;;
-esac
-local -aU exclude
+` + zshSelectorExclusions + `local -aU exclude
 for (( i=1; i<=$#specs; ++i )); do
   flag=${specs[i]%%[=:\[]*}
   flag=${flag#\*}
