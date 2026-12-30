@@ -43,6 +43,42 @@ func TestFishOptionArity(t *testing.T) {
 	}
 }
 
+func checkFishCommandDiscovery(check func(string, ...string)) {
+	check("", commandNames("")...)
+	check("help ", append(commandNames(""), "examples")...)
+	for _, cmd := range commandCatalog {
+		if cmd.group {
+			check(cmd.path+" ", commandNames(cmd.path)...)
+			check("help "+cmd.path+" ", commandNames(cmd.path)...)
+		}
+	}
+	for _, option := range []string{"--profile task", "--config skill", "--timeout 5", "--base-url https://example.test", "--task-output-version 2", "--progress-jsonl auth"} {
+		check(option+" ", commandNames("")...)
+		check("task "+strings.Replace(option, " ", "=", 1)+" ", commandNames("task")...)
+	}
+	check("--progress-jsonl --json agent --profile task schedule ", "print")
+	check("--profile completion task l", "list", "ls")
+	check("--profile skill task --config install ", commandNames("task")...)
+	check("task --profile ")
+	check("task --timeout ")
+	check("task --base-url ")
+	check("task --task-output-version ", "1", "2")
+	check("task --progress-jsonl ", "todoist.fish", "unrelated.txt")
+	check("task --config ", "todoist.fish", "unrelated.txt")
+	check("task --id 5 ", "todoist.fish", "unrelated.txt")
+	check("task -- ", "todoist.fish", "unrelated.txt")
+	check("task add --content completion ", "todoist.fish", "unrelated.txt")
+	check("task list --filter skill --project install ", "todoist.fish", "unrelated.txt")
+	check("skill install ", strings.Fields(completionSkillTargets)...)
+	shells := slices.DeleteFunc(commandNames("completion"), func(s string) bool {
+		return s == "install" || s == "uninstall"
+	})
+	for _, action := range []string{"install", "uninstall"} {
+		check("completion "+action+" ", shells...)
+		check("completion "+action+" --path unr", "unrelated.txt")
+	}
+}
+
 func TestFishValueCompletion(t *testing.T) {
 	fish, err := exec.LookPath("fish")
 	if err != nil {
@@ -60,6 +96,7 @@ func TestFishValueCompletion(t *testing.T) {
 		queries = append(queries, "todoist "+prefix)
 		wants = append(wants, values)
 	}
+	checkFishCommandDiscovery(check)
 	value := func(option, candidates string) {
 		values := strings.Fields(candidates)
 		check(option+" ", slices.Clone(values)...)
@@ -183,7 +220,8 @@ exit 0`
 	defer cancel()
 	cmd := exec.CommandContext(ctx, fish, "--no-config", "-c", probe)
 	cmd.Dir = dir
-	cmd.Env = []string{"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "XDG_CONFIG_HOME=" + dir, "XDG_DATA_HOME=" + dir}
+	home := t.TempDir()
+	cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "XDG_CONFIG_HOME=" + home, "XDG_DATA_HOME=" + home}
 	cmd.Stdin = strings.NewReader(strings.Join(queries, "\n") + "\n")
 	out, err := cmd.CombinedOutput()
 	if err != nil {

@@ -146,6 +146,11 @@ use them differently; the existing parser-registration checks still validate
 leaf-help flag names. Help-only `examples`, shell normalization (`pwsh`, case,
 whitespace), and completion-install shell arguments keep their existing owners.
 
+Fish uses the generated command lists for both direct commands and help
+topics. Keep `__todoist_needs_command` in sync with the global option parser.
+It stops suggesting commands after `--`, a local flag or a complete command,
+and while a global option needs a value.
+
 For Fish, keep switches separate from options that take values. Use `-x`
 for required non-file arguments and `-r` for required arguments that allow
 filenames. Fish applies the mode to every option on the same line. Run
