@@ -663,7 +663,7 @@ local -A int64_bounds=(bin 10000000000000000000000000000000000000000000000000000
 # quoted delimiters and delimiters with literal arguments to their right.
 word=${(Q)words[CURRENT]}
 if [[ $word == - || ( $word == -- && ( $words[CURRENT] != -- || $CURRENT -lt $#words ) ) ]]; then return 1; fi
-local -a read_paths write_paths
+local -a read_paths write_paths supplied_paths
 local input_path config_file=${TODOIST_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/todoist/config.json}
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
@@ -735,8 +735,10 @@ for (( i=2; i<=$#words; ++i )); do
     esac
   fi
   if [[ -n $destination ]]; then
+    supplied_paths+=("$destination")
     case $destination in
       '$TODOIST_CONFIG'|'${TODOIST_CONFIG}') destination=${TODOIST_CONFIG:-$config_file} ;;
+      '$XDG_DATA_HOME/'*|'${XDG_DATA_HOME}/'*) destination="${XDG_DATA_HOME:-$HOME/.local/share}/${destination#*/}" ;;
       '$XDG_CONFIG_HOME/'*|'${XDG_CONFIG_HOME}/'*) destination="${XDG_CONFIG_HOME:-$HOME/.config}/${destination#*/}" ;;
       '$PWD/'*|'${PWD}/'*) destination="$PWD/${destination#*/}" ;;
       '$HOME/'*|'${HOME}/'*|'~/'*) destination="$HOME/${destination#*/}" ;;
@@ -786,6 +788,15 @@ for (( i=2; i<=$#words; ++i )); do
        (( ++command_words )) ;;
   esac
 done
+# Uninstall without a shell can touch all default completion locations.
+# Check them before the command or shell has been fully typed.
+local first_word=${scanned_route%% *}
+if [[ -z $skill_destination && -n $first_word && ( completion == "$first_word"* || $first_word == install || $first_word == uninstall ) ]]; then
+  local data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+  write_paths+=("$HOME/.zfunc/_todoist" "$HOME/.config/fish/completions/todoist.fish"
+                "$data_home/bash-completion/completions/todoist" "$data_home/todoist/completions/todoist.ps1")
+  plan_writes=1
+fi
 # Include implicit CLI state next to the resolved configuration. No
 # configuration or credentials need to be loaded during completion.
 if (( plan_writes )); then
@@ -793,8 +804,15 @@ if (( plan_writes )); then
   # Decline ambiguous writes instead of evaluating expressions in the buffer.
   local invocation_prefix=${LBUFFER%todoist *}
   if [[ $invocation_prefix == *TODOIST_CONFIG=* || $invocation_prefix == *XDG_CONFIG_HOME=* || $invocation_prefix == *HOME=* ]]; then return 1; fi
-  for input_path in "${read_paths[@]}" "${write_paths[@]}" "$config_file"; do
-    if [[ $input_path == *'$'* || $input_path == *$'\x60'* ]]; then return 1; fi
+  for input_path in "${supplied_paths[@]}"; do
+    case $input_path in
+      '$TODOIST_CONFIG'|'${TODOIST_CONFIG}') continue ;;
+      '$XDG_DATA_HOME/'*|'${XDG_DATA_HOME}/'*|'$XDG_CONFIG_HOME/'*|'${XDG_CONFIG_HOME}/'*|\
+      '$PWD/'*|'${PWD}/'*|'$HOME/'*|'${HOME}/'*|'~/'*) input_path="/${input_path#*/}" ;;
+    esac
+    case $input_path in
+      *'$'*|*$'\x60'*|*'*'*|*'?'*|*'['*|*'{'*|*'('*|*'<'*|'~'*|'='*) return 1 ;;
+    esac
   done
   read_paths+=("$PWD/.todoist.json" "$config_file")
   local state_dir=${config_file:h:A}
