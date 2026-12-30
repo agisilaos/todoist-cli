@@ -644,7 +644,7 @@ local -i help_flag=0 ids_help=0
 # Only the completion context changes, not the editor buffer.
 local -a value_names=(` + completionValueFlags + `)
 local option_name
-local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0
+local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0 plan_writes=0
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
 local -i command_words=0 preview=0 scanning_globals=1
@@ -662,6 +662,17 @@ local -A int64_bounds=(bin 10000000000000000000000000000000000000000000000000000
 # quoted delimiters and delimiters with literal arguments to their right.
 word=${(Q)words[CURRENT]}
 if [[ $word == - || ( $word == -- && ( $words[CURRENT] != -- || $CURRENT -lt $#words ) ) ]]; then return 1; fi
+# A plan may alias a write destination through a symlink or shell
+# expansion. Scan both sides of the cursor, including past delimiters.
+for (( i=2; i<=$#words; ++i )); do
+  word=${(Q)words[i]}
+  case $word in
+    --out|-out|--progress-jsonl) destination=${(Q)words[i+1]} ;;
+    --out=*|-out=*|--progress-jsonl=*) destination=${word#*=} ;;
+    *) continue ;;
+  esac
+  if [[ -n $destination && $destination != - ]]; then plan_writes=1; break; fi
+done
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
   # Global parsing spans command words but stops at the first delimiter.
@@ -1515,6 +1526,7 @@ for candidate in "${candidates[@]}" ''; do
         normalized=$selection
         case $flag in
           --name) allowed+=('') ;;
+          --scope) if [[ $leaf == 'skill list' ]]; then allowed+=(''); fi ;;
           --credential-store) if [[ $leaf == 'auth login' ]]; then allowed+=(''); fi ;;
           --preset|--visibility|--priority|--type|--time-format|--date-format|--start-day|--next-week|--theme|--reminder-*|--completed-sound-*)
             normalized=${selection#"${selection%%[![:space:]]*}"}
@@ -1665,6 +1677,10 @@ for candidate in "${candidates[@]}" ''; do
       'completion '*) choices=(${choices:#$candidate}); continue ;;
       'project '*|'profile '*|'notification '*|'reminder update'|'reminder delete')
         if (( count > 1 )); then choices=(${choices:#$candidate}); continue; fi
+        if [[ $leaf == 'profile '* && ( $target != *[^[:space:]]* || $target == *[[:cntrl:]]* ) ]]; then
+          choices=(${choices:#$candidate})
+          continue
+        fi
         if [[ $leaf == 'reminder '* || $leaf == 'notification '* ]]; then
           normalized=${target#"${target%%[![:space:]]*}"}
           normalized=${normalized%"${normalized##*[![:space:]]}"}
@@ -1770,7 +1786,8 @@ for (( i=2; i<CURRENT; ++i )); do
     elif (( i+1 < CURRENT )); then selection=$words[i+1]
     else selection=; fi
     if [[ $word == *=* ]] || (( i+1 < CURRENT )); then
-      if [[ -z $selection || ( $flag == --scope && $selection != local && $selection != global ) ]]; then return 1; fi
+      if [[ -z $selection && $route != 'skill list' ]]; then return 1; fi
+      if [[ $flag == --scope && -n $selection && $selection != local && $selection != global ]]; then return 1; fi
     fi
   fi
   if [[ $route == add ]]; then
@@ -1909,8 +1926,8 @@ if (( $#operands && ! help_flag && ! topic )); then
     flag=$tail_flags[i]
     selection=$tail_values[i]
     if (( ${valued[(Ie)$flag]} )); then
-      if (( ${operand_flags[(Ie)$flag]} )) || [[ -z $selection ]]; then return 1; fi
-      if [[ $flag == --scope && $selection != local && $selection != global ]]; then return 1; fi
+      if (( ${operand_flags[(Ie)$flag]} )) || [[ -z $selection && $route != 'skill list' ]]; then return 1; fi
+      if [[ $flag == --scope && -n $selection && $selection != local && $selection != global ]]; then return 1; fi
       operand_flags+=("$flag")
     elif (( ${switch_names[(Ie)$flag]} )); then
       case $selection in
@@ -2010,7 +2027,7 @@ for flag in "${valued[@]}"; do
       if [[ $route == 'agent run' ]] && (( dry_run )); then continue; fi
       # Review rejects existing files and agent exports can overwrite them.
       action='_path_files -/' ;;
-    --plan) action='_files' ;;
+    --plan) if (( plan_writes )); then action='_path_files -/'; else action='_files'; fi ;;
   esac
   specs+=("$repeatable$flag=:${flag#--}:$action")
 done
