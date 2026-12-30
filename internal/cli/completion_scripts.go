@@ -584,9 +584,25 @@ local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
 local -i command_words=0 preview=0 scanning_globals=1
-local destination
+local destination output_mode='' verbosity=''
+local -a global_targets
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
+  # Global parsing spans command words but stops at the first delimiter.
+  # The loop below skips option arguments, including flag-shaped values.
+  if (( scanning_globals && i != CURRENT )); then
+    flag=${word%%=*}
+    case $flag in
+      --profile|--config|--base-url|--progress-jsonl)
+        if (( ${global_targets[(Ie)$flag]} )); then return 1; fi
+        global_targets+=("$flag") ;;
+      --json|--plain|--ndjson|--ids-only)
+        if [[ -n $output_mode && $output_mode != "$flag" ]]; then return 1; fi
+        output_mode=$flag ;;
+      -q|--quiet) if [[ $verbosity == verbose ]]; then return 1; fi; verbosity=quiet ;;
+      -v|--verbose) if [[ $verbosity == quiet ]]; then return 1; fi; verbosity=verbose ;;
+    esac
+  fi
   case $word in
     --) scanning_globals=0; if (( command_words >= 2 )); then break; fi ;;
     --dry-run|-n) if (( scanning_globals )); then preview=1; fi ;;
@@ -736,6 +752,7 @@ for (( i=2; ; ++i )); do
       continue ;;
     -*) continue ;;
     help)
+      (( slot <= 2 )) || return 1
       case $route in
         ''|inbox|task|project|section|label|comment|filter|workspace|reminder|notification) ids_help=1 ;;
       esac
@@ -985,7 +1002,10 @@ for candidate in "${candidates[@]}" ''; do
     leaf="${route:+$route }$candidate"
     while (( count )) && [[ -n ${subcommands[$leaf]} ]]; do
       word=$tail_args[following_count-count+1]
-      if [[ $word == help ]]; then break; fi
+      if [[ $word == help ]]; then
+        if [[ $leaf == *' '* ]]; then choices=(${choices:#$candidate}); continue 2; fi
+        break
+      fi
       if [[ " ${subcommands[$leaf]} " != *" $word "* ]]; then
         choices=(${choices:#$candidate})
         continue 2
