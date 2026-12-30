@@ -69,13 +69,17 @@ func TestFishValueCompletion(t *testing.T) {
 		}
 		check(option+"=", values...)
 	}
-	for _, path := range []string{"task list", "filter show", "inbox", "completed", "today", "upcoming"} {
+	for _, path := range []string{"task list", "task show", "filter show", "inbox", "completed", "today", "upcoming"} {
 		value(path+" --sort", "due deadline priority added updated completed content order none")
 		value(path+" --sort due --sort-order", "asc desc")
 	}
-	for _, path := range []string{"add", "task add", "task update", "inbox add"} {
-		value(path+" --priority", "1 2 3 4")
+	for _, path := range []string{"add", "task add", "task update"} {
+		value(path+" --priority", "1 2 3 4 p1 p2 p3 p4")
 	}
+	value("inbox add --priority", "1 2 3 4")
+	value("task ls --preset", "today overdue next7")
+	value("task list --truncate-width", "")
+	value("task update --duration-unit", "minute day")
 	value("task add --duration-unit", "minute day")
 	value("inbox add --duration-unit", "minute day")
 	value("task list --completed --completed-by", "completion due")
@@ -137,7 +141,7 @@ func TestFishValueCompletion(t *testing.T) {
 			continue
 		}
 		switch group {
-		case "project", "filter", "section", "label", "comment", "reminder", "notification":
+		case "task", "project", "filter", "section", "label", "comment", "reminder", "notification":
 		default:
 			continue
 		}
@@ -147,6 +151,10 @@ func TestFishValueCompletion(t *testing.T) {
 		}
 	}
 	checkFlags("add", "add")
+	checkFlags("--profile delete task --config update ls", "task list")
+	checkFlags("task add --content move", "task add")
+	checkFlags("task update --description list", "task update")
+	checkFlags("task --json rm", "task delete")
 	checkFlags("--profile delete comment --timeout 5 ls", "comment list")
 	checkFlags("filter show update", "filter show")
 	checkFlags("notification --config list read", "notification read")

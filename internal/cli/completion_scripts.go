@@ -2706,13 +2706,29 @@ complete -c todoist -n '__fish_seen_subcommand_from profile; and __fish_use_subc
 
 # task
 complete -c todoist -n '__fish_seen_subcommand_from task; and __fish_use_subcommand' -a '` + completionWordsTask + `'
-complete -c todoist -n '__todoist_at task' -l filter -l project -l section -l parent -l label -l id -l cursor -l limit -l since -l until -l content -l description -l due -l due-date -l due-datetime -l due-lang -l duration -l deadline -l assignee -l order -l due-local-datetime -x
-complete -c todoist -n '__todoist_at task' -l all -l all-projects -l completed -l wide -l full -l yes -l clear-due -l clear-deadline -l clear-labels -l clear-assignee -l clear-description -l clear-parent -l clear-section -l reference -l include-children -l forever
-complete -c todoist -n '__todoist_at task' -l completed-by -x -a 'completion due'
-complete -c todoist -n '__todoist_at task' -l priority -x -a '1 2 3 4'
-complete -c todoist -n '__todoist_at task' -l duration-unit -x -a 'minute day'
-complete -c todoist -n '__todoist_at task' -l sort -x -a 'due deadline priority added updated completed content order none'
-complete -c todoist -n '__todoist_at task' -l sort-order -x -a 'asc desc'
+complete -c todoist -n '__todoist_at task list ls view show update move complete reschedule reopen delete rm del' -l id -x
+complete -c todoist -n '__todoist_at task list ls move complete' -l filter -x
+complete -c todoist -n '__todoist_at task list ls add update move' -l project -x
+complete -c todoist -n '__todoist_at task list ls add move' -l section -l parent -x
+complete -c todoist -n '__todoist_at task list ls add update' -l label -x
+complete -c todoist -n '__todoist_at task list ls' -l cursor -l limit -l since -l until -l truncate-width -x
+complete -c todoist -n '__todoist_at task list ls' -l all -l all-projects -l completed -l wide
+complete -c todoist -n '__todoist_at task list ls' -l completed-by -x -a 'completion due'
+complete -c todoist -n '__todoist_at task list ls' -l preset -x -a 'today overdue next7'
+complete -c todoist -n '__todoist_at task list ls view show' -l sort -x -a 'due deadline priority added updated completed content order none'
+complete -c todoist -n '__todoist_at task list ls view show' -l sort-order -x -a 'asc desc'
+complete -c todoist -n '__todoist_at task view show' -l full -l include-children
+complete -c todoist -n '__todoist_at task add' -l quick
+complete -c todoist -n '__todoist_at task add update' -l natural -l reference
+complete -c todoist -n '__todoist_at task add update' -l content -l description -l due -l due-lang -l duration -l deadline -l assignee -l order -x
+complete -c todoist -n '__todoist_at task add update' -l duration-unit -x -a 'minute day'
+complete -c todoist -n '__todoist_at task add update; or __todoist_at add' -l priority -x -a '1\tp4 2\tp3 3\tp2 4\tp1 p1\tHighest p2\tAPI\ 3 p3\tAPI\ 2 p4\tLowest'
+complete -c todoist -n '__todoist_at task add update reschedule' -l due-date -l due-datetime -x
+complete -c todoist -n '__todoist_at task reschedule' -l due-local-datetime -x
+complete -c todoist -n '__todoist_at task update' -l clear-due -l clear-deadline -l clear-labels -l clear-assignee -l clear-description
+complete -c todoist -n '__todoist_at task move' -l clear-parent -l clear-section
+complete -c todoist -n '__todoist_at task complete' -l forever
+complete -c todoist -n '__todoist_at task move complete delete rm del' -l yes
 
 # project
 complete -c todoist -n '__fish_seen_subcommand_from project; and __fish_use_subcommand' -a '` + completionWordsProject + `'
@@ -2829,7 +2845,6 @@ complete -c todoist -n '__todoist_at upcoming' -l sort-order -x -a 'asc desc'
 
 # add alias
 complete -c todoist -n '__todoist_at add' -l content -l project -l section -l label -l due -x
-complete -c todoist -n '__todoist_at add' -l priority -x -a '1 2 3 4'
 complete -c todoist -n '__todoist_at add' -l strict
 
 # agent

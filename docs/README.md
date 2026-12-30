@@ -152,8 +152,8 @@ filenames. Fish applies the mode to every option on the same line. Run
 `go test ./internal/cli -run Fish` with Fish on `PATH` to exercise both
 space-separated and equals forms in the shell. Use `__todoist_at` for local
 flags so a command name inside an option value cannot activate another group.
-List each applicable subcommand and alias for project, filter, section, label,
-comment, reminder and notification flags. The Fish test compares their
+List each applicable subcommand and alias for task, project, filter, section,
+label, comment, reminder and notification flags. The Fish test compares their
 suggestions with the Go parser registrations.
 
 For PowerShell command-flag completion, add a flag once: switches belong in
