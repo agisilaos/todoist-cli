@@ -667,7 +667,10 @@ if [[ $word == - || ( $word == -- && ( $words[CURRENT] != -- || $CURRENT -lt $#w
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
   case $word in
-    --out|-out|--progress-jsonl) destination=${(Q)words[i+1]} ;;
+    --progress-jsonl)
+      destination=${(Q)words[i+1]}
+      if [[ $destination == -* ]]; then continue; fi ;;
+    --out|-out) destination=${(Q)words[i+1]} ;;
     --out=*|-out=*|--progress-jsonl=*) destination=${word#*=} ;;
     *) continue ;;
   esac
@@ -1380,7 +1383,7 @@ for candidate in "${candidates[@]}" ''; do
       if [[ $flag == --content ]]; then task_text=$selection; fi
       if [[ $selection != *[^[:space:]]* ]]; then
         case "$leaf:$flag" in
-          'comment add:--content'|'comment update:--content'|'filter add:--name'|'filter add:--query'|\
+          'review:--filter'|'comment add:--content'|'comment update:--content'|'filter add:--name'|'filter add:--query'|\
           'project add:--name'|'label add:--name'|'section add:--name'|'section add:--project'|'section update:--name'|\
           'skill install:--path'|'skill update:--path'|'skill uninstall:--path'|\
           'completion install:--path'|'completion uninstall:--path') choices=(${choices:#$candidate}); continue 2 ;;
@@ -1396,6 +1399,10 @@ for candidate in "${candidates[@]}" ''; do
       if [[ ( $leaf == 'task add' || $leaf == 'task update' ) && $selection == - &&
             ( $flag == --content || $flag == --description ) ]]; then
         if (( ++stdin_fields > 1 )); then choices=(${choices:#$candidate}); continue 2; fi
+      fi
+      if [[ $leaf == review && $flag == --out && $selection == - ]]; then
+        choices=(${choices:#$candidate})
+        continue 2
       fi
       if [[ $leaf == 'agent schedule print' ]]; then
         if [[ ( $flag == --plan && $selection == - ) ||
