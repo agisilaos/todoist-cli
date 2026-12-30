@@ -320,13 +320,15 @@ See the [authorization contract](docs/authorization-design.md), [command classif
 
 New profiles default to native storage. macOS releases use Keychain. On Linux, Windows and macOS builds without cgo, choose file storage explicitly. This stores the token in plaintext.
 
-**Portable login.** After the [Quickstart](#quickstart) status check confirms `login_storage` for the intended new profile, use this command instead of the default login. Keep `TODOIST_PROFILE` set. Set `TOKEN_FILE` to the absolute path of a protected file outside the project containing only the token. After success, return to the profile and status checks.
+**Portable login.** After the [Quickstart](#quickstart) status check confirms `login_storage` for the intended new profile, use this command instead of the default login. Keep `TODOIST_PROFILE` set. Set `TOKEN_FILE` to the absolute path of a protected file outside the project containing only the token. Check the JSON receipt below before continuing.
 
 ```bash
 todoist auth login --profile "${TODOIST_PROFILE:?Choose a profile first}" --credential-store=file --no-input --token-stdin --json < "${TOKEN_FILE:?Set the protected token file}"
 ```
 
-Check exit 0, the selected `profile`, `stored: true` and `environment_token_active: false` before verifying the stored credential in a new process. A first save or a save after logout reports `replaced: false`. Saving over an active credential reports `replaced: true`, even with the same token. Exports with `--print-env` do not save credentials.
+For this first login, require exit 0, the intended `profile`, `backend: "file"`, `stored: true`, `replaced: false` and `environment_token_active: false`. **Stop if any check fails.** If `replaced: true`, the save already overwrote an active credential, even if the token was the same. Another login may have created the profile after inspection. Coordinate with the profile owner before using it or attempting another login.
+
+Only after all checks pass, run `todoist today` in the same terminal. Return to the [Quickstart](#quickstart) profile and status checks. Exports with `--print-env` do not save credentials.
 
 **Optional migration.** Only on a Keychain-capable build, after verifying the selected file-backed profile and its configuration directory, move its credential to Keychain with the following command.
 
