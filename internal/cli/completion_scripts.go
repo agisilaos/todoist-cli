@@ -573,6 +573,11 @@ const zshDecodeResource = `  local rest=${url%%[?#]*} host='' scheme='' resource
 
 const zshQuickAddInputs = `normalized=${selection#"${selection%%[![:space:]]*}"}
 normalized=${normalized%"${normalized##*[![:space:]]}"}
+if [[ -n $selection && -z $normalized ]]; then
+  case $flag in
+    --project|--section|--label|--due) block_strict=1 ;;
+  esac
+fi
 case $flag in
   --project)
     if [[ $normalized == '#'* ]]; then block_strict=1; fi
@@ -1353,6 +1358,8 @@ for candidate in "${candidates[@]}" ''; do
       if [[ $selection != *[^[:space:]]* ]]; then
         case "$leaf:$flag" in
           'completion install:--path'|'completion uninstall:--path') choices=(${choices:#$candidate}); continue 2 ;;
+          'task add:--label'|'task update:--label')
+            if [[ -n $selection ]]; then choices=(${choices:#$candidate}); continue 2; fi ;;
           'task add:--description'|'task update:--description') ;;
           'task add:'*|'task update:'*|'task complete:'*|'task move:'*|'task reschedule:'*|\
           'add:--content'|'inbox add:--content'|'inbox add:--label'|'inbox add:--due'|'inbox add:--due-date'|'inbox add:--due-datetime')
@@ -1531,9 +1538,11 @@ for candidate in "${candidates[@]}" ''; do
           if (( weekday )); then
             (( range_day=today_day-(today_day+5-weekday)%7 ))
           elif [[ $normalized =~ $relative_date ]]; then
-            (( ${#match[1]} <= 7 )) || continue
-            (( range_day=today_day-10#${match[1]} ))
-            if [[ $match[2] == week* ]]; then (( range_day=today_day-10#${match[1]}*7 )); fi
+            magnitude=$match[1]
+            magnitude=${magnitude#"${magnitude%%[!0]*}"}
+            (( $#magnitude <= 7 )) || continue
+            (( range_day=today_day-10#${magnitude:-0} ))
+            if [[ $match[2] == week* ]]; then (( range_day=today_day-10#${magnitude:-0}*7 )); fi
           else
             if [[ $selection == ??????????T[0-9]:* ]]; then selection="${selection[1,11]}0${selection[12,-1]}"; fi
             pattern="^${date_part}(${completed_clock}${zone_part})?$"
