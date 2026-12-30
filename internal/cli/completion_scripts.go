@@ -663,19 +663,34 @@ local -A int64_bounds=(bin 10000000000000000000000000000000000000000000000000000
 # quoted delimiters and delimiters with literal arguments to their right.
 word=${(Q)words[CURRENT]}
 if [[ $word == - || ( $word == -- && ( $words[CURRENT] != -- || $CURRENT -lt $#words ) ) ]]; then return 1; fi
-# A plan may alias a write destination through a symlink or shell
-# expansion. Scan both sides of the cursor, including past delimiters.
+# A plan may alias a write destination through a symlink. Compare
+# literal paths and existing files without evaluating shell expressions.
+local -a plan_paths write_paths
+local plan_path
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
   case $word in
     --progress-jsonl)
       destination=${(Q)words[i+1]}
       if [[ $destination == -* ]]; then continue; fi ;;
-    --out|-out) destination=${(Q)words[i+1]} ;;
-    --out=*|-out=*|--progress-jsonl=*) destination=${word#*=} ;;
+    --plan|-plan|--out|-out) destination=${(Q)words[i+1]} ;;
+    --plan=*|-plan=*|--out=*|-out=*|--progress-jsonl=*) destination=${word#*=} ;;
     *) continue ;;
   esac
-  if [[ -n $destination && $destination != - ]]; then plan_writes=1; break; fi
+  if [[ -z $destination || $destination == - ]]; then continue; fi
+  case $destination in
+    '$PWD/'*|'${PWD}/'*) destination="$PWD/${destination#*/}" ;;
+    '$HOME/'*|'${HOME}/'*|'~/'*) destination="$HOME/${destination#*/}" ;;
+  esac
+  case ${word%%=*} in
+    --plan|-plan) plan_paths+=("$destination") ;;
+    *) write_paths+=("$destination"); plan_writes=1 ;;
+  esac
+done
+for plan_path in "${plan_paths[@]}"; do
+  for destination in "${write_paths[@]}"; do
+    if [[ ${plan_path:a} == "${destination:a}" || $plan_path -ef $destination ]]; then return 1; fi
+  done
 done
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
