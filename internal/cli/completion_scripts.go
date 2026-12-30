@@ -736,6 +736,8 @@ for (( i=2; i<=$#words; ++i )); do
   fi
   if [[ -n $destination ]]; then
     case $destination in
+      '$TODOIST_CONFIG'|'${TODOIST_CONFIG}') destination=${TODOIST_CONFIG:-$config_file} ;;
+      '$XDG_CONFIG_HOME/'*|'${XDG_CONFIG_HOME}/'*) destination="${XDG_CONFIG_HOME:-$HOME/.config}/${destination#*/}" ;;
       '$PWD/'*|'${PWD}/'*) destination="$PWD/${destination#*/}" ;;
       '$HOME/'*|'${HOME}/'*|'~/'*) destination="$HOME/${destination#*/}" ;;
     esac
@@ -788,8 +790,8 @@ done
 # configuration or credentials need to be loaded during completion.
 if (( plan_writes )); then
   read_paths+=("$PWD/.todoist.json" "$config_file")
-  local state_dir=${config_file:A:h}
-  for word in credentials.json agent_policy.json agent_replay.json last_plan.json; do
+  local state_dir=${config_file:h:A}
+  for word in credentials.json .credential-transaction.json .credentials.lock .todoist-config.lock agent_policy.json agent_replay.json last_plan.json; do
     read_paths+=("$state_dir/$word")
   done
 fi

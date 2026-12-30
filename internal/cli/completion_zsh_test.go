@@ -33,6 +33,9 @@ func runZshEditor(t *testing.T, queries [][]string, insert, foldCase bool, press
 	if err := os.Mkdir(filepath.Join(dir, "sampleDirectory"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Symlink("../sampleFile", filepath.Join(dir, "sampleDirectory", "linked.json")); err != nil {
+		t.Fatal(err)
+	}
 	var input strings.Builder
 	for _, q := range queries {
 		input.WriteString(strings.Join(q, " "))
@@ -99,7 +102,7 @@ cat results
 	defer cancel()
 	cmd := exec.CommandContext(ctx, shell, "-f", "-c", harness)
 	cmd.Dir = dir
-	cmd.Env = []string{"PRESSES=" + strconv.Itoa(presses), "FOLD_CASE=" + strconv.FormatBool(foldCase), "INSERT=" + strconv.FormatBool(insert), "HOME=" + dir, "TERM=dumb", "PATH=" + filepath.Dir(shell) + ":/usr/bin:/bin"}
+	cmd.Env = []string{"PRESSES=" + strconv.Itoa(presses), "FOLD_CASE=" + strconv.FormatBool(foldCase), "INSERT=" + strconv.FormatBool(insert), "HOME=" + dir, "TODOIST_CONFIG=" + filepath.Join(dir, "custom-config/config.json"), "TERM=dumb", "PATH=" + filepath.Dir(shell) + ":/usr/bin:/bin"}
 	buf, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("zsh: %v %s", err, buf)
@@ -677,6 +680,12 @@ func TestZshTabInsertion(t *testing.T) {
 		{"agent run --out .todoist.json --for", "agent run --out .todoist.json --for"},
 		{"agent run --config demo/config.json --out demo/last_plan.json --for", "agent run --config demo/config.json --out demo/last_plan.json --for"},
 		{"--config config.json completion unin| zsh --path script.zsh", "--config config.json completion uninstall  zsh --path script.zsh"},
+		{`completion unin| zsh --path "$TODOIST_CONFIG"`, `completion unin zsh --path "$TODOIST_CONFIG"`},
+		{`completion ins| bash --path=${TODOIST_CONFIG}`, `completion ins bash --path=${TODOIST_CONFIG}`},
+		{`--config sampleDirectory/linked.json completion unin| zsh --path sampleDirectory/credentials.json`, `--config sampleDirectory/linked.json completion unin zsh --path sampleDirectory/credentials.json`},
+		{`--config config.json completion unin| zsh --path .credential-transaction.json`, `--config config.json completion unin zsh --path .credential-transaction.json`},
+		{`--config config.json completion ins| zsh --path .credentials.lock`, `--config config.json completion ins zsh --path .credentials.lock`},
+		{`agent run --config config.json --out .credential-transaction.json --for`, `agent run --config config.json --out .credential-transaction.json --for`},
 		{"task sho| 123 --sort due --include-children=false", "task sho 123 --sort due --include-children=false"},
 		{"task sho| 123 --sort due --include-children", "task show  123 --sort due --include-children"},
 		{"task add --priority 2 --nat| -- Buy milk", "task add --priority 2 --natural  -- Buy milk"},
