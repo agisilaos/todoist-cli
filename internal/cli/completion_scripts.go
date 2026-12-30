@@ -994,18 +994,39 @@ if [[ $first_word == agent || $editing_root == 1 ]]; then
 fi
 # Redirects are absent from words. Tokenize the editor buffer without
 # expanding paths. Logging starts before stdin is read, even in preview.
-local -i redirected_output=0
-local redirect_token
-for redirect_token in "${(@z)BUFFER}"; do
+local -i redirected_output=0 unknown_input=0 cli_writes=$explicit_count
+local -a buffer_tokens=("${(@z)BUFFER}")
+local redirect_token redirect_target
+for (( i=1; i<=$#buffer_tokens; ++i )); do
+  redirect_token=$buffer_tokens[i]
+  redirect_target=$buffer_tokens[i+1]
   case $redirect_token in
-    '<'*|[0-9]'<'*) (( progress_file )) || continue ;;
+    '<'*|[0-9]'<'*)
+      case $redirect_target in
+        ''|*'$'*|*'~'*|*'*'*|*'?'*|*'['*|*'{'*|*'('*|*$'\x60'*) unknown_input=1 ;;
+        *) read_paths+=("${(Q)redirect_target}") ;;
+      esac
+      (( progress_file )) || continue ;;
     '>'*|'&>'*|[0-9]'>'*)
+      # Duplicating a descriptor alone does not open a file.
+      if [[ $redirect_token == '>&' || $redirect_token == [0-9]'>&' ]] &&
+         [[ $redirect_target == [0-9] || $redirect_target == - ]]; then continue; fi
+      [[ $redirect_target != /dev/null ]] || continue
       redirected_output=1
+      # Shell truncation precedes even help and dry-run dispatch. Treat
+      # the destination as an explicit write alongside CLI outputs.
+      case $redirect_target in
+        ''|*'$'*|*$'\x60'*|*'*'*|*'?'*|*'['*|*'{'*|*'('*|'~'*|'='*) return 1 ;;
+      esac
+      write_paths+=("${(Q)redirect_target}")
+      (( ++explicit_count ))
+      plan_writes=1
       (( progress_file || ${global_targets[(Ie)--progress-jsonl]} )) || continue ;;
     *) continue ;;
   esac
   progress_file=1 blocked_write=1
 done
+if (( unknown_input && redirected_output )); then return 1; fi
 # Confirmed reviews persist both the applied plan and replay journal.
 # When the root is still being completed, keep unrelated commands usable.
 local -i review_candidate=0 block_review=0
@@ -1089,6 +1110,7 @@ for destination in "${write_paths[@]}" "${candidate_scripts[@]}"; do
     continue
   fi
   if (( unsafe_path )); then
+    if (( redirected_output && write_index > cli_writes && write_index <= explicit_count )); then return 1; fi
     if (( review_candidate && write_index > explicit_count )); then block_review=1
     else blocked_write=1; fi
   fi
