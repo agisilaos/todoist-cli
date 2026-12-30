@@ -748,7 +748,7 @@ local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0 p
 local -i has_instruction=0 plan_count=0 has_confirm=0 has_force=0 progress_file=0
 local -i editing_directory=0 editing_script_dir=0 blocked_write=0 command_words=0 editing_preview=0 preview=0 scanning_globals=1 editing_root=0
 local scanned_route='' selected_shell=''
-local -i editing_shell=0
+local -i editing_shell=0 editing_agent_group=0
 local skill_destination='' raw_destination=''
 local destination output_mode='' verbosity=''
 local -a global_targets
@@ -944,6 +944,11 @@ for (( i=2; i<=$#words; ++i )); do
       # is literal, even for one-word commands such as add.
       (( scanning_globals )) || break
       if (( editing_root )) && [[ ${(Q)words[i+1]} == -* ]]; then break; fi
+      # The only nested group is agent schedule. Its name can still
+      # be incomplete when the delimiter introduces the print command.
+      if (( editing_agent_group )) && [[ ${(Q)words[i+1]} == print ]]; then
+        scanned_route='agent schedule'
+      fi
       if (( ! editing_root )) && [[ -n $scanned_route && $scanned_route != help && -z ${subcommands[${scanned_route#help }]} ]]; then break; fi
       scanning_globals=0 ;;
     --dry-run|-n) if (( scanning_globals )); then preview=1; fi ;;
@@ -967,6 +972,7 @@ for (( i=2; i<=$#words; ++i )); do
       option_name=${option_name#-}
       if (( ${value_names[(Ie)$option_name]} )); then (( ++i )); fi ;;
     *) if (( i == CURRENT && ! command_words )); then editing_root=1; fi
+       if (( i == CURRENT )) && [[ $scanned_route == agent ]]; then editing_agent_group=1; fi
        if (( command_words == 2 )); then
          if (( i == CURRENT )); then editing_shell=1; else selected_shell=${word:l}; fi
        fi
@@ -1031,7 +1037,7 @@ if [[ $first_word == agent || $editing_root == 1 ]]; then
 fi
 # Redirects are absent from words. Tokenize the editor buffer without
 # expanding paths. Logging starts before stdin is read, even in preview.
-local -i redirected_output=0 unknown_input=0 cli_writes=$explicit_count
+local -i redirected_output=0 redirected_stdin=0 unknown_input=0 cli_writes=$explicit_count
 local -a buffer_tokens=("${(@z)BUFFER}")
 local redirect_token redirect_target
 for (( i=1; i<=$#buffer_tokens; ++i )); do
@@ -1039,6 +1045,9 @@ for (( i=1; i<=$#buffer_tokens; ++i )); do
   redirect_target=$buffer_tokens[i+1]
   case $redirect_token in
     '<'*|[0-9]'<'*)
+      if [[ $redirect_token == '<'* || $redirect_token == '0<'* ]] && [[ $redirect_target != /dev/tty ]]; then
+        redirected_stdin=1
+      fi
       case $redirect_target in
         ''|*'$'*|*'~'*|*'*'*|*'?'*|*'['*|*'{'*|*'('*|*$'\x60'*) unknown_input=1 ;;
         *) read_paths+=("${(Q)redirect_target}") ;;
@@ -1075,7 +1084,7 @@ done
 if (( (unknown_input || opaque_argument) && redirected_output )); then return 1; fi
 # Confirmed reviews persist both the applied plan and replay journal.
 # When the root is still being completed, keep unrelated commands usable.
-local -i review_candidate=0 block_review=0
+local -i review_candidate=0 block_review=$redirected_stdin
 if (( ! preview && ! editing_preview && ! agent_state )); then
   if [[ $first_word == review ]]; then
     agent_state=2
@@ -1703,7 +1712,7 @@ for candidate in "${candidates[@]}" ''; do
     'comment delete') valued=(--id) ;;
     'comment list') switches=(--all); valued=(--task --project --cursor --limit) ;;
     'comment update') valued=(--id --content) ;;
-    'completed') switches=(--all --wide); valued=(--completed-by --since --until --project --section --filter --cursor --limit --sort --sort-order --parent --truncate-width) ;;
+    'completed') switches=(--all --all-projects --wide); valued=(--completed-by --since --until --project --section --filter --cursor --limit --sort --sort-order --parent --truncate-width) ;;
     'completion install') valued=(--path) ;;
     'completion uninstall') valued=(--path) ;;
     'doctor') switches=(--strict) ;;
@@ -2361,6 +2370,9 @@ if [[ $route == view ]] && (( versioned && ! globals && position <= slot )); the
 # A positional selector already fills the corresponding option slot.
 # Keep the option in the parser so its values cannot become switches.
 local -a occupied
+# The shortcut parser accepts --all-projects, but only active lists
+# use it. Recognize existing invocations without advertising a no-op.
+if [[ $route == completed ]]; then occupied+=(--all-projects); fi
 # With redirected output the shell can truncate an input before the CLI
 # opens it. Withhold the progress switch at every completion prefix.
 if (( redirected_output )); then
