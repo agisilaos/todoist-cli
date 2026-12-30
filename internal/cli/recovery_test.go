@@ -898,3 +898,34 @@ func TestRecoveryPlainStatusKeepsState(t *testing.T) {
 		}
 	}
 }
+
+func TestRecoveryLogicalWorkingDirectoryCannotRedirectState(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "physical", "child")
+	link := filepath.Join(root, "logical")
+	if err := os.MkdirAll(real, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(real)
+	t.Setenv("PWD", link)
+	ctx := newAuthTestContext(t)
+	ctx.Global.ConfigPath = "../config.json"
+	ctx.Getenv = func(string) string { return "" }
+	if err := loadConfig(ctx); err == nil {
+		if err := validateReviewOutputPath(ctx, "../last_plan.json"); toExitCode(err) != exitUsage {
+			t.Fatal("relative config and reserved review output disagree")
+		}
+	} else if !strings.Contains(err.Error(), "reconcile") {
+		t.Fatal(err)
+	}
+	ctx.Global.ConfigPath = filepath.Join(filepath.Dir(real), "config.json")
+	if err := loadConfig(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateReviewOutputPath(ctx, filepath.Join(filepath.Dir(real), "last_plan.json")); toExitCode(err) != exitUsage {
+		t.Fatal("absolute config and reserved review output disagree")
+	}
+}

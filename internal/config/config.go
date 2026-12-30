@@ -109,15 +109,21 @@ func ResolveConfigPath(path string) (string, error) {
 			// A symlink before .. can make the config reader and the
 			// credential store select different directories. Do not silently
 			// redirect commands that previously selected another profile.
-			lexical, err := CanonicalDirectory(filepath.Clean(prefix))
+			logical, err := filepath.Abs(parent[:end])
 			if err != nil {
 				return "", err
 			}
-			if lexical != resolved {
-				left, lerr := os.Stat(lexical)
-				right, rerr := os.Stat(resolved)
-				if lerr != nil || rerr != nil || !os.SameFile(left, right) {
-					return "", fmt.Errorf("ambiguous configuration path across a symlink: reconcile %q and %q, then specify the verified physical config path", lexical, resolved)
+			for _, candidate := range []string{logical, filepath.Clean(prefix)} {
+				lexical, err := CanonicalDirectory(candidate)
+				if err != nil {
+					return "", err
+				}
+				if lexical != resolved {
+					left, lerr := os.Stat(lexical)
+					right, rerr := os.Stat(resolved)
+					if lerr != nil || rerr != nil || !os.SameFile(left, right) {
+						return "", fmt.Errorf("ambiguous configuration path across a symlink: reconcile %q and %q, then specify the verified physical config path", lexical, resolved)
+					}
 				}
 			}
 			return filepath.Join(resolved, path[len(parent):]), nil
