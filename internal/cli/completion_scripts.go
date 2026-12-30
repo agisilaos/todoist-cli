@@ -648,6 +648,7 @@ local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0 p
 # A plan export can overwrite a file even in preview mode. Check both
 # sides of the cursor, including options beyond a routing delimiter.
 local -i command_words=0 preview=0 scanning_globals=1
+local scanned_route=''
 local skill_destination='' raw_destination=''
 local destination output_mode='' verbosity=''
 local -a global_targets
@@ -732,7 +733,10 @@ for (( i=2; i<=$#words; ++i )); do
     esac
   fi
   case $word in
-    --) scanning_globals=0; if (( command_words >= 2 )); then break; fi ;;
+    --)
+      # The only nested subgroup still takes a command after word two.
+      if (( ! scanning_globals )) || { (( command_words >= 2 )) && [[ $scanned_route != 'agent schedule' ]]; }; then break; fi
+      scanning_globals=0 ;;
     --dry-run|-n) if (( scanning_globals )); then preview=1; fi ;;
     --path|-path|--path=*|-path=*)
       if [[ $word == *=* ]]; then raw_destination=${words[i]#*=}
@@ -763,7 +767,8 @@ for (( i=2; i<=$#words; ++i )); do
       option_name=${word#-}
       option_name=${option_name#-}
       if (( ${value_names[(Ie)$option_name]} )); then (( ++i )); fi ;;
-    *) (( ++command_words )) ;;
+    *) if (( command_words <= 2 )); then scanned_route="${scanned_route:+$scanned_route }$word"; fi
+       (( ++command_words )) ;;
   esac
 done
 if (( CURRENT > 1 )); then
