@@ -551,6 +551,27 @@ complete -F _todoist todoist
 `
 
 const zshSelectorExclusions = `case $leaf in
+  'task add'|'task update')
+    # Match quickAddTokenKind without evaluating task text.
+    natural_kinds=()
+    title_words=0
+    for token in ${=task_text}; do
+      case $token in
+        '#'?*) kind=project ;;
+        '@'?*) kind=label ;;
+        [pP][1-4]) kind=priority ;;
+        [dD][uU][eE]:?*) kind=due ;;
+        *) (( ++title_words )); continue ;;
+      esac
+      if [[ $kind != label ]] && (( ${natural_kinds[(Ie)$kind]} )); then block_natural=1; fi
+      natural_kinds+=("$kind")
+      groups+=("--natural --$kind")
+      case $kind in
+        due) groups+=('--natural --due-date' '--natural --due-datetime' '--natural --clear-due') ;;
+        label) groups+=('--natural --clear-labels') ;;
+      esac
+    done
+    if (( $#natural_kinds && ! title_words )); then block_natural=1; fi ;;
   'reminder add'|'reminder update') if (( ! $#blank_selectors )); then groups+=('--before --at'); fi ;;
   'project move')
     for flag in --to-workspace --visibility; do
@@ -616,6 +637,7 @@ for (( i=2; i<=$#words; ++i )); do
             if (( $#magnitude > 19 )) || { (( $#magnitude == 19 )) && [[ $magnitude > $bound ]]; }; then return 1; fi
           else
             [[ $option_number == 1 || $option_number == 2 ]] || return 1
+            versioned=1
           fi
         fi ;;
       -h|--help)
@@ -1071,7 +1093,9 @@ local normalized preset
 local -a candidates groups repeatable_flags candidate_flags blank_selectors
 local -i completed_mode=0
 local candidate leaf target group selection
-local -i stdin_fields consumed
+local -i stdin_fields consumed title_words block_natural=0
+local -a natural_kinds
+local task_text='' kind token
 local -i count
 if [[ -n $children ]] && (( ! topic && ! help_flag && (following_count || $#tail_flags || literal_tail) )); then
   candidates=("${choices[@]}")
@@ -1243,6 +1267,11 @@ for candidate in "${candidates[@]}" ''; do
   blank_selectors=()
   preset=''
   stdin_fields=0
+  task_text=''
+  block_natural=0
+  if [[ $leaf == 'task add' ]] && (( count )); then
+    task_text="${(j: :)tail_args[consumed+1,-1]}"
+  fi
   if [[ $leaf == 'task add' && $target == - ]] && (( count == 1 )); then stdin_fields=1; fi
   for flag in "${switches[@]}"; do accepted+=("${flag%%[=\[]*}"); done
   for (( i=1; i<=$#candidate_flags; ++i )); do
@@ -1254,6 +1283,7 @@ for candidate in "${candidates[@]}" ''; do
         choices=(${choices:#$candidate})
         continue 2
       fi
+      if [[ $flag == --content ]]; then task_text=$selection; fi
       if [[ $selection != *[^[:space:]]* ]]; then
         case "$leaf:$flag" in
           'task add:--description'|'task update:--description') ;;
@@ -1346,7 +1376,8 @@ for candidate in "${candidates[@]}" ''; do
   if (( ${active[(I)--sort-order]} && ! ${active[(I)--sort]} )); then choices=(${choices:#$candidate}); continue; fi
   if (( ! ${active[(I)--duration]} != ! ${active[(I)--duration-unit]} )); then choices=(${choices:#$candidate}); continue; fi
   completed_mode=${active[(I)--completed]}
-` + zshSelectorExclusions + `  if (( count )); then
+` + zshSelectorExclusions + `  if (( block_natural && ${active[(I)--natural]} )); then choices=(${choices:#$candidate}); continue; fi
+  if (( count )); then
     case $leaf in
       today|completed|activity|review|schema|doctor|planner|'auth '*|'profile list'|'profile current'|'agent planner'|'agent examples'|'agent status'|'agent schedule print'|\
       'task list'|'workspace list'|'notification list'|'filter list'|'filter add'|'settings '*|'stats '*|'section '*|'comment '*|'label '*|\
@@ -1399,7 +1430,7 @@ done
 # Global ID validation runs before local help. A group followed by
 # --help is no longer a bare resource, unlike a list or the Inbox.
 local -i local_help=1
-if (( ${leading[(I)--ids-only]} && ! help_flag && ! ids_help )); then
+if [[ $output_mode == --ids-only ]] && (( ! help_flag && ! ids_help )); then
   case $route in
     today|upcoming|completed|activity|inbox|'task list'|'project list'|'project collaborators'|\
     'section list'|'label list'|'comment list'|'filter list'|'filter show'|'workspace list'|'reminder list'|'notification list') ;;
@@ -1407,7 +1438,7 @@ if (( ${leading[(I)--ids-only]} && ! help_flag && ! ids_help )); then
   esac
 fi
 if (( versioned && ! help_flag && ! topic )); then
-  if (( dry_run )) || [[ $output_mode == --plain || $output_mode == --ids-only ]]; then local_help=0; fi
+  if (( dry_run || preview )) || [[ $output_mode == --plain || $output_mode == --ids-only ]]; then local_help=0; fi
   case $route in
     today|upcoming|completed|add|inbox|'inbox add'|view|'filter show'|\
     'task list'|'task view'|'task add'|'task update'|'task reschedule') ;;
@@ -1426,6 +1457,9 @@ if (( ! globals && local_help )); then
 fi
 # Protect separate values that look like flags from _arguments, including
 # a literal --. Only adjust the completion parser's copy of earlier words.
+if (( ! local_help )) && [[ -z $children ]]; then switches=(); valued=(); fi
+task_text=''
+block_natural=0
 local -a required switch_names
 blank_selectors=()
 local operand=''
@@ -1542,8 +1576,11 @@ for (( i=2; i<CURRENT; ++i )); do
     --force|-f) if [[ $route == 'skill '* ]]; then blocked_operand=1; fi ;;
     --completed) completed_mode=1 ;;
     --completed=*) completed_mode=0 ;;
+    --content) if (( i+1 < CURRENT )); then task_text=$words[i+1]; fi ;;
+    --content=*) task_text=${word#*=} ;;
     -?*) ;;
-    *) operand=$word; (( ++position )) ;;
+    *) if [[ $route == 'task add' ]] && (( position >= slot )); then task_text+=" $word"; fi
+       operand=$word; (( ++position )) ;;
   esac
   case $word in
     -h=*|--help=*) words[i]=${word%%=*} ;;
@@ -1698,7 +1735,7 @@ for (( i=1; i<=$#specs; ++i )); do
   if (( $#exclude )); then specs[i]="($exclude[*])$specs[i]"; fi
   # Hide value options under every matcher while retaining their arity
   # and exclusions for options already present in the editor.
-  if (( ${occupied[(Ie)$flag]} )) || { (( separate_value )) && [[ $flag == -* && $specs[i] == *=* ]]; }; then
+  if [[ $flag == --natural && $block_natural == 1 ]] || (( ${occupied[(Ie)$flag]} )) || { (( separate_value )) && [[ $flag == -* && $specs[i] == *=* ]]; }; then
     specs[i]="!$specs[i]"
   fi
 done
