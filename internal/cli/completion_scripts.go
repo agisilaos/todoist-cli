@@ -599,7 +599,8 @@ for (( i=2; i<=$#words; ++i )); do
       -h|--help)
         case $word in
           -h|--help|*=true|*=True|*=TRUE|*=1|*=t|*=T) help_flag=1 ;;
-          *) help_flag=0 ;;
+          *=false|*=False|*=FALSE|*=0|*=f|*=F) help_flag=0 ;;
+          *) return 1 ;;
         esac ;;
       --profile|--config|--base-url|--progress-jsonl)
         if (( ${global_targets[(Ie)$flag]} )); then return 1; fi
@@ -991,6 +992,18 @@ fi
 
 # Use the same option definitions for the selected command and for each
 # candidate when editing a command before existing arguments.
+local -A domains=(
+  --sort 'due deadline priority added updated completed content order none'
+  --sort-order 'asc desc'
+  --duration-unit 'minute day'
+  --scope 'local global'
+  --on-error 'fail continue'
+  --visibility 'restricted team public'
+  --priority '1 2 3 4 p1 p2 p3 p4'
+  --preset 'today overdue next7'
+)
+local -a allowed
+local normalized preset
 local -a candidates groups repeatable_flags candidate_flags blank_selectors
 local -i completed_mode=0
 local candidate leaf target group selection
@@ -1011,6 +1024,12 @@ for candidate in "${candidates[@]}" ''; do
       if [[ $word == help ]]; then
         if [[ $leaf == *' '* ]]; then choices=(${choices:#$candidate}); continue 2; fi
         break
+      fi
+      if [[ $leaf == completion ]]; then
+        target=${word#"${word%%[![:space:]]*}"}
+        target=${target%"${target##*[![:space:]]}"}
+        target=${target:l}
+        if (( ${shells[(Ie)$target]} )); then word=$target; fi
       fi
       if [[ " ${subcommands[$leaf]} " != *" $word "* ]]; then
         choices=(${choices:#$candidate})
@@ -1158,6 +1177,7 @@ for candidate in "${candidates[@]}" ''; do
     esac
   fi
   blank_selectors=()
+  preset=''
   for flag in "${switches[@]}"; do accepted+=("${flag%%[=\[]*}"); done
   for (( i=1; i<=$#candidate_flags; ++i )); do
     flag=$candidate_flags[i]
@@ -1168,6 +1188,25 @@ for candidate in "${candidates[@]}" ''; do
         choices=(${choices:#$candidate})
         continue 2
       fi
+      if [[ -n ${domains[$flag]} ]]; then
+        allowed=(${=domains[$flag]})
+        normalized=$selection
+        case $flag in
+          --preset|--visibility|--priority)
+            normalized=${selection#"${selection%%[![:space:]]*}"}
+            normalized=${normalized%"${normalized##*[![:space:]]}"}
+            if [[ $flag == --preset ]]; then
+              preset=$normalized
+              # Defer validation until we know whether a filter overrides it.
+            elif [[ $leaf == 'inbox add' ]]; then
+              allowed=(1 2 3 4)
+            else
+              normalized=${normalized:l}
+              allowed+=('')
+            fi ;;
+        esac
+        if [[ $flag != --preset ]] && (( ! ${allowed[(Ie)$normalized]} )); then choices=(${choices:#$candidate}); continue 2; fi
+      fi
       case $flag in
         --filter|--preset|--before|--at|--visibility|--to-workspace) if [[ $selection != *[^[:space:]]* ]]; then blank_selectors+=("$flag"); fi ;;
         --project|--section|--parent|--label|--id) if [[ -z $selection ]]; then blank_selectors+=("$flag"); fi ;;
@@ -1175,10 +1214,19 @@ for candidate in "${candidates[@]}" ''; do
       esac
     else
       active=("${(@)active:#$flag}")
-      case $selection in false|False|FALSE|0|f|F) continue ;; esac
+      case $selection in
+        false|False|FALSE|0|f|F) continue ;;
+        true|True|TRUE|1|t|T) ;;
+        *) choices=(${choices:#$candidate}); continue 2 ;;
+      esac
     fi
     active+=("$flag")
   done
+  if [[ -n $preset ]] && (( ! ${active[(I)--filter]} || ${blank_selectors[(I)--filter]} )); then
+    allowed=(${=domains[--preset]})
+    if (( ! ${allowed[(Ie)$preset]} )); then choices=(${choices:#$candidate}); continue; fi
+  fi
+  if (( ${active[(I)--sort-order]} && ! ${active[(I)--sort]} )); then choices=(${choices:#$candidate}); continue; fi
   completed_mode=${active[(I)--completed]}
 ` + zshSelectorExclusions + `  if (( count )); then
     case $leaf in
@@ -1230,6 +1278,7 @@ if (( ${leading[(I)--ids-only]} && ! help_flag && ! ids_help )); then
   esac
 fi
 if (( versioned && ! help_flag && ! topic )); then
+  if (( dry_run )) || [[ $output_mode == --plain || $output_mode == --ids-only ]]; then local_help=0; fi
   case $route in
     today|upcoming|completed|add|inbox|'inbox add'|view|'filter show'|\
     'task list'|'task view'|'task add'|'task update'|'task reschedule') ;;
@@ -1468,22 +1517,22 @@ for flag in "${valued[@]}"; do
   if (( ${repeatable_flags[(Ie)$flag]} )); then repeatable='*'; fi
   case $flag in
     --sort)
-      action='(due deadline priority added updated completed content order none)'
+      action="(${domains[$flag]})"
       if (( direction )); then
         action='(due deadline priority added updated completed content order)'
       fi ;;
     --sort-order)
       if (( unsorted )); then continue; fi
-      action='(asc desc)' ;;
+      action="(${domains[$flag]})" ;;
     --completed-by) action='(completion due)' ;;
-    --preset) action='(today overdue next7)' ;;
+    --preset) action="(${domains[$flag]})" ;;
     --priority)
       if [[ $route == 'inbox add' ]]; then action='(1 2 3 4)'
-      else action='(1 2 3 4 p1 p2 p3 p4)'; fi ;;
-    --duration-unit) action='(minute day)' ;;
-    --visibility) action='(restricted team public)' ;;
+      else action="(${domains[$flag]})"; fi ;;
+    --duration-unit) action="(${domains[$flag]})" ;;
+    --visibility) action="(${domains[$flag]})" ;;
     --type) if [[ $route == activity ]]; then action='(task comment project)'; fi ;;
-    --scope) action='(local global)' ;;
+    --scope) action="(${domains[$flag]})" ;;
     --credential-store) action='(native file)' ;;
     --path)
       # Uninstall can remove even an empty directory.
@@ -1506,7 +1555,7 @@ for flag in "${valued[@]}"; do
       if [[ $route == schema ]]; then
         action='(task_write_ack task_unchanged task_partial_edit task_batch task_expanded_view task_expanded_view_v2 task_write_result task_write_result_v2 task_write_record task_write_record_v2 skill_result skill_list review_report authorization auth_status profile_list profile_current profile_use profile_remove doctor ids_only task_item task_list task_item_ndjson task_item_v2 task_list_v2 error plan plan_preview planner_request)'
       fi ;;
-    --on-error) action='(fail continue)' ;;
+    --on-error) action="(${domains[$flag]})" ;;
   esac
   specs+=("$repeatable$flag=:${flag#--}:$action")
 done
