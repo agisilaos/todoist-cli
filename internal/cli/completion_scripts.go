@@ -623,8 +623,10 @@ if (( CURRENT > 1 && CURRENT < $#words )); then
       (( ++i ))
     fi
   done
-  # Never append '=' to a complete option with a separate value.
+  # Do not let menu completion replace a delimiter protecting operands.
   word=${(Q)words[CURRENT]}
+  if [[ $word == -- ]]; then return 1; fi
+  # Never append '=' to a complete option with a separate value.
   if (( start == CURRENT )) && [[ $word == -?* && $word != *=* ]]; then
     option_name=${word#-}
     option_name=${option_name#-}
@@ -756,20 +758,22 @@ done
 # Skip values belonging to global options and local write operations.
 local following=''
 local -a tail_args tail_flags tail_values before_flags
-local -i before_count=0
+local -i before_count=0 first_local=-1 second_boundary=-1
 local -i following_count=0
 local -i trailing_help=-1 trailing_boundary=0 literal_tail=0
 local -i trailing_globals=$globals
 for (( i=CURRENT+1; i<=$#words; ++i )); do
   word=${(Q)words[i]}
-  if (( trailing_boundary )) && [[ -z $children ]]; then
+  if (( trailing_boundary )) && { (( ! globals || second_boundary >= 0 )) || [[ -z $children ]]; }; then
     tail_args+=("$word")
     (( ++following_count ))
     if (( following_count == 1 )); then following=$word; fi
     continue
   fi
   if [[ $word == -- ]]; then
-    if (( ! trailing_boundary && i < $#words )); then
+    if (( trailing_boundary )); then
+      second_boundary=$following_count
+    elif (( i < $#words )); then
       literal_tail=i+1
       before_count=$following_count
       before_flags=("${tail_flags[@]}")
@@ -792,6 +796,7 @@ for (( i=CURRENT+1; i<=$#words; ++i )); do
   fi
   if [[ -n $flag ]]; then
     if [[ $flag != --* && $flag != -h ]]; then flag="-$flag"; fi
+    if (( first_local < 0 )); then first_local=$following_count; fi
     tail_flags+=("$flag")
     if [[ $word == *=* ]]; then tail_values+=("${word#*=}")
     elif (( ${value_names[(Ie)${flag#--}]} )); then tail_values+=("${(Q)words[i+1]}")
@@ -989,6 +994,14 @@ for candidate in "${candidates[@]}" ''; do
       (( --count ))
     done
     (( consumed=following_count-count ))
+    # Local options cannot precede a subcommand. Only the first
+    # delimiter can be consumed by the global parser.
+    if (( (first_local >= 0 && first_local < consumed) ||
+          (second_boundary >= 0 && second_boundary < consumed) ||
+          (! globals && literal_tail && before_count < consumed) )); then
+      choices=(${choices:#$candidate})
+      continue
+    fi
     candidate_flags=("${tail_flags[@]}")
     target=$tail_args[consumed+1]
     # A delimiter before the leaf ends global parsing. After the leaf

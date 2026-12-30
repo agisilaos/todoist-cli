@@ -15,7 +15,7 @@ import (
 // matches through compadd without executing any of the command lines.
 func zshReplies(t *testing.T, queries [][]string) [][]string {
 	t.Helper()
-	lines := runZshEditor(t, queries, false, false)
+	lines := runZshEditor(t, queries, false, false, 1)
 	got := make([][]string, len(lines))
 	for i, line := range lines {
 		got[i] = strings.Fields(line)
@@ -23,7 +23,7 @@ func zshReplies(t *testing.T, queries [][]string) [][]string {
 	return got
 }
 
-func runZshEditor(t *testing.T, queries [][]string, insert, foldCase bool) []string {
+func runZshEditor(t *testing.T, queries [][]string, insert, foldCase bool, presses int) []string {
 	t.Helper()
 	shell, err := exec.LookPath("zsh")
 	if err != nil {
@@ -65,7 +65,7 @@ probe() {
     else
       CURSOR=$#BUFFER
     fi
-    zle complete-word
+    repeat $PRESSES zle complete-word
     if [[ $INSERT == true ]]; then
       print -r -- "$BUFFER" >>results
     else
@@ -99,7 +99,7 @@ cat results
 	defer cancel()
 	cmd := exec.CommandContext(ctx, shell, "-f", "-c", harness)
 	cmd.Dir = dir
-	cmd.Env = []string{"FOLD_CASE=" + strconv.FormatBool(foldCase), "INSERT=" + strconv.FormatBool(insert), "HOME=" + dir, "TERM=dumb", "PATH=" + filepath.Dir(shell) + ":/usr/bin:/bin"}
+	cmd.Env = []string{"PRESSES=" + strconv.Itoa(presses), "FOLD_CASE=" + strconv.FormatBool(foldCase), "INSERT=" + strconv.FormatBool(insert), "HOME=" + dir, "TERM=dumb", "PATH=" + filepath.Dir(shell) + ":/usr/bin:/bin"}
 	buf, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("zsh: %v %s", err, buf)
@@ -113,9 +113,26 @@ cat results
 
 // Inspect the resulting line with the original compadd builtin. An
 // intermediate candidate alone does not guarantee Tab inserts it.
+func TestZshPreservesDelimiterOnRepeatedTab(t *testing.T) {
+	lines := []string{
+		"completion uninstall --| --path README.md",
+		"task delete --| --yes",
+		"--dry-run agent run --| --out README.md",
+	}
+	var queries [][]string
+	for _, line := range lines {
+		queries = append(queries, strings.Fields(line))
+	}
+	for i, got := range runZshEditor(t, queries, true, false, 2) {
+		if got != "todoist "+strings.ReplaceAll(lines[i], "|", "") {
+			t.Errorf("%q changed to %q", lines[i], got)
+		}
+	}
+}
+
 func TestZshCaseInsensitiveInsertion(t *testing.T) {
 	queries := [][]string{strings.Fields("task update id:123 --Desc| --priority 2"), strings.Fields("task update id:123 --Desc")}
-	got := runZshEditor(t, queries, true, true)
+	got := runZshEditor(t, queries, true, true, 1)
 	if got[0] != "todoist task update id:123 --Desc --priority 2" || strings.TrimSpace(got[1]) != "todoist task update id:123 --description" {
 		t.Fatalf("case-insensitive completion: %q", got)
 	}
@@ -357,6 +374,12 @@ func TestZshTabInsertion(t *testing.T) {
 		{"task -- li| --wide", "task -- list  --wide"},
 		{"agent schedule -- pr| --dry-run", "agent schedule -- print  --dry-run"},
 		{"--json --task-output-version 2 vi| -- https://app.todoist.com/app/task/123", "--json --task-output-version 2 view  -- https://app.todoist.com/app/task/123"},
+		{"ta| --priority 2 add foo", "ta --priority 2 add foo"},
+		{"ta| -- list -- --wide", "ta -- list -- --wide"},
+		{"ag| schedule --cron print", "ag schedule --cron print"},
+		{"ta| -- list -- --json", "ta -- list -- --json"},
+		{"ta| -- add -- --forever", "task  -- add -- --forever"},
+		{"ta| --json add foo", "task  --json add foo"},
 		{"task add --proje| Work", "task add --proje Work"},
 		{"agent plan --ou| README.md summarize tasks", "agent plan --ou README.md summarize tasks"},
 		{"agent run --ou| README.md summarize tasks", "agent run --ou README.md summarize tasks"},
@@ -433,7 +456,7 @@ func TestZshTabInsertion(t *testing.T) {
 	for _, tc := range cases {
 		queries = append(queries, strings.Split(tc.query, " "))
 	}
-	for i, line := range runZshEditor(t, queries, true, false) {
+	for i, line := range runZshEditor(t, queries, true, false, 1) {
 		if strings.TrimSpace(line) != "todoist "+cases[i].want {
 			t.Errorf("%q got %q want %q", cases[i].query, line, cases[i].want)
 		}
