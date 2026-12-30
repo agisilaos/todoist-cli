@@ -33,6 +33,9 @@ func runZshEditor(t *testing.T, queries [][]string, insert, foldCase bool, press
 	if err := os.Mkdir(filepath.Join(dir, "sampleDirectory"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(dir, ".agents/skills/todoist-cli"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink("../sampleFile", filepath.Join(dir, "sampleDirectory", "linked.json")); err != nil {
 		t.Fatal(err)
 	}
@@ -554,7 +557,7 @@ func TestZshTabInsertion(t *testing.T) {
 		{"skill update co| --scope bad", "skill update co --scope bad"},
 		{"skill update co| --backup=bad", "skill update co --backup=bad"},
 		{"task mov| 123 --parent https://app.todoist.com/app/task/Buy%20milk-456", "task move  123 --parent https://app.todoist.com/app/task/Buy%20milk-456"},
-		{"completion install zs| --force --path /tmp", "completion install zsh  --force --path /tmp"},
+		{"completion install zs| --force --path newfile", "completion install zsh  --force --path newfile"},
 		{"skill update co| --backup", "skill update codex  --backup"},
 		{"task ad| '' ''", "task ad '' ''"},
 		{"inbox ad| '' ' '", "inbox ad '' ' '"},
@@ -710,6 +713,14 @@ func TestZshTabInsertion(t *testing.T) {
 		{"--config last_plan.json ag| plan demo", "--config last_plan.json ag plan demo"},
 		{"--config agent_replay.json agent ap| --plan input.json --force", "--config agent_replay.json agent ap --plan input.json --force"},
 		{"agent run --config demo/config.json --policy demo/last_plan.json --for", "agent run --config demo/config.json --policy demo/last_plan.json --for"},
+		{"completion unin| zsh --path sampleFile", "completion unin zsh --path sampleFile"},
+		{"completion ins| bash --path sampleFile", "completion ins bash --path sampleFile"},
+		{"agent run --plan valid.json --out sampleFile --for", "agent run --plan valid.json --out sampleFile --for"},
+		{"completion uninstall zs| --path sampleDirectory", "completion uninstall zs --path sampleDirectory"},
+		{"--config config.json agent apply --plan last_plan.json --dry-run --force --on-error c", "--config config.json agent apply --plan last_plan.json --dry-run --force --on-error continue"},
+		{"--config config.json agent run --plan last_plan.json -n --force --on-error c", "--config config.json agent run --plan last_plan.json -n --force --on-error continue"},
+		{"ski| install codex --scope local --path $PWD/.agents/skills/todoist-cli", "skill  install codex --scope local --path $PWD/.agents/skills/todoist-cli"},
+		{"comp| uninstall zsh --path sampleFile", "comp uninstall zsh --path sampleFile"},
 		{"task sho| 123 --sort due --include-children=false", "task sho 123 --sort due --include-children=false"},
 		{"task sho| 123 --sort due --include-children", "task show  123 --sort due --include-children"},
 		{"task add --priority 2 --nat| -- Buy milk", "task add --priority 2 --natural  -- Buy milk"},

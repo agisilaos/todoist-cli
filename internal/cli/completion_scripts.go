@@ -664,6 +664,7 @@ local -A int64_bounds=(bin 10000000000000000000000000000000000000000000000000000
 word=${(Q)words[CURRENT]}
 if [[ $word == - || ( $word == -- && ( $words[CURRENT] != -- || $CURRENT -lt $#words ) ) ]]; then return 1; fi
 local -a read_paths write_paths supplied_paths
+local explicit_script=''
 local input_path config_file=${TODOIST_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/todoist/config.json}
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
@@ -745,6 +746,10 @@ for (( i=2; i<=$#words; ++i )); do
     esac
     case ${word%%=*} in
       --config) config_file=$destination ;;
+      --path|-path) explicit_script=$destination; write_paths+=("$destination"); plan_writes=1 ;;
+      --out|-out)
+        if [[ -e $destination || -L $destination ]]; then return 1; fi
+        write_paths+=("$destination"); plan_writes=1 ;;
       --plan|-plan|--policy|-policy) read_paths+=("$destination") ;;
       *) write_paths+=("$destination"); plan_writes=1 ;;
     esac
@@ -792,10 +797,17 @@ done
 # Uninstall without a shell can touch all default completion locations.
 # Check them before the command or shell has been fully typed.
 local first_word=${scanned_route%% *}
-if [[ -z $skill_destination &&
-      ( $first_word == completion || ( $editing_root == 1 &&
-        ( $first_word == install || $first_word == uninstall || $scanned_route == *' install' ||
-          $scanned_route == *' uninstall' || $scanned_route == *' install '* || $scanned_route == *' uninstall '* ) ) ) ]]; then
+local -i shell_operation=0 block_shell=0
+if [[ $first_word == completion || ( $editing_root == 1 &&
+      ( $first_word == install || $first_word == uninstall || $scanned_route == *' install' ||
+        $scanned_route == *' uninstall' || $scanned_route == *' install '* || $scanned_route == *' uninstall '* ) ) ]]; then
+  shell_operation=1
+fi
+if (( shell_operation )) && [[ -n $explicit_script && ( -e $explicit_script || -L $explicit_script ) ]]; then
+  # The editor cannot establish ownership of an arbitrary existing path.
+  if (( editing_root )); then block_shell=1; else return 1; fi
+fi
+if (( shell_operation )) && [[ -z $skill_destination ]]; then
   local data_home=${XDG_DATA_HOME:-$HOME/.local/share}
   write_paths+=("$HOME/.zfunc/_todoist" "$HOME/.config/fish/completions/todoist.fish"
                 "$data_home/bash-completion/completions/todoist" "$data_home/todoist/completions/todoist.ps1")
@@ -804,8 +816,15 @@ fi
 # Include implicit CLI state next to the resolved configuration. No
 # configuration or credentials need to be loaded during completion.
 local -i agent_state=0
-if [[ $first_word == agent || ( $editing_root == 1 && ( $scanned_route == *' plan'* || $scanned_route == *' apply'* || $scanned_route == *' run'* ) ) ]]; then
-  agent_state=1
+local operation=${scanned_route#* }
+operation=${operation%% *}
+if [[ $first_word == agent || $editing_root == 1 ]]; then
+  case $operation in
+    plan) agent_state=1 ;;
+    run|apply) if (( ! preview )); then agent_state=2; fi ;;
+    status|examples|schedule|planner) ;;
+    *) if [[ $first_word == agent && $preview == 0 ]]; then agent_state=2; fi ;;
+  esac
 fi
 if (( plan_writes || agent_state )); then
   # The completion environment does not inherit command-scoped assignments.
@@ -831,10 +850,12 @@ if (( plan_writes || agent_state )); then
   if (( agent_state )); then
     # Planning persists the last plan even without an export. Applying
     # actions can also write the replay journal.
-    write_paths+=("$state_dir/last_plan.json" "$state_dir/agent_replay.json")
+    write_paths+=("$state_dir/last_plan.json")
   else
-    read_paths+=("$state_dir/last_plan.json" "$state_dir/agent_replay.json")
+    read_paths+=("$state_dir/last_plan.json")
   fi
+  if (( agent_state == 2 )); then write_paths+=("$state_dir/agent_replay.json")
+  else read_paths+=("$state_dir/agent_replay.json"); fi
   for word in credentials.json .credential-transaction.json .credentials.lock .todoist-config.lock agent_policy.json; do
     read_paths+=("$state_dir/$word")
   done
@@ -1093,6 +1114,7 @@ if (( topic || help_flag )) && [[ -z $route ]]; then children+=' examples'; fi
 if [[ -n $children ]]; then
   local -a choices eligible
   choices=(${=children})
+  if (( block_shell )); then choices=(${choices:#completion}); fi
   if (( ! help_flag )); then
     # Intersect the generated inventory with the selected output mode.
     if (( ! ids_help && ${leading[(I)--ids-only]} )); then
