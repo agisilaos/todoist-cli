@@ -1121,6 +1121,9 @@ local inbox_priority='^[+]?(0[xXoO]_?)?(0_?)*[1-4]$'
 local binary_priority='^[+]?0[bB]_?(0_?)*1(_?[01]|_?0_?0)?$'
 local date_part='[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])'
 local clock_part='T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,9})?'
+# Completed queries use Go's time.Parse, which accepts longer fractions
+# and a comma separator. Task mutations enforce their own wire format.
+local completed_clock='T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.,][0-9]+)?'
 local zone_part='(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])'
 local pattern
 local weekly_time='^([+]?0*([0-9]|1[0-9]|2[0-3])|-0+):([+]?0*[0-5]?[0-9]|-0+)$'
@@ -1516,7 +1519,8 @@ for candidate in "${candidates[@]}" ''; do
             (( range_day=today_day-10#${match[1]} ))
             if [[ $match[2] == week* ]]; then (( range_day=today_day-10#${match[1]}*7 )); fi
           else
-            pattern="^${date_part}(${clock_part}${zone_part})?$"
+            if [[ $selection == ??????????T[0-9]:* ]]; then selection="${selection[1,11]}0${selection[12,-1]}"; fi
+            pattern="^${date_part}(${completed_clock}${zone_part})?$"
             if ! [[ $selection =~ $pattern ]] || ! TZ=UTC strftime -r -s stamp %Y-%m-%d "${selection[1,10]}" 2>/dev/null; then
               choices=(${choices:#$candidate})
               continue 2
