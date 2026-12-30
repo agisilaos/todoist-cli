@@ -746,7 +746,8 @@ if [[ ${(t)XDG_CONFIG_HOME} == *export* && -n $XDG_CONFIG_HOME ]]; then config_f
 if [[ ${(t)TODOIST_CONFIG} == *export* && -n $TODOIST_CONFIG ]]; then config_file=$TODOIST_CONFIG; fi
 # Option arity is unknown until after shell expansion. Check every
 # word independently, including apparent values that can supply flags.
-local scalar_word='^"\$([a-zA-Z_][a-zA-Z_0-9]*|\{[a-zA-Z_][a-zA-Z_0-9]*\})"$'
+local scalar_word='^"([^"$]|\$([a-zA-Z_][a-zA-Z_0-9]*|\{[a-zA-Z_][a-zA-Z_0-9]*\}))*"$'
+local read_action
 for (( i=2; i<=$#words; ++i )); do
   (( i != CURRENT )) || continue
   word=$words[i]
@@ -755,12 +756,17 @@ for (( i=2; i<=$#words; ++i )); do
   if [[ $word == '"'*'"' && ${word[2,-2]} != *'"'* && $word != *'$'* && $word != *$'\x60'* ]]; then continue; fi
   # A quoted parameter on an already typed read command can stay
   # opaque. Never look up its contents or use it to choose the route.
-  if (( i > 2 && CURRENT > 2 )) && [[ $word =~ $scalar_word ]]; then
+  if (( i > 2 && CURRENT > 2 )) && [[ $word != *$'\x60'* && $word != *'\'* && $word =~ $scalar_word ]]; then
     case $words[2] in
       today|upcoming|completed|activity|view) continue ;;
     esac
     if (( i > 3 && CURRENT > 3 )); then
-      case "$words[2] $words[3]" in
+      read_action=$words[3]
+      case $read_action in
+        ls) read_action=list ;;
+        show) if [[ $words[2] == task || $words[2] == project ]]; then read_action=view; fi ;;
+      esac
+      case "$words[2] $read_action" in
         'task list'|'task view'|'project list'|'project view'|'project collaborators'|'section list'|\
         'label list'|'comment list'|'filter list'|'filter show'|'workspace list'|'reminder list'|\
         'notification list'|'notification view') continue ;;
@@ -2281,6 +2287,12 @@ if [[ $route == view ]] && (( versioned && ! globals && position <= slot )); the
 # A positional selector already fills the corresponding option slot.
 # Keep the option in the parser so its values cannot become switches.
 local -a occupied
+# Hiding a previously supplied --forever must never turn a shared
+# prefix into an instruction to bypass batch confirmation.
+if (( ${selected_flags[(I)--forever]} || ${later_switches[(I)--forever]} )) &&
+   [[ $route == 'task complete' && ${PREFIX:l} == --f* && --forever == "${PREFIX:l}"* && --force == "${PREFIX:l}"* ]]; then
+  occupied+=(--force)
+fi
 case $route in
   'agent apply'|'agent run'|'agent schedule print')
     if (( has_confirm )); then occupied+=(--force -f); fi
