@@ -1115,6 +1115,7 @@ fi
 for (( i=2; i<CURRENT; ++i )); do
   words[i]=${(Q)words[i]}
 done
+local -i routed_boundary=0
 for (( i=2; ; ++i )); do
   if [[ -z $route ]]; then children='` + completionWordsRoot + `'
   else children=${subcommands[$route]}; fi
@@ -1125,6 +1126,7 @@ for (( i=2; ; ++i )); do
     word=${(Q)words[CURRENT+2]}
     child_names=(${=children})
     if (( ${child_names[(Ie)$word]} )); then
+      routed_boundary=1
       words[CURRENT,CURRENT+2]=("$word" "$words[CURRENT]" --)
       (( ++CURRENT ))
     fi
@@ -1181,6 +1183,24 @@ for (( i=2; ; ++i )); do
   route="${route:+$route }$word"
   (( ++slot ))
 done
+
+# The first delimiter belonged to the group. Its leaf still parses
+# flags up to a second delimiter. Include them in selector validation.
+if (( routed_boundary )) && [[ -z $children ]]; then
+  stop=$(( CURRENT+1 ))
+  while (( stop < $#words )); do
+    word=${(Q)words[stop+1]}
+    [[ $word != -- ]] || break
+    (( ++stop ))
+    option_name=${word#-}
+    option_name=${option_name#-}
+    if [[ $word == -?* ]] && (( stop < $#words && ${value_names[(Ie)$option_name]} )); then (( ++stop )); fi
+  done
+  if (( stop > CURRENT+1 )); then
+    words[CURRENT,stop]=("${(@Q)words[CURRENT+2,stop]}" "$words[CURRENT]")
+    CURRENT=$(( stop-1 ))
+  fi
+fi
 
 # Mid-line edits must respect modes to the right of the cursor too.
 # Skip values belonging to global options and local write operations.
