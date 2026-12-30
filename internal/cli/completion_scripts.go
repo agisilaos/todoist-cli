@@ -585,6 +585,8 @@ local -i separate_value=0 original_slot=$CURRENT before_command=0 has_export=0
 local -i command_words=0 preview=0 scanning_globals=1
 local destination output_mode='' verbosity=''
 local -a global_targets
+local decimal_integer='^[+-]?[0-9]+$'
+local option_number
 # Only a plain final -- requests the option menu. Protect a lone dash,
 # quoted delimiters and delimiters with literal arguments to their right.
 word=${(Q)words[CURRENT]}
@@ -596,6 +598,17 @@ for (( i=2; i<=$#words; ++i )); do
   if (( scanning_globals && i != CURRENT )); then
     flag=${word%%=*}
     case $flag in
+      --timeout|--task-output-version)
+        if [[ $word == *=* ]]; then option_number=${word#*=}
+        elif (( i+1 == CURRENT )); then option_number=''
+        else option_number=${(Q)words[i+1]}; fi
+        if [[ $word == *=* ]] || (( i+1 != CURRENT )); then
+          if [[ $flag == --timeout ]]; then
+            [[ $option_number =~ $decimal_integer ]] || return 1
+          else
+            [[ $option_number == 1 || $option_number == 2 ]] || return 1
+          fi
+        fi ;;
       -h|--help)
         case $word in
           -h|--help|*=true|*=True|*=TRUE|*=1|*=t|*=T) help_flag=1 ;;
@@ -649,6 +662,9 @@ if (( CURRENT > 1 && CURRENT < $#words )); then
     fi
   done
   word=${(Q)words[CURRENT]}
+  # A flag-shaped value is still a value even if another operand
+  # makes its selector unavailable for further completion.
+  if (( start < CURRENT )) && [[ $word == -* ]]; then return 1; fi
   # Never append '=' to a complete option with a separate value.
   if (( start == CURRENT )) && [[ $word == -?* && $word != *=* ]]; then
     option_name=${word#-}
@@ -1015,6 +1031,7 @@ for flag in --reminder-desktop --reminder-email --completed-sound-desktop --comp
   domains[$flag]=$domains[--reminder-push]
 done
 # Go integer flags accept signed decimal and base-prefixed spellings.
+local flag_integer='^[+-]?([1-9](_?[0-9])*|0(_?[0-7])*|0[oO](_?[0-7])+|0[xX](_?[[:xdigit:]])+|0[bB](_?[01])+)$'
 local inbox_priority='^[+]?(0[xXoO]_?)?(0_?)*[1-4]$'
 local binary_priority='^[+]?0[bB]_?(0_?)*1(_?[01]|_?0_?0)?$'
 local -a allowed
@@ -1203,6 +1220,10 @@ for candidate in "${candidates[@]}" ''; do
         choices=(${choices:#$candidate})
         continue 2
       fi
+      case $flag in
+        --limit|--offset|--order|--duration|--days|--truncate-width|--plan-version)
+          if ! [[ $selection =~ $flag_integer ]]; then choices=(${choices:#$candidate}); continue 2; fi ;;
+      esac
       if [[ $flag == --priority && $leaf == 'inbox add' ]]; then
         if ! [[ $selection =~ $inbox_priority || $selection =~ $binary_priority ]]; then
           choices=(${choices:#$candidate})
@@ -1467,18 +1488,20 @@ if (( literal_tail && position == slot )) && [[ -z $children ]]; then
 fi
 if [[ $route == view ]] && (( versioned && ! globals && position <= slot )); then switches=(); fi
 # A positional selector already fills the corresponding option slot.
+# Keep the option in the parser so its values cannot become switches.
+local -a occupied
 if (( position > slot )); then
   case $route in
-    upcoming) valued=(${valued:#--days}) ;;
-    'agent apply') valued=(${valued:#--plan}) ;;
-    'agent run') valued=(${valued:#--plan}); valued=(${valued:#--instruction}) ;;
-    add|'task add'|'inbox add') valued=(${valued:#--content}) ;;
-    'reminder list'|'reminder add') valued=(${valued:#--task}) ;;
-    'task complete'|'task move') valued=(${valued:#--id}); valued=(${valued:#--filter}) ;;
-    'notification read') valued=(${valued:#--id}); switches=(${switches:#--all}) ;;
+    upcoming) occupied+=(--days) ;;
+    'agent apply') occupied+=(--plan) ;;
+    'agent run') occupied+=(--plan); occupied+=(--instruction) ;;
+    add|'task add'|'inbox add') occupied+=(--content) ;;
+    'reminder list'|'reminder add') occupied+=(--task) ;;
+    'task complete'|'task move') occupied+=(--id); occupied+=(--filter) ;;
+    'notification read') occupied+=(--id); switches=(${switches:#--all}) ;;
     'task view'|'task update'|'task reschedule'|'task reopen'|'task delete'|'filter update'|'filter delete'|\
     'project move'|'project view'|'project browse'|'project collaborators'|'reminder update'|'reminder delete'|\
-    'notification view'|'notification accept'|'notification reject'|'notification unread') valued=(${valued:#--id}) ;;
+    'notification view'|'notification accept'|'notification reject'|'notification unread') occupied+=(--id) ;;
   esac
 fi
 if (( check_view )); then operand=$view_target; fi
@@ -1587,7 +1610,9 @@ for (( i=1; i<=$#specs; ++i )); do
   if (( $#exclude )); then specs[i]="($exclude[*])$specs[i]"; fi
   # Hide value options under every matcher while retaining their arity
   # and exclusions for options already present in the editor.
-  if (( separate_value )) && [[ $flag == -* && $specs[i] == *=* ]]; then specs[i]="!$specs[i]"; fi
+  if (( ${occupied[(Ie)$flag]} )) || { (( separate_value )) && [[ $flag == -* && $specs[i] == *=* ]]; }; then
+    specs[i]="!$specs[i]"
+  fi
 done
 _arguments -S "${(@)specs:#}" '*:argument:()'
 `
