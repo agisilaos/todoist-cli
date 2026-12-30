@@ -60,7 +60,11 @@ probe() {
   local query
   while IFS= read -r query; do
     found=()
-    BUFFER="todoist $query"
+    if [[ $query == *" todoist "* && $query == *"CONFIG"*"="* ]]; then
+      BUFFER=$query
+    else
+      BUFFER="todoist $query"
+    fi
     if [[ $BUFFER == *'|'* ]]; then
       local before_cursor=${BUFFER%%|*}
       BUFFER="$before_cursor${BUFFER#*|}"
@@ -686,6 +690,8 @@ func TestZshTabInsertion(t *testing.T) {
 		{`--config config.json completion unin| zsh --path .credential-transaction.json`, `--config config.json completion unin zsh --path .credential-transaction.json`},
 		{`--config config.json completion ins| zsh --path .credentials.lock`, `--config config.json completion ins zsh --path .credentials.lock`},
 		{`agent run --config config.json --out .credential-transaction.json --for`, `agent run --config config.json --out .credential-transaction.json --for`},
+		{`completion unin| zsh --path "${TODOIST_CONFIG:?Use the original config}"`, `completion unin zsh --path "${TODOIST_CONFIG:?Use the original config}"`},
+		{`completion ins| bash --path "$custom_path"`, `completion ins bash --path "$custom_path"`},
 		{"task sho| 123 --sort due --include-children=false", "task sho 123 --sort due --include-children=false"},
 		{"task sho| 123 --sort due --include-children", "task show  123 --sort due --include-children"},
 		{"task add --priority 2 --nat| -- Buy milk", "task add --priority 2 --natural  -- Buy milk"},
@@ -795,6 +801,19 @@ func TestZshTabInsertion(t *testing.T) {
 	for i, line := range runZshEditor(t, queries, true, false, 1) {
 		if strings.TrimSpace(line) != "todoist "+cases[i].want {
 			t.Errorf("%q got %q want %q", cases[i].query, line, cases[i].want)
+		}
+	}
+}
+
+func TestZshInlineConfigWrites(t *testing.T) {
+	queries := [][]string{
+		{"TODOIST_CONFIG=demo/config.json todoist completion unin| zsh --path demo/credentials.json"},
+		{"todoist help && TODOIST_CONFIG=demo/config.json todoist completion unin| zsh --path demo/credentials.json"},
+		{"XDG_CONFIG_HOME=demo todoist completion ins| zsh --path demo/todoist/config.json"},
+	}
+	for i, line := range runZshEditor(t, queries, true, false, 1) {
+		if want := strings.ReplaceAll(queries[i][0], "|", ""); line != want {
+			t.Errorf("got %q want %q", line, want)
 		}
 	}
 }

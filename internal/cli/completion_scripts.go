@@ -789,6 +789,13 @@ done
 # Include implicit CLI state next to the resolved configuration. No
 # configuration or credentials need to be loaded during completion.
 if (( plan_writes )); then
+  # The completion environment does not inherit command-scoped assignments.
+  # Decline ambiguous writes instead of evaluating expressions in the buffer.
+  local invocation_prefix=${LBUFFER%todoist *}
+  if [[ $invocation_prefix == *TODOIST_CONFIG=* || $invocation_prefix == *XDG_CONFIG_HOME=* || $invocation_prefix == *HOME=* ]]; then return 1; fi
+  for input_path in "${read_paths[@]}" "${write_paths[@]}" "$config_file"; do
+    if [[ $input_path == *'$'* || $input_path == *$'\x60'* ]]; then return 1; fi
+  done
   read_paths+=("$PWD/.todoist.json" "$config_file")
   local state_dir=${config_file:h:A}
   for word in credentials.json .credential-transaction.json .credentials.lock .todoist-config.lock agent_policy.json agent_replay.json last_plan.json; do
