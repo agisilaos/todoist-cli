@@ -116,6 +116,8 @@ cat results
 func TestZshPreservesDelimiterOnRepeatedTab(t *testing.T) {
 	lines := []string{
 		"completion uninstall --| --path README.md",
+		"completion uninstall -| README.md",
+		"task update id:123 -| --dry-run",
 		"task delete --| --yes",
 		"--dry-run agent run --| --out README.md",
 	}
@@ -398,6 +400,10 @@ func TestZshTabInsertion(t *testing.T) {
 		{"--ndjson task li| -n --task-output-version 1", "--ndjson task li -n --task-output-version 1"},
 		{"--plain --task-output-version 1 task li| --help", "--plain --task-output-version 1 task list  --help"},
 		{"--ndjson task li| --task-output-version 2", "--ndjson task list  --task-output-version 2"},
+		{"--json --task-output-version 2 aut| help login", "--json --task-output-version 2 auth  help login"},
+		{"--json --task-output-version 2 aut| --quiet help login", "--json --task-output-version 2 auth  --quiet help login"},
+		{"--json --task-output-version 2 aut| --oauth help login", "--json --task-output-version 2 aut --oauth help login"},
+		{"--ids-only aut| help login", "--ids-only aut help login"},
 		{"task add --proje| Work", "task add --proje Work"},
 		{"agent plan --ou| README.md summarize tasks", "agent plan --ou README.md summarize tasks"},
 		{"agent run --ou| README.md summarize tasks", "agent run --ou README.md summarize tasks"},

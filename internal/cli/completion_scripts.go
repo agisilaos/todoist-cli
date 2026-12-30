@@ -641,7 +641,7 @@ if (( CURRENT > 1 && CURRENT < $#words )); then
   done
   # Do not let menu completion replace a delimiter protecting operands.
   word=${(Q)words[CURRENT]}
-  if [[ $word == -- ]]; then return 1; fi
+  if [[ $word == - || $word == -- ]]; then return 1; fi
   # Never append '=' to a complete option with a separate value.
   if (( start == CURRENT )) && [[ $word == -?* && $word != *=* ]]; then
     option_name=${word#-}
@@ -842,6 +842,9 @@ for (( i=CURRENT+1; i<=$#words; ++i )); do
   esac
 done
 if (( trailing_help >= 0 )); then help_flag=$trailing_help; fi
+# The dispatcher recognizes help in the second positional slot before
+# validating task output. A preceding local flag occupies that slot.
+if [[ -z $route && $following == help ]] && (( slot == 1 && first_local != 0 )); then topic=1; fi
 local -i dry_run=${leading[(I)--dry-run]} local_write=0
 case $route in
   planner|'agent planner'|'agent plan'|'profile use'|'profile remove'|'auth login'|'auth logout'|'auth migrate'|'auth repair') local_write=1 ;;
