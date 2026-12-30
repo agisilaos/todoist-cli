@@ -1357,6 +1357,7 @@ for candidate in "${candidates[@]}" ''; do
       if [[ $flag == --content ]]; then task_text=$selection; fi
       if [[ $selection != *[^[:space:]]* ]]; then
         case "$leaf:$flag" in
+          'skill install:--path'|'skill update:--path'|'skill uninstall:--path'|\
           'completion install:--path'|'completion uninstall:--path') choices=(${choices:#$candidate}); continue 2 ;;
           'task add:--label'|'task update:--label')
             if [[ -n $selection ]]; then choices=(${choices:#$candidate}); continue 2; fi ;;
@@ -1412,7 +1413,8 @@ for candidate in "${candidates[@]}" ''; do
           fi
         fi
         if [[ -z $normalized || ( $normalized == *[[:space:][:cntrl:]]* &&
-              ( $flag == --parent || $leaf == 'task view' || $leaf == 'task update' || $leaf == 'task reschedule' ) ) ]]; then
+              ( $flag == --parent || $leaf == 'task view' || $leaf == 'task update' ||
+                $leaf == 'task complete' || $leaf == 'task move' || $leaf == 'task reschedule' ) ) ]]; then
           choices=(${choices:#$candidate})
           continue 2
         fi
