@@ -60,7 +60,7 @@ probe() {
   local query
   while IFS= read -r query; do
     found=()
-    if [[ $query == *" todoist "* && $query == *"CONFIG"*"="* ]]; then
+    if [[ $query == TODOIST_CONFIG=* || $query == XDG_CONFIG_HOME=* || $query == *"&& todoist "* || $query == "todoist help && "* ]]; then
       BUFFER=$query
     else
       BUFFER="todoist $query"
@@ -706,6 +706,10 @@ func TestZshTabInsertion(t *testing.T) {
 		{`completion unin| zsh --path "$TODOIST_CONFIG" --config ~/.zfunc/_todoist`, `completion unin zsh --path "$TODOIST_CONFIG" --config ~/.zfunc/_todoist`},
 		{`completion ins| bash --path "$XDG_DATA_HOME/file"`, `completion ins bash --path "$XDG_DATA_HOME/file"`},
 		{`completion unin| fish --path "${XDG_CONFIG_HOME}/file"`, `completion unin fish --path "${XDG_CONFIG_HOME}/file"`},
+		{"--config last_plan.json agent pla| demo", "--config last_plan.json agent pla demo"},
+		{"--config last_plan.json ag| plan demo", "--config last_plan.json ag plan demo"},
+		{"--config agent_replay.json agent ap| --plan input.json --force", "--config agent_replay.json agent ap --plan input.json --force"},
+		{"agent run --config demo/config.json --policy demo/last_plan.json --for", "agent run --config demo/config.json --policy demo/last_plan.json --for"},
 		{"task sho| 123 --sort due --include-children=false", "task sho 123 --sort due --include-children=false"},
 		{"task sho| 123 --sort due --include-children", "task show  123 --sort due --include-children"},
 		{"task add --priority 2 --nat| -- Buy milk", "task add --priority 2 --natural  -- Buy milk"},
@@ -821,6 +825,7 @@ func TestZshTabInsertion(t *testing.T) {
 
 func TestZshInlineConfigWrites(t *testing.T) {
 	queries := [][]string{
+		{"cd ~/.config/todoist && todoist completion unin| zsh --path config.json"},
 		{"TODOIST_CONFIG=demo/config.json todoist completion unin| zsh --path demo/credentials.json"},
 		{"todoist help && TODOIST_CONFIG=demo/config.json todoist completion unin| zsh --path demo/credentials.json"},
 		{"XDG_CONFIG_HOME=demo todoist completion ins| zsh --path demo/todoist/config.json"},

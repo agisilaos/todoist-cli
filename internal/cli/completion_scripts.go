@@ -803,10 +803,18 @@ if [[ -z $skill_destination &&
 fi
 # Include implicit CLI state next to the resolved configuration. No
 # configuration or credentials need to be loaded during completion.
-if (( plan_writes )); then
+local -i agent_state=0
+if [[ $first_word == agent || ( $editing_root == 1 && ( $scanned_route == *' plan'* || $scanned_route == *' apply'* || $scanned_route == *' run'* ) ) ]]; then
+  agent_state=1
+fi
+if (( plan_writes || agent_state )); then
   # The completion environment does not inherit command-scoped assignments.
   # Decline ambiguous writes instead of evaluating expressions in the buffer.
   local invocation_prefix=${LBUFFER%todoist *}
+  # A previous command may have changed directories or the environment.
+  case $invocation_prefix in
+    *'&'*|*';'*|*'|'*|*$'\n'*) return 1 ;;
+  esac
   if [[ $invocation_prefix == *TODOIST_CONFIG=* || $invocation_prefix == *XDG_CONFIG_HOME=* || $invocation_prefix == *HOME=* ]]; then return 1; fi
   for input_path in "${supplied_paths[@]}"; do
     case $input_path in
@@ -820,7 +828,14 @@ if (( plan_writes )); then
   done
   read_paths+=("$PWD/.todoist.json" "$config_file")
   local state_dir=${config_file:h:A}
-  for word in credentials.json .credential-transaction.json .credentials.lock .todoist-config.lock agent_policy.json agent_replay.json last_plan.json; do
+  if (( agent_state )); then
+    # Planning persists the last plan even without an export. Applying
+    # actions can also write the replay journal.
+    write_paths+=("$state_dir/last_plan.json" "$state_dir/agent_replay.json")
+  else
+    read_paths+=("$state_dir/last_plan.json" "$state_dir/agent_replay.json")
+  fi
+  for word in credentials.json .credential-transaction.json .credentials.lock .todoist-config.lock agent_policy.json; do
     read_paths+=("$state_dir/$word")
   done
 fi
