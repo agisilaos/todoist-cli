@@ -1369,6 +1369,8 @@ for candidate in "${candidates[@]}" ''; do
       if [[ $flag == --content ]]; then task_text=$selection; fi
       if [[ $selection != *[^[:space:]]* ]]; then
         case "$leaf:$flag" in
+          'comment add:--content'|'comment update:--content'|'filter add:--name'|'filter add:--query'|\
+          'project add:--name'|'label add:--name'|'section add:--name'|'section add:--project'|'section update:--name'|\
           'skill install:--path'|'skill update:--path'|'skill uninstall:--path'|\
           'completion install:--path'|'completion uninstall:--path') choices=(${choices:#$candidate}); continue 2 ;;
           'task add:--label'|'task update:--label')
@@ -1427,7 +1429,8 @@ for candidate in "${candidates[@]}" ''; do
           fi
         fi
       fi
-      if [[ $leaf == 'reminder '* && ( $flag == --before || $flag == --at || $flag == --id ) ]]; then
+      if [[ ( $leaf == 'reminder '* && ( $flag == --before || $flag == --at || $flag == --id ) ) ||
+            ( $leaf == 'notification '* && $flag == --id ) ]]; then
         normalized=${selection#"${selection%%[![:space:]]*}"}
         normalized=${normalized%"${normalized##*[![:space:]]}"}
         if [[ $flag == --id && ${normalized:l} == id: ]]; then choices=(${choices:#$candidate}); continue 2; fi
@@ -1662,7 +1665,7 @@ for candidate in "${candidates[@]}" ''; do
       'completion '*) choices=(${choices:#$candidate}); continue ;;
       'project '*|'profile '*|'notification '*|'reminder update'|'reminder delete')
         if (( count > 1 )); then choices=(${choices:#$candidate}); continue; fi
-        if [[ $leaf == 'reminder '* ]]; then
+        if [[ $leaf == 'reminder '* || $leaf == 'notification '* ]]; then
           normalized=${target#"${target%%[![:space:]]*}"}
           normalized=${normalized%"${normalized##*[![:space:]]}"}
           if [[ -z $normalized || ${normalized:l} == id: ]]; then choices=(${choices:#$candidate}); continue; fi
