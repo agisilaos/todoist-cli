@@ -2629,7 +2629,12 @@ const fishCompletion = `# todoist completion
 function __todoist_needs_command
     set -l words (commandline -opc)
     set -e words[1]
-    set -l first 1
+    set -l position 0
+    set -l target 0
+    if test "$argv[1]" = --target
+        set target 1
+        set -e argv[1]
+    end
     while set -q words[1]
         set -l word "$words[1]"
         set -e words[1]
@@ -2650,16 +2655,35 @@ function __todoist_needs_command
                 continue
             case --no-color --no-input -n --dry-run -f --force --fuzzy --no-fuzzy
                 continue
+            case --path --scope
+                test $target = 1; and not set -q argv[1]; and set -q words[1]; or return 1
+                set -e words[1]
+                continue
+            case '--path=*' '--scope=*' --backup --keep-modified
+                test $target = 1; and not set -q argv[1]; or return 1
+                continue
             case '-*'
                 return 1
         end
-        if test $first = 1; and test "$word" = help
-            set first 0
+        # The CLI consumes help only in the first or second position.
+        if test "$word" = help; and test $position -lt 2; and test $target = 0
+            set position 2
             continue
         end
-        set first 0
-        set -q argv[1]; and test "$word" = "$argv[1]"; or return 1
-        set -e argv[1]
+        set -q argv[1]; or return 1
+        if test $target = 1; and test $position = 1
+            # A shell or skill target follows exactly one of these actions.
+            contains -- "$word" $argv; or return 1
+            set argv
+        else
+            test "$word" = "$argv[1]"; or return 1
+            set -e argv[1]
+        end
+        if test $position = 0
+            set position 1
+        else
+            set position 2
+        end
     end
     not set -q argv[1]
 end
@@ -2898,7 +2922,7 @@ complete -c todoist -n '__todoist_at agent' -l on-error -x -a 'fail continue'
 
 # skill
 complete -c todoist -f -n '__todoist_needs_command skill' -a '` + completionWordsSkill + `'
-complete -c todoist -f -n '__todoist_at skill install list update uninstall' -a '` + completionSkillTargets + `'
+complete -c todoist -f -n '__todoist_needs_command --target skill install list update uninstall' -a '` + completionSkillTargets + `'
 complete -c todoist -n '__todoist_at skill' -l scope -x -a 'local global'
 complete -c todoist -n '__todoist_at skill' -l path -r -a '(__fish_complete_directories)'
 complete -c todoist -n '__todoist_at skill update' -l backup
@@ -2916,6 +2940,5 @@ complete -c todoist -n '__todoist_at planner; or __todoist_at agent planner' -l 
 
 # completion helper
 complete -c todoist -f -n '__todoist_needs_command completion' -a '` + completionWordsCompletion + `'
-complete -c todoist -f -n '__todoist_at completion install uninstall' -a 'bash zsh fish powershell pwsh'
-complete -c todoist -n '__todoist_at completion install uninstall' -l path -r -F
+complete -c todoist -f -n '__todoist_needs_command --target completion install uninstall' -a 'bash zsh fish powershell pwsh'
 `

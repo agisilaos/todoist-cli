@@ -50,6 +50,8 @@ func checkFishCommandDiscovery(check func(string, ...string)) {
 		if cmd.group {
 			check(cmd.path+" ", commandNames(cmd.path)...)
 			check("help "+cmd.path+" ", commandNames(cmd.path)...)
+			group, rest, _ := strings.Cut(cmd.path, " ")
+			check(strings.TrimSpace(group+" help "+rest)+" ", commandNames(cmd.path)...)
 		}
 	}
 	for _, option := range []string{"--profile task", "--config skill", "--timeout 5", "--base-url https://example.test", "--task-output-version 2", "--progress-jsonl auth"} {
@@ -70,12 +72,21 @@ func checkFishCommandDiscovery(check func(string, ...string)) {
 	check("task add --content completion ", "todoist.fish", "unrelated.txt")
 	check("task list --filter skill --project install ", "todoist.fish", "unrelated.txt")
 	check("skill install ", strings.Fields(completionSkillTargets)...)
+	check("skill update --backup --scope local ", strings.Fields(completionSkillTargets)...)
+	check("skill install --progress-jsonl unr", "unrelated.txt")
+	check("skill install codex ", "todoist.fish", "unrelated.txt")
+	check("task help c", "complete")
 	shells := slices.DeleteFunc(commandNames("completion"), func(s string) bool {
 		return s == "install" || s == "uninstall"
 	})
 	for _, action := range []string{"install", "uninstall"} {
 		check("completion "+action+" ", shells...)
 		check("completion "+action+" --path unr", "unrelated.txt")
+		check("completion "+action+" --progress-jsonl unr", "unrelated.txt")
+		check("completion "+action+" --path destination ", shells...)
+		check("completion "+action+" fish ", "todoist.fish", "unrelated.txt")
+		// Completing before a shell name must never turn it into a file path.
+		check("completion " + action + " --pat")
 	}
 }
 
