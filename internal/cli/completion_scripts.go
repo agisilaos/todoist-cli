@@ -1721,6 +1721,7 @@ for candidate in "${candidates[@]}" ''; do
       fi
       if [[ $leaf == add ]]; then
 ` + zshQuickAddInputs + `      fi
+      if [[ $flag == --cmd && -z $selection ]]; then choices=("${(@)choices:#$candidate}"); continue 2; fi
       if [[ $flag == --content ]]; then task_text=$selection; fi
       if [[ $selection != *[^[:space:]]* ]]; then
         case "$leaf:$flag" in
@@ -2057,6 +2058,7 @@ if (( ! local_help )) && [[ -z $children ]]; then switches=(); valued=(); fi
 task_text=''
 block_natural=0 block_reference=0 use_natural=0 has_reference=0
 block_strict=0 need_strict=0
+local -i empty_cmd=0
 local -a required switch_names operand_flags selected_flags
 local -i invalid_selector=0
 local joined_operand=''
@@ -2133,6 +2135,9 @@ for (( i=2; i<CURRENT; ++i )); do
     selected_flags+=("$flag")
     if [[ $word == *=* ]]; then selection=${word#*=}; else selection=$words[i+1]; fi
 ` + zshPlanSource + `    if (( invalid_source )); then invalid_selector=1; fi
+    if [[ $flag == --cmd ]]; then
+      if [[ -z $selection ]]; then empty_cmd=1; else empty_cmd=0; fi
+    fi
     case "$route:$flag" in
       'task move:--parent'|'task '*:--id|'project '*:--id|'filter '*:--id|'label '*:--id|'reminder '*:--task)
         todoist_references+=("$flag" "$selection") ;;
@@ -2294,7 +2299,10 @@ if (( ${selected_flags[(I)--forever]} || ${later_switches[(I)--forever]} )) &&
   occupied+=(--force)
 fi
 case $route in
+  planner|'agent planner')
+    if (( empty_cmd || position > slot )); then occupied+=(--set); fi ;;
   'agent apply'|'agent run'|'agent schedule print')
+    if [[ $route == 'agent schedule print' ]] && (( position > slot )); then occupied+=(--confirm --force -f); fi
     if (( has_confirm )); then occupied+=(--force -f); fi
     if (( has_force || ${selected_flags[(I)--force]} )); then occupied+=(--confirm); fi ;;
   'project move'|'reminder delete'|'notification read')
