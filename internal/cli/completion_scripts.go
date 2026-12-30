@@ -776,7 +776,9 @@ for (( i=2; i<=$#words; ++i )); do
           '$XDG_CONFIG_HOME/'*|'${XDG_CONFIG_HOME}/'*) [[ -n $XDG_CONFIG_HOME ]] || return 1; destination="$XDG_CONFIG_HOME/${destination#*/}" ;;
           '$PWD/'*|'${PWD}/'*) destination="$PWD/${destination#*/}" ;;
           '$HOME/'*|'${HOME}/'*) destination="$HOME/${destination#*/}" ;;
+          *) blocked_write=1 ;;
         esac ;;
+      *'$'*) blocked_write=1 ;;
     esac
     case ${word%%=*} in
       --config) config_file=$destination ;;
@@ -1133,7 +1135,7 @@ local -a operands shells=(bash zsh fish powershell pwsh)
 local operand_name=target
 if (( topic || help_flag )) && [[ -z $route ]]; then children+=' examples'; fi
 # A genuine help request exits before the command touches any files.
-if (( help_flag )) || { [[ ${PREFIX:l} == --he* && --help == "${PREFIX:l}"* ]] && (( ! ${later_switches[(I)--help]} )); }; then
+if (( help_flag || topic )) || { [[ ${PREFIX:l} == --he* && --help == "${PREFIX:l}"* ]] && (( ! ${later_switches[(I)--help]} )); }; then
   blocked_write=0 block_shell=0
 fi
 if (( blocked_write )) && [[ $route != agent && $route != completion ]]; then return 1; fi
