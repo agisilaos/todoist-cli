@@ -685,7 +685,11 @@ local -A subcommands=(
 )
 local -a read_paths write_paths supplied_paths
 local explicit_script=''
-local input_path config_file=${TODOIST_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/todoist/config.json}
+# Only exported variables reach the CLI. Explicit shell arguments can
+# still refer to local variables, so expand those separately below.
+local input_path config_file="$HOME/.config/todoist/config.json"
+if [[ ${(t)XDG_CONFIG_HOME} == *export* && -n $XDG_CONFIG_HOME ]]; then config_file="$XDG_CONFIG_HOME/todoist/config.json"; fi
+if [[ ${(t)TODOIST_CONFIG} == *export* && -n $TODOIST_CONFIG ]]; then config_file=$TODOIST_CONFIG; fi
 for (( i=2; i<=$#words; ++i )); do
   word=${(Q)words[i]}
   if (( i == CURRENT && scanning_globals )) && [[ ${word:l} == --dr* && --dry-run == "${word:l}"* ]]; then
@@ -837,7 +841,8 @@ if (( shell_operation )) && [[ -n $explicit_script && ( -e $explicit_script || -
   if (( editing_root )); then block_shell=1; else blocked_write=1; fi
 fi
 if (( shell_operation )) && [[ -z $skill_destination ]]; then
-  local data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+  local data_home="$HOME/.local/share"
+  if [[ ${(t)XDG_DATA_HOME} == *export* && -n $XDG_DATA_HOME ]]; then data_home=$XDG_DATA_HOME; fi
   write_paths+=("$HOME/.zfunc/_todoist" "$HOME/.config/fish/completions/todoist.fish"
                 "$data_home/bash-completion/completions/todoist" "$data_home/todoist/completions/todoist.ps1")
   plan_writes=1
@@ -901,7 +906,8 @@ fi
 # Each write must be distinct from all inputs and earlier writes.
 for destination in "${write_paths[@]}"; do
   for input_path in "${read_paths[@]}"; do
-    if [[ ${input_path:a} == "${destination:a}" || $input_path -ef $destination ]]; then blocked_write=1; fi
+    if [[ ${input_path:a} == "${destination:a}" || $input_path -ef $destination ||
+          ( ${input_path:t} == "${destination:t}" && ${input_path:h} -ef ${destination:h} ) ]]; then blocked_write=1; fi
     # Two future outputs cannot be compared by inode. Decline ambiguous
     # spellings on macOS, where case-insensitive volumes are common.
     if [[ $OSTYPE == darwin* && ! -e $input_path && ! -e $destination &&
@@ -1108,9 +1114,13 @@ local -i dry_run=${leading[(I)--dry-run]} local_write=0
 case $route in
   planner|'agent planner'|'agent plan'|'profile use'|'profile remove'|'auth login'|'auth logout'|'auth migrate'|'auth repair') local_write=1 ;;
 esac
+# A genuine help request exits before the command touches any files.
+local -i editing_help=0
+if [[ ${PREFIX:l} == --he* && --help == "${PREFIX:l}"* ]] && (( ! ${later_switches[(I)--help]} )); then editing_help=1; fi
+if (( help_flag || topic || editing_help )); then blocked_write=0 block_shell=0; fi
 # Local writes and agent plan exports can happen before a preview.
 # Do not complete even global options that change the target or confirm it.
-if (( (preview || dry_run) && ! help_flag && ! topic )); then
+if (( (preview || dry_run) && ! help_flag && ! topic && ! editing_help )); then
   if (( local_write )); then return 1; fi
   case $route in
     'agent run') if (( has_export )); then return 1; fi ;;
@@ -1134,10 +1144,6 @@ fi
 local -a operands shells=(bash zsh fish powershell pwsh)
 local operand_name=target
 if (( topic || help_flag )) && [[ -z $route ]]; then children+=' examples'; fi
-# A genuine help request exits before the command touches any files.
-if (( help_flag || topic )) || { [[ ${PREFIX:l} == --he* && --help == "${PREFIX:l}"* ]] && (( ! ${later_switches[(I)--help]} )); }; then
-  blocked_write=0 block_shell=0
-fi
 if (( blocked_write )) && [[ $route != agent && $route != completion ]]; then return 1; fi
 if [[ -n $children ]]; then
   local -a choices eligible
@@ -2075,7 +2081,7 @@ done
 # Local writes have no preview. A manually entered command must not
 # invite settings or credential changes under a leading or trailing dry run.
 if (( before_command )); then switches=(); valued=(); fi
-if (( dry_run && ! help_flag && ! topic )); then
+if (( dry_run && ! help_flag && ! topic && ! editing_help )); then
   if (( local_write || $#operands )) || [[ $route == 'agent run' && $has_export == 1 ]]; then return 1; fi
 fi
 if (( $#operands && blocked_operand && ! help_flag && ! topic )); then

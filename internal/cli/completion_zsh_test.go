@@ -36,6 +36,9 @@ func runZshEditor(t *testing.T, queries [][]string, insert, foldCase bool, press
 	if err := os.MkdirAll(filepath.Join(dir, ".agents/skills/todoist-cli"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Symlink("sampleDirectory", filepath.Join(dir, "dirAlias")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink("../sampleFile", filepath.Join(dir, "sampleDirectory", "linked.json")); err != nil {
 		t.Fatal(err)
 	}
@@ -50,6 +53,7 @@ autoload -Uz compinit
 compinit -D -u
 compdef _todoist todoist
 unsetopt AUTO_LIST
+if [[ $LOCAL_XDG == true ]]; then XDG_CONFIG_HOME=$PWD/custom; fi
 if [[ $FOLD_CASE == true ]]; then zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'; fi
 compadd() {
   local -a matches
@@ -746,6 +750,10 @@ func TestZshTabInsertion(t *testing.T) {
 		{`completion ins| bash --path=''$HOME/README.md`, `completion ins bash --path=''$HOME/README.md`},
 		{`agent help pla| demo --out README.md`, `agent help plan demo --out README.md`},
 		{"completion help unin| zsh --path README.md", "completion help uninstall  zsh --path README.md"},
+		{"agent run --plan input.json --out sampleDirectory/result.json --progress-jsonl dirAlias/result.json --for", "agent run --plan input.json --out sampleDirectory/result.json --progress-jsonl dirAlias/result.json --for"},
+		{"--dry-run completion install zsh --he", "--dry-run completion install zsh --help"},
+		{"--dry-run auth logout --he", "--dry-run auth logout --help"},
+		{"--dry-run auth logout --he| --help=false", "--dry-run auth logout --he --help=false"},
 		{"task sho| 123 --sort due --include-children=false", "task sho 123 --sort due --include-children=false"},
 		{"task sho| 123 --sort due --include-children", "task show  123 --sort due --include-children"},
 		{"task add --priority 2 --nat| -- Buy milk", "task add --priority 2 --natural  -- Buy milk"},
@@ -856,6 +864,14 @@ func TestZshTabInsertion(t *testing.T) {
 		if strings.TrimSpace(line) != "todoist "+cases[i].want {
 			t.Errorf("%q got %q want %q", cases[i].query, line, cases[i].want)
 		}
+	}
+}
+
+func TestZshUnexportedConfigHome(t *testing.T) {
+	query := "agent run --plan input.json --progress-jsonl .config/todoist/config.json --for"
+	got := runZshEditor(t, [][]string{{query}}, true, false, 1, "LOCAL_XDG=true")
+	if got[0] != "todoist "+query {
+		t.Errorf("unexported XDG setting hid default config: %q", got)
 	}
 }
 
