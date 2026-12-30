@@ -147,7 +147,10 @@ func checkValueDomains(t *testing.T, replies func(*testing.T, [][]string) [][]st
 			}
 		}
 	}
-	const sorted = "completed,upcoming,task list,today,inbox,filter show,task view"
+	sorted := "completed,upcoming,task list,today,inbox,filter show,task view"
+	if !splitEquals {
+		sorted += " --include-children"
+	}
 	check(sorted, "--sort", "due deadline priority added updated completed content order none")
 	check(sorted, "--sort-order", "asc desc")
 	check("completed,task list", "--completed-by", "completion due")

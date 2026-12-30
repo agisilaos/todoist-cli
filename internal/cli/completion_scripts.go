@@ -690,7 +690,7 @@ for (( i=2; i<=$#words; ++i )); do
     *) (( ++command_words )) ;;
   esac
 done
-if (( CURRENT > 1 && CURRENT < $#words )); then
+if (( CURRENT > 1 )); then
   local -i start=$CURRENT stop=$CURRENT
   for (( i=2; i<CURRENT; ++i )); do
     word=${(Q)words[i]}
@@ -709,7 +709,7 @@ if (( CURRENT > 1 && CURRENT < $#words )); then
   # makes its selector unavailable for further completion.
   if (( start < CURRENT )) && [[ $word == -* ]]; then return 1; fi
   # Never append '=' to a complete option with a separate value.
-  if (( start == CURRENT )) && [[ $word == -?* && $word != *=* ]]; then
+  if (( CURRENT < $#words && start == CURRENT )) && [[ $word == -?* && $word != *=* ]]; then
     option_name=${word#-}
     option_name=${option_name#-}
     if (( ${value_names[(Ie)$option_name]} )); then return 1; fi
@@ -718,7 +718,7 @@ if (( CURRENT > 1 && CURRENT < $#words )); then
     esac
     separate_value=1
   fi
-  if [[ $word == -* ]] || (( start < CURRENT )); then
+  if (( CURRENT < $#words )) && { [[ $word == -* ]] || (( start < CURRENT )); }; then
     while (( stop < $#words )); do
       word=${(Q)words[stop+1]}
       [[ $word != -- ]] || break
@@ -1089,7 +1089,12 @@ done
 local flag_integer='^[+-]?([1-9](_?[0-9])*|0(_?[0-7])*|0[oO](_?[0-7])+|0[xX](_?[[:xdigit:]])+|0[bB](_?[01])+)$'
 local inbox_priority='^[+]?(0[xXoO]_?)?(0_?)*[1-4]$'
 local binary_priority='^[+]?0[bB]_?(0_?)*1(_?[01]|_?0_?0)?$'
-local -a allowed
+local date_part='[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])'
+local clock_part='T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,9})?'
+local zone_part='(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])'
+local pattern
+local -i year month day
+local -a month_days allowed
 local normalized preset
 local -a candidates groups repeatable_flags candidate_flags blank_selectors
 local -i completed_mode=0
@@ -1310,6 +1315,21 @@ for candidate in "${candidates[@]}" ''; do
           continue 2
         fi
       fi
+      if [[ $leaf == 'task '* ]]; then
+        case $flag in
+          --due-date|--deadline|--due-datetime|--due-local-datetime)
+            pattern="^${date_part}"
+            if [[ $flag == *datetime ]]; then pattern+=$clock_part; fi
+            if [[ $flag == --due-datetime ]]; then pattern+=$zone_part; fi
+            pattern+='$'
+            if ! [[ $selection =~ $pattern ]]; then choices=(${choices:#$candidate}); continue 2; fi
+            # Only the fixed-width digits matched above enter arithmetic.
+            year=10#${selection[1,4]} month=10#${selection[6,7]} day=10#${selection[9,10]}
+            month_days=(31 28 31 30 31 30 31 31 30 31 30 31)
+            if (( year%4 == 0 && (year%100 != 0 || year%400 == 0) )); then month_days[2]=29; fi
+            if (( day > month_days[month] )); then choices=(${choices:#$candidate}); continue 2; fi ;;
+        esac
+      fi
       case $flag in
         --limit|--offset|--order|--duration|--days|--truncate-width|--plan-version)
           if ! [[ $selection =~ $flag_integer ]]; then choices=(${choices:#$candidate}); continue 2; fi
@@ -1484,7 +1504,7 @@ if [[ $route == 'skill '* ]] && (( ${leading[(I)--force]} )); then blocked_opera
 # Keep trailing operands across edits that remove or collapse earlier words.
 local literal_operand=''
 if (( literal_tail )); then literal_operand=${(Q)words[literal_tail]}; fi
-local -i unsorted=0 direction=0 position=1 completed_mode=0 j
+local -i include_children=0 unsorted=0 direction=0 position=1 completed_mode=0 j
 for (( i=2; i<CURRENT; ++i )); do
   word=$words[i]
   if [[ $word == -[^-]* ]]; then
@@ -1546,6 +1566,7 @@ for (( i=2; i<CURRENT; ++i )); do
         # A final false overrides every earlier occurrence. Flag-shaped
         # values have already been protected, so only switches match.
         if [[ $flag == --completed ]]; then completed_mode=0; fi
+        if [[ $flag == --include-children ]]; then include_children=0; fi
         words[i]=$flag
         for (( j=i; j>=2; --j )); do
           if [[ $words[j] == "$flag" ]]; then
@@ -1584,6 +1605,7 @@ for (( i=2; i<CURRENT; ++i )); do
     --dry-run|-n) if (( globals )); then dry_run=1; blocked_operand=1; fi ;;
     --ids-only|--task-output-version|--task-output-version=*) blocked_operand=1 ;;
     --force|-f) if [[ $route == 'skill '* ]]; then blocked_operand=1; fi ;;
+    --include-children) include_children=1 ;;
     --completed) completed_mode=1 ;;
     --completed=*) completed_mode=0 ;;
     --content) if (( i+1 < CURRENT )); then task_text=$words[i+1]; fi ;;
@@ -1693,6 +1715,10 @@ if [[ -n $children ]]; then specs+=("${slot}:command:($choices[*])"); fi
 specs+=("${switches[@]}")
 for flag in "${valued[@]}"; do
   action='' repeatable=''
+  if [[ $route == 'task view' && $flag == --sort* ]] && (( ! include_children )); then
+    specs+=("$flag=:${flag#--}:()")
+    continue
+  fi
   if (( ${repeatable_flags[(Ie)$flag]} )); then repeatable='*'; fi
   if [[ -n ${domains[$flag]} && ( $flag != --type || $route == activity ) && ( $flag != --name || $route == schema ) ]]; then action="(${domains[$flag]})"; fi
   case $flag in
