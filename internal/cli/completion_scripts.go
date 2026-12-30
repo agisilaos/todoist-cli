@@ -1238,14 +1238,12 @@ for (( i=2; ; ++i )); do
   (( ++slot ))
 done
 
-if (( quoted_scalar )); then
-  case $route in
-    today|upcoming|completed|activity|view|'task list'|'task view'|'project list'|'project view'|\
-    'project collaborators'|'section list'|'label list'|'comment list'|'filter list'|'filter show'|\
-    'workspace list'|'reminder list'|'notification list'|'notification view') ;;
-    *) return 1 ;;
-  esac
-fi
+local -a read_routes=(today upcoming completed activity view 'task list' 'task ls' 'task view' 'task show'
+  'project list' 'project ls' 'project view' 'project show' 'project collaborators'
+  'section list' 'section ls' 'label list' 'label ls' 'comment list' 'comment ls'
+  'filter list' 'filter ls' 'filter show' 'workspace list' 'workspace ls'
+  'reminder list' 'reminder ls' 'notification list' 'notification ls' 'notification view')
+if (( quoted_scalar )) && [[ -z $children ]] && (( ! ${read_routes[(Ie)$route]} )); then return 1; fi
 # The first delimiter belonged to the group. Its leaf still parses
 # flags up to a second delimiter. Include them in selector validation.
 if (( routed_boundary )) && [[ -z $children ]]; then
@@ -1344,7 +1342,7 @@ case $route in
 esac
 # A genuine help request exits before the command touches any files.
 local -i editing_help=0
-if [[ ${PREFIX:l} == --he* && --help == "${PREFIX:l}"* ]] && (( ! ${later_switches[(I)--help]} )); then editing_help=1; fi
+if (( globals )) && [[ ${PREFIX:l} == --he* && --help == "${PREFIX:l}"* ]] && (( ! ${later_switches[(I)--help]} )); then editing_help=1; fi
 if (( help_flag || topic || editing_help )); then blocked_write=0 block_shell=0 block_review=0; unsafe_shells=(); fi
 # Local writes and agent plan exports can happen before a preview.
 # Do not complete even global options that change the target or confirm it.
@@ -1379,6 +1377,13 @@ if (( blocked_write )) && { (( progress_file )) || [[ $route != agent && $route 
 if [[ -n $children ]]; then
   local -a choices eligible
   choices=(${=children})
+  if (( quoted_scalar )); then
+    for word in "${choices[@]}"; do
+      local read_route="${route:+$route }$word"
+      if (( ! ${read_routes[(Ie)$read_route]} )); then choices=("${(@)choices:#$word}"); fi
+    done
+    (( $#choices )) || return 1
+  fi
   if (( blocked_write )); then
     # Keep read-only siblings available even when a write is ambiguous.
     if [[ $route == completion ]]; then
