@@ -786,7 +786,12 @@ for (( i=2; i<=$#words; ++i )); do
     esac
     case ${word%%=*} in
       --config) config_file=$destination ;;
-      --path|-path) explicit_script=$destination; write_paths+=("$destination"); plan_writes=1 ;;
+      --path|-path)
+        if [[ $scanned_route == 'skill list' || $scanned_route == 'skill list '* ]]; then
+          read_paths+=("$destination")
+        else
+          explicit_script=$destination; write_paths+=("$destination"); plan_writes=1
+        fi ;;
       --out|-out)
         if [[ -e $destination || -L $destination ]]; then blocked_write=1; fi
         write_paths+=("$destination"); plan_writes=1 ;;
@@ -1929,6 +1934,13 @@ local operand=''
 for flag in "${switches[@]}"; do switch_names+=("${flag%%[=\[]*}"); done
 required=("${valued[@]}")
 if (( globals )); then required+=(--config --profile --timeout --base-url --task-output-version); fi
+# Hiding a value-taking flag must not turn its prefix into a switch.
+# For example, --pla before a plan file must not insert --plain.
+if (( separate_value )); then
+  for flag in "${required[@]}" --progress-jsonl; do
+    if [[ $flag == "${PREFIX:l}"* ]]; then return 1; fi
+  done
+fi
 local -i blocked_operand=0
 if (( ${leading[(I)--dry-run]} || ${leading[(I)--ids-only]} || versioned )); then
   blocked_operand=1

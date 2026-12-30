@@ -754,6 +754,9 @@ func TestZshTabInsertion(t *testing.T) {
 		{"--dry-run completion install zsh --he", "--dry-run completion install zsh --help"},
 		{"--dry-run auth logout --he", "--dry-run auth logout --help"},
 		{"--dry-run auth logout --he| --help=false", "--dry-run auth logout --he --help=false"},
+		{"agent run --pla| plan.json --force", "agent run --pla plan.json --force"},
+		{"agent apply --pla| plan.json --force", "agent apply --pla plan.json --force"},
+		{"agent run --plai| plan.json", "agent run --plain  plan.json"},
 		{"task sho| 123 --sort due --include-children=false", "task sho 123 --sort due --include-children=false"},
 		{"task sho| 123 --sort due --include-children", "task show  123 --sort due --include-children"},
 		{"task add --priority 2 --nat| -- Buy milk", "task add --priority 2 --natural  -- Buy milk"},
@@ -876,9 +879,11 @@ func TestZshUnexportedConfigHome(t *testing.T) {
 }
 
 func TestZshReadOnlySiblings(t *testing.T) {
-	queries := [][]string{{"todoist help && todoist completion zs"}, {"TODOIST_CONFIG=demo/config.json todoist agent st"}}
+	queries := [][]string{{"todoist help && todoist completion zs"}, {"TODOIST_CONFIG=demo/config.json todoist agent st"},
+		{"todoist help && todoist skill list codex --path /tmp/.agents/skills/todoist-cli --scope lo"}}
 	got := runZshEditor(t, queries, true, false, 1)
-	if strings.TrimSpace(got[0]) != "todoist help && todoist completion zsh" || strings.TrimSpace(got[1]) != "TODOIST_CONFIG=demo/config.json todoist agent status" {
+	if strings.TrimSpace(got[0]) != "todoist help && todoist completion zsh" || strings.TrimSpace(got[1]) != "TODOIST_CONFIG=demo/config.json todoist agent status" ||
+		strings.TrimSpace(got[2]) != "todoist help && todoist skill list codex --path /tmp/.agents/skills/todoist-cli --scope local" {
 		t.Errorf("missing read-only suggestions: %q", got)
 	}
 }
