@@ -132,15 +132,30 @@ func TestFishValueCompletion(t *testing.T) {
 		check(prefix+" --", options...)
 	}
 	for _, command := range commandCatalog {
-		if !strings.HasPrefix(command.path, "project ") {
+		group, _, nested := strings.Cut(command.path, " ")
+		if !nested {
+			continue
+		}
+		switch group {
+		case "project", "filter", "section", "label", "comment", "reminder", "notification":
+		default:
 			continue
 		}
 		checkFlags(command.path, command.path)
 		for _, alias := range strings.Fields(command.aliases) {
-			checkFlags("project "+alias, command.path)
+			checkFlags(group+" "+alias, command.path)
 		}
 	}
 	checkFlags("add", "add")
+	checkFlags("--profile delete comment --timeout 5 ls", "comment list")
+	checkFlags("filter show update", "filter show")
+	checkFlags("notification --config list read", "notification read")
+	checkFlags("label update --name list", "label update")
+	checkFlags("reminder --json del", "reminder delete")
+	checkFlags("section add --name delete", "section add")
+	value("section ls --cursor", "")
+	value("comment list --limit", "")
+	value("label add --order", "")
 	checkFlags("--profile task project --config add ls", "project list")
 	checkFlags("--base-url=task project --timeout 5 show", "project view")
 	checkFlags("--progress-jsonl task project list", "project list")

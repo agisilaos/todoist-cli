@@ -2732,33 +2732,52 @@ complete -c todoist -n '__fish_seen_subcommand_from workspace; and __fish_use_su
 
 # filter
 complete -c todoist -n '__fish_seen_subcommand_from filter; and __fish_use_subcommand' -a '` + completionWordsFilter + `'
-complete -c todoist -n '__todoist_at filter' -l sort -x -a 'due deadline priority added updated completed content order none'
-complete -c todoist -n '__todoist_at filter' -l sort-order -x -a 'asc desc'
-complete -c todoist -n '__todoist_at filter' -l id -l name -l query -l color -x
-complete -c todoist -n '__todoist_at filter' -l favorite -l unfavorite -l yes
+complete -c todoist -n '__todoist_at filter show' -l sort -x -a 'due deadline priority added updated completed content order none'
+complete -c todoist -n '__todoist_at filter show' -l sort-order -x -a 'asc desc'
+complete -c todoist -n '__todoist_at filter add update' -l name -l query -l color -x
+complete -c todoist -n '__todoist_at filter add update' -l favorite
+complete -c todoist -n '__todoist_at filter update' -l unfavorite
+complete -c todoist -n '__todoist_at filter update delete rm del' -l id -x
+complete -c todoist -n '__todoist_at filter delete rm del' -l yes
 
 # section
 complete -c todoist -n '__fish_seen_subcommand_from section; and __fish_use_subcommand' -a '` + completionWordsSection + `'
-complete -c todoist -n '__todoist_at section' -l project -l name -l id -x
+complete -c todoist -n '__todoist_at section list ls' -l all
+complete -c todoist -n '__todoist_at section list ls' -l cursor -l limit -x
+complete -c todoist -n '__todoist_at section list ls add' -l project -x
+complete -c todoist -n '__todoist_at section add update' -l name -x
+complete -c todoist -n '__todoist_at section update delete rm del' -l id -x
 
 # label
 complete -c todoist -n '__fish_seen_subcommand_from label; and __fish_use_subcommand' -a '` + completionWordsLabel + `'
-complete -c todoist -n '__todoist_at label' -l id -l name -l color -x
-complete -c todoist -n '__todoist_at label' -l favorite -l unfavorite
+complete -c todoist -n '__todoist_at label list ls' -l all
+complete -c todoist -n '__todoist_at label list ls' -l cursor -l limit -x
+complete -c todoist -n '__todoist_at label add update' -l name -l color -l order -x
+complete -c todoist -n '__todoist_at label add update' -l favorite
+complete -c todoist -n '__todoist_at label update' -l unfavorite
+complete -c todoist -n '__todoist_at label update delete rm del' -l id -x
 
 # comment
 complete -c todoist -n '__fish_seen_subcommand_from comment; and __fish_use_subcommand' -a '` + completionWordsComment + `'
-complete -c todoist -n '__todoist_at comment' -l task -l project -l content -l id -x
+complete -c todoist -n '__todoist_at comment list ls' -l all
+complete -c todoist -n '__todoist_at comment list ls' -l cursor -l limit -x
+complete -c todoist -n '__todoist_at comment list ls add' -l task -l project -x
+complete -c todoist -n '__todoist_at comment add update' -l content -x
+complete -c todoist -n '__todoist_at comment update delete rm del' -l id -x
 
 # reminder
 complete -c todoist -n '__fish_seen_subcommand_from reminder; and __fish_use_subcommand' -a '` + completionWordsReminder + `'
-complete -c todoist -n '__todoist_at reminder' -l task -l id -l before -l at -x
-complete -c todoist -n '__todoist_at reminder' -l yes
+complete -c todoist -n '__todoist_at reminder list ls add' -l task -x
+complete -c todoist -n '__todoist_at reminder add update' -l before -l at -x
+complete -c todoist -n '__todoist_at reminder update delete rm del' -l id -x
+complete -c todoist -n '__todoist_at reminder delete rm del' -l yes
 
 # notification
 complete -c todoist -n '__fish_seen_subcommand_from notification; and __fish_use_subcommand' -a '` + completionWordsNotification + `'
-complete -c todoist -n '__todoist_at notification' -l type -l limit -l offset -l id -x
-complete -c todoist -n '__todoist_at notification' -l unread -l read -l all -l yes
+complete -c todoist -n '__todoist_at notification list ls' -l type -l limit -l offset -x
+complete -c todoist -n '__todoist_at notification list ls' -l unread -l read
+complete -c todoist -n '__todoist_at notification view accept reject read unread' -l id -x
+complete -c todoist -n '__todoist_at notification read' -l all -l yes
 
 # activity
 complete -c todoist -n '__todoist_at activity' -l since -l until -l type -l event -l project -l by -l limit -l cursor -x
