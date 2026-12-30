@@ -1102,6 +1102,8 @@ local date_part='[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])'
 local clock_part='T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,9})?'
 local zone_part='(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])'
 local pattern
+local weekly_time='^([+]?0*([0-9]|1[0-9]|2[0-3])|-0+):([+]?0*[0-5]?[0-9]|-0+)$'
+local -a weekly_parts
 local relative_date='^([0-9]+)[[:space:]]+(days?|weeks?)[[:space:]]+ago$'
 local -a weekdays=(sunday monday tuesday wednesday thursday friday saturday)
 local -i today_day from_day to_day range_day weekday offset
@@ -1330,9 +1332,28 @@ for candidate in "${candidates[@]}" ''; do
           continue 2
         fi
       fi
-      if [[ $flag == --auto-reminder || ( $leaf == 'stats goals' && ( $flag == --daily || $flag == --weekly ) ) ]]; then
+      if [[ $leaf == 'task add' && $flag == --parent && $selection != *://* ]]; then
+        normalized=${selection#"${selection%%[![:space:]]*}"}
+        normalized=${normalized#[iI][dD]:}
+        normalized=${normalized#"${normalized%%[![:space:]]*}"}
+        normalized=${normalized%"${normalized##*[![:space:]]}"}
+        if [[ -z $normalized || $normalized == *[[:space:][:cntrl:]]* ]]; then choices=(${choices:#$candidate}); continue 2; fi
+      fi
+      if [[ $leaf == 'agent schedule print' && $flag == --weekly ]]; then
+        weekly_parts=(${=selection:l})
+        case $weekly_parts[1] in
+          sun|sunday|mon|monday|tue|tues|tuesday|wed|weds|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday) ;;
+          *) choices=(${choices:#$candidate}); continue 2 ;;
+        esac
+        if (( $#weekly_parts != 2 )) || ! [[ $weekly_parts[2] =~ $weekly_time ]]; then choices=(${choices:#$candidate}); continue 2; fi
+      fi
+      if [[ $flag == --auto-reminder || $flag == --context-completed || ( $leaf == 'stats goals' && ( $flag == --daily || $flag == --weekly ) ) ]]; then
         normalized=${selection#"${selection%%[![:space:]]*}"}
         normalized=${normalized%"${normalized##*[![:space:]]}"}
+        if [[ $flag == --context-completed && -n $selection ]]; then
+          normalized=${normalized%[dD]}
+          if [[ -z $normalized ]]; then choices=(${choices:#$candidate}); continue 2; fi
+        fi
         if [[ -n $normalized ]]; then
           magnitude=${normalized#[+-]}
           magnitude=${magnitude#"${magnitude%%[!0]*}"}
@@ -1424,6 +1445,10 @@ for candidate in "${candidates[@]}" ''; do
     fi
     active+=("$flag")
   done
+  if [[ $leaf == add ]] && (( ${active[(I)--section]} && ! ${blank_selectors[(I)--section]} && ! ${active[(I)--strict]} )); then
+    choices=(${choices:#$candidate})
+    continue
+  fi
   # Completed queries compare calendar days in UTC. Resolve relative
   # dates only when a completed range is actually present.
   if [[ $leaf == completed || ( $leaf == 'task list' && ${active[(I)--completed]} != 0 ) ]] &&
@@ -1592,6 +1617,9 @@ for (( i=2; i<CURRENT; ++i )); do
       words[i]=$word
     fi
   fi
+  if [[ $route == 'completion install' || $route == 'completion uninstall' ]]; then
+    if [[ $word == --path= ]] || { [[ $word == --path ]] && (( i+1 < CURRENT )) && [[ -z $words[i+1] ]]; }; then return 1; fi
+  fi
   # Empty selectors still occupy their flag. PlanList only trims filter
   # and preset, while taskList checks direct selector values verbatim.
   if [[ $route == 'task list' || $route == 'project move' || $route == 'reminder add' || $route == 'reminder update' ]]; then
@@ -1717,6 +1745,11 @@ if (( $#operands && blocked_operand && ! help_flag && ! topic )); then
   switches=()
   valued=()
   if (( ! globals && local_help )); then switches=(--help -h); fi
+fi
+if [[ $route == 'completion install' || $route == 'completion uninstall' ]]; then
+  for (( i=1; i<=$#tail_flags; ++i )); do
+    if [[ $tail_flags[i] == --path && -z $tail_values[i] ]]; then return 1; fi
+  done
 fi
 if (( ! following_count && $#operands && (! blocked_operand || help_flag || topic) )); then
   specs+=("${slot}:${operand_name}:($operands[*])")
