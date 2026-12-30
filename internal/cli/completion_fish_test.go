@@ -81,6 +81,9 @@ func TestFishValueCompletion(t *testing.T) {
 	value("task list --completed --completed-by", "completion due")
 	value("completed --completed-by", "completion due")
 	value("project move --visibility", "restricted team public")
+	value("project create --workspace", "")
+	value("project update --name task --color", "")
+	check("agent planner --cmd unr", "unrelated.txt")
 	value("agent apply --on-error", "fail continue")
 	value("auth login --credential-store", "native file")
 	value("task list --task-output-version", "1 2")
@@ -108,6 +111,43 @@ func TestFishValueCompletion(t *testing.T) {
 	check("task list --filter work --js", "--json")
 	check("task list --sort=due --js", "--json")
 	check("task list --progress-jsonl --js", "--json")
+
+	// Compare actual long options with parser registrations, including aliases.
+	commands, globals := documentedCommandFlags(t)
+	checkFlags := func(prefix, command string) {
+		t.Helper()
+		local, ok := commands[command]
+		if !ok {
+			t.Fatalf("no flag inventory for %s", command)
+		}
+		var options []string
+		for flag := range globals {
+			options = append(options, "--"+flag)
+		}
+		for flag := range local {
+			if flag != "h" && !globals[flag] {
+				options = append(options, "--"+flag)
+			}
+		}
+		check(prefix+" --", options...)
+	}
+	for _, command := range commandCatalog {
+		if !strings.HasPrefix(command.path, "project ") {
+			continue
+		}
+		checkFlags(command.path, command.path)
+		for _, alias := range strings.Fields(command.aliases) {
+			checkFlags("project "+alias, command.path)
+		}
+	}
+	checkFlags("add", "add")
+	checkFlags("--profile task project --config add ls", "project list")
+	checkFlags("--base-url=task project --timeout 5 show", "project view")
+	checkFlags("--progress-jsonl task project list", "project list")
+	checkFlags("--progress-jsonl -q project move", "project move")
+	checkFlags("project update --name task --description add", "project update")
+	checkFlags("project view delete", "project view")
+	check("project list -- --")
 
 	// Query the shell's completion engine without executing any CLI command.
 	const probe = `source ./todoist.fish; or exit 1

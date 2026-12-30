@@ -150,7 +150,10 @@ For Fish, keep switches separate from options that take values. Use `-x`
 for required non-file arguments and `-r` for required arguments that allow
 filenames. Fish applies the mode to every option on the same line. Run
 `go test ./internal/cli -run Fish` with Fish on `PATH` to exercise both
-space-separated and equals forms in the shell.
+space-separated and equals forms in the shell. Use `__todoist_at` for local
+flags so a command name inside an option value cannot activate another group.
+For project flags, list each applicable subcommand and alias. The Fish test
+compares their suggestions with the Go parser registrations.
 
 For PowerShell command-flag completion, add a flag once: switches belong in
 `$todoistSwitchFlags`, and flags that consume a value belong in

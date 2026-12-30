@@ -2626,6 +2626,41 @@ _arguments -S "${(@)specs:#}" '*:argument:()'
 const fishCompletion = `# todoist completion
 complete -c todoist -f -n '__fish_use_subcommand' -a '` + completionWordsRoot + `'
 
+# Match the root and, when specified, one of its subcommands. Stop
+# before operands so a name or flag value cannot select another route.
+function __todoist_at
+    set -l words (commandline -opc)
+    set -e words[1]
+    set -l root
+    while set -q words[1]
+        set -l word "$words[1]"
+        set -e words[1]
+        switch "$word"
+            case --config --profile --base-url --timeout --task-output-version
+                set -e words[1]
+                continue
+            case --progress-jsonl
+                if set -q words[1]; and not string match -q -- '-*' "$words[1]"
+                    set -e words[1]
+                end
+                continue
+            case --
+                return 1
+            case '-*'
+                continue
+        end
+        if not set -q root[1]
+            test "$word" = "$argv[1]"; or return 1
+            set -q argv[2]; or return 0
+            set root "$word"
+        else
+            contains -- "$word" $argv[2..]
+            return $status
+        end
+    end
+    return 1
+end
+
 # Global flags
 complete -c todoist -s h -l help -d "Show help"
 complete -c todoist -l version -d "Show version"
@@ -2651,149 +2686,156 @@ complete -c todoist -l progress-jsonl -d "Emit progress events as JSONL"
 complete -c todoist -l base-url -x -d "Override API base URL"
 
 # auth
-complete -c todoist -n '__fish_seen_subcommand_from auth; and __fish_seen_subcommand_from login migrate' -l credential-store -x -a 'native file' -d "Credential storage backend"
+complete -c todoist -n '__todoist_at auth login migrate' -l credential-store -x -a 'native file' -d "Credential storage backend"
 complete -c todoist -n '__fish_seen_subcommand_from auth; and __fish_use_subcommand' -a '` + completionWordsAuth + `'
-complete -c todoist -n '__fish_seen_subcommand_from auth; and contains login (commandline -opc)' -l token-stdin -d "Read token from stdin"
-complete -c todoist -n '__fish_seen_subcommand_from auth; and contains login (commandline -opc)' -l print-env -d "Print TODOIST_TOKEN export"
-complete -c todoist -n '__fish_seen_subcommand_from auth; and contains login (commandline -opc)' -l oauth -d "Authenticate via OAuth PKCE flow"
-complete -c todoist -n '__fish_seen_subcommand_from auth; and contains login (commandline -opc)' -l oauth-device -d "Authenticate via OAuth device flow"
-complete -c todoist -n '__fish_seen_subcommand_from auth; and contains login (commandline -opc)' -l read-only -d "Request read-only OAuth access"
-complete -c todoist -n '__fish_seen_subcommand_from auth; and contains login (commandline -opc)' -l no-browser -d "Do not auto-open browser for OAuth flow"
-complete -c todoist -n '__fish_seen_subcommand_from auth; and contains login (commandline -opc)' -l client-id -x -d "OAuth client ID"
-complete -c todoist -n '__fish_seen_subcommand_from auth; and contains login (commandline -opc)' -l oauth-authorize-url -x -d "OAuth authorize URL"
-complete -c todoist -n '__fish_seen_subcommand_from auth; and contains login (commandline -opc)' -l oauth-token-url -x -d "OAuth token URL"
-complete -c todoist -n '__fish_seen_subcommand_from auth; and contains login (commandline -opc)' -l oauth-device-url -x -d "OAuth device code URL"
-complete -c todoist -n '__fish_seen_subcommand_from auth; and contains login (commandline -opc)' -l oauth-listen -x -d "OAuth callback listen address"
-complete -c todoist -n '__fish_seen_subcommand_from auth; and contains login (commandline -opc)' -l oauth-redirect-uri -x -d "OAuth redirect URI"
+complete -c todoist -n '__todoist_at auth login' -l token-stdin -d "Read token from stdin"
+complete -c todoist -n '__todoist_at auth login' -l print-env -d "Print TODOIST_TOKEN export"
+complete -c todoist -n '__todoist_at auth login' -l oauth -d "Authenticate via OAuth PKCE flow"
+complete -c todoist -n '__todoist_at auth login' -l oauth-device -d "Authenticate via OAuth device flow"
+complete -c todoist -n '__todoist_at auth login' -l read-only -d "Request read-only OAuth access"
+complete -c todoist -n '__todoist_at auth login' -l no-browser -d "Do not auto-open browser for OAuth flow"
+complete -c todoist -n '__todoist_at auth login' -l client-id -x -d "OAuth client ID"
+complete -c todoist -n '__todoist_at auth login' -l oauth-authorize-url -x -d "OAuth authorize URL"
+complete -c todoist -n '__todoist_at auth login' -l oauth-token-url -x -d "OAuth token URL"
+complete -c todoist -n '__todoist_at auth login' -l oauth-device-url -x -d "OAuth device code URL"
+complete -c todoist -n '__todoist_at auth login' -l oauth-listen -x -d "OAuth callback listen address"
+complete -c todoist -n '__todoist_at auth login' -l oauth-redirect-uri -x -d "OAuth redirect URI"
 
 # profile
 complete -c todoist -n '__fish_seen_subcommand_from profile; and __fish_use_subcommand' -a '` + completionWordsProfile + `'
 
 # task
 complete -c todoist -n '__fish_seen_subcommand_from task; and __fish_use_subcommand' -a '` + completionWordsTask + `'
-complete -c todoist -n '__fish_seen_subcommand_from task' -l filter -l project -l section -l parent -l label -l id -l cursor -l limit -l since -l until -l content -l description -l due -l due-date -l due-datetime -l due-lang -l duration -l deadline -l assignee -l order -l due-local-datetime -x
-complete -c todoist -n '__fish_seen_subcommand_from task' -l all -l all-projects -l completed -l wide -l full -l yes -l clear-due -l clear-deadline -l clear-labels -l clear-assignee -l clear-description -l clear-parent -l clear-section -l reference -l include-children -l forever
-complete -c todoist -n '__fish_seen_subcommand_from task' -l completed-by -x -a 'completion due'
-complete -c todoist -n '__fish_seen_subcommand_from task' -l priority -x -a '1 2 3 4'
-complete -c todoist -n '__fish_seen_subcommand_from task' -l duration-unit -x -a 'minute day'
-complete -c todoist -n '__fish_seen_subcommand_from task' -l sort -x -a 'due deadline priority added updated completed content order none'
-complete -c todoist -n '__fish_seen_subcommand_from task' -l sort-order -x -a 'asc desc'
+complete -c todoist -n '__todoist_at task' -l filter -l project -l section -l parent -l label -l id -l cursor -l limit -l since -l until -l content -l description -l due -l due-date -l due-datetime -l due-lang -l duration -l deadline -l assignee -l order -l due-local-datetime -x
+complete -c todoist -n '__todoist_at task' -l all -l all-projects -l completed -l wide -l full -l yes -l clear-due -l clear-deadline -l clear-labels -l clear-assignee -l clear-description -l clear-parent -l clear-section -l reference -l include-children -l forever
+complete -c todoist -n '__todoist_at task' -l completed-by -x -a 'completion due'
+complete -c todoist -n '__todoist_at task' -l priority -x -a '1 2 3 4'
+complete -c todoist -n '__todoist_at task' -l duration-unit -x -a 'minute day'
+complete -c todoist -n '__todoist_at task' -l sort -x -a 'due deadline priority added updated completed content order none'
+complete -c todoist -n '__todoist_at task' -l sort-order -x -a 'asc desc'
 
 # project
 complete -c todoist -n '__fish_seen_subcommand_from project; and __fish_use_subcommand' -a '` + completionWordsProject + `'
-complete -c todoist -n '__fish_seen_subcommand_from project' -l archived -l favorite -l all -l to-personal -l yes
-complete -c todoist -n '__fish_seen_subcommand_from project' -l id -l name -l description -l parent -l color -l view -l cursor -l limit -l to-workspace -x
-complete -c todoist -n '__fish_seen_subcommand_from project' -l visibility -x -a 'restricted team public'
+complete -c todoist -n '__todoist_at project list ls' -l archived
+complete -c todoist -n '__todoist_at project list ls collaborators' -l all
+complete -c todoist -n '__todoist_at project list ls collaborators' -l cursor -l limit -x
+complete -c todoist -n '__todoist_at project view show browse collaborators update move archive unarchive delete rm del' -l id -x
+complete -c todoist -n '__todoist_at project add create update' -l favorite
+complete -c todoist -n '__todoist_at project add create update' -l name -l description -l color -l view -x
+complete -c todoist -n '__todoist_at project add create' -l parent -l workspace -x
+complete -c todoist -n '__todoist_at project move' -l to-personal -l yes
+complete -c todoist -n '__todoist_at project move' -l to-workspace -x
+complete -c todoist -n '__todoist_at project move' -l visibility -x -a 'restricted team public'
 
 # workspace
 complete -c todoist -n '__fish_seen_subcommand_from workspace; and __fish_use_subcommand' -a '` + completionWordsWorkspace + `'
 
 # filter
 complete -c todoist -n '__fish_seen_subcommand_from filter; and __fish_use_subcommand' -a '` + completionWordsFilter + `'
-complete -c todoist -n '__fish_seen_subcommand_from filter' -l sort -x -a 'due deadline priority added updated completed content order none'
-complete -c todoist -n '__fish_seen_subcommand_from filter' -l sort-order -x -a 'asc desc'
-complete -c todoist -n '__fish_seen_subcommand_from filter' -l id -l name -l query -l color -x
-complete -c todoist -n '__fish_seen_subcommand_from filter' -l favorite -l unfavorite -l yes
+complete -c todoist -n '__todoist_at filter' -l sort -x -a 'due deadline priority added updated completed content order none'
+complete -c todoist -n '__todoist_at filter' -l sort-order -x -a 'asc desc'
+complete -c todoist -n '__todoist_at filter' -l id -l name -l query -l color -x
+complete -c todoist -n '__todoist_at filter' -l favorite -l unfavorite -l yes
 
 # section
 complete -c todoist -n '__fish_seen_subcommand_from section; and __fish_use_subcommand' -a '` + completionWordsSection + `'
-complete -c todoist -n '__fish_seen_subcommand_from section' -l project -l name -l id -x
+complete -c todoist -n '__todoist_at section' -l project -l name -l id -x
 
 # label
 complete -c todoist -n '__fish_seen_subcommand_from label; and __fish_use_subcommand' -a '` + completionWordsLabel + `'
-complete -c todoist -n '__fish_seen_subcommand_from label' -l id -l name -l color -x
-complete -c todoist -n '__fish_seen_subcommand_from label' -l favorite -l unfavorite
+complete -c todoist -n '__todoist_at label' -l id -l name -l color -x
+complete -c todoist -n '__todoist_at label' -l favorite -l unfavorite
 
 # comment
 complete -c todoist -n '__fish_seen_subcommand_from comment; and __fish_use_subcommand' -a '` + completionWordsComment + `'
-complete -c todoist -n '__fish_seen_subcommand_from comment' -l task -l project -l content -l id -x
+complete -c todoist -n '__todoist_at comment' -l task -l project -l content -l id -x
 
 # reminder
 complete -c todoist -n '__fish_seen_subcommand_from reminder; and __fish_use_subcommand' -a '` + completionWordsReminder + `'
-complete -c todoist -n '__fish_seen_subcommand_from reminder' -l task -l id -l before -l at -x
-complete -c todoist -n '__fish_seen_subcommand_from reminder' -l yes
+complete -c todoist -n '__todoist_at reminder' -l task -l id -l before -l at -x
+complete -c todoist -n '__todoist_at reminder' -l yes
 
 # notification
 complete -c todoist -n '__fish_seen_subcommand_from notification; and __fish_use_subcommand' -a '` + completionWordsNotification + `'
-complete -c todoist -n '__fish_seen_subcommand_from notification' -l type -l limit -l offset -l id -x
-complete -c todoist -n '__fish_seen_subcommand_from notification' -l unread -l read -l all -l yes
+complete -c todoist -n '__todoist_at notification' -l type -l limit -l offset -l id -x
+complete -c todoist -n '__todoist_at notification' -l unread -l read -l all -l yes
 
 # activity
-complete -c todoist -n '__fish_seen_subcommand_from activity' -l since -l until -l type -l event -l project -l by -l limit -l cursor -x
-complete -c todoist -n '__fish_seen_subcommand_from activity' -l all
+complete -c todoist -n '__todoist_at activity' -l since -l until -l type -l event -l project -l by -l limit -l cursor -x
+complete -c todoist -n '__todoist_at activity' -l all
 
 # stats
 complete -c todoist -n '__fish_seen_subcommand_from stats'
 complete -c todoist -n '__fish_seen_subcommand_from stats; and __fish_use_subcommand' -a '` + completionWordsStats + `'
-complete -c todoist -n '__fish_seen_subcommand_from stats; and contains goals (commandline -opc)' -l daily -l weekly -x
-complete -c todoist -n '__fish_seen_subcommand_from stats; and contains vacation (commandline -opc)' -l on -l off
+complete -c todoist -n '__todoist_at stats goals' -l daily -l weekly -x
+complete -c todoist -n '__todoist_at stats vacation' -l on -l off
 
 # settings
 complete -c todoist -n '__fish_seen_subcommand_from settings; and __fish_use_subcommand' -a '` + completionWordsSettings + `'
-complete -c todoist -n '__fish_seen_subcommand_from settings; and contains update (commandline -opc)' -l timezone -l auto-reminder -l start-page -x
-complete -c todoist -n '__fish_seen_subcommand_from settings; and contains update (commandline -opc)' -l time-format -x -a '12 12h 24 24h'
-complete -c todoist -n '__fish_seen_subcommand_from settings; and contains update (commandline -opc)' -l date-format -x -a 'us mm-dd-yyyy mdy intl dd-mm-yyyy dmy'
-complete -c todoist -n '__fish_seen_subcommand_from settings; and contains update (commandline -opc)' -l start-day -l next-week -x -a 'monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun'
-complete -c todoist -n '__fish_seen_subcommand_from settings; and contains update (commandline -opc)' -l theme -x -a 'todoist dark moonstone tangerine kale blueberry lavender raspberry'
-complete -c todoist -n '__fish_seen_subcommand_from settings; and contains update (commandline -opc)' -l reminder-push -l reminder-desktop -l reminder-email -l completed-sound-desktop -l completed-sound-mobile -x -a 'true on yes 1 false off no 0'
+complete -c todoist -n '__todoist_at settings update' -l timezone -l auto-reminder -l start-page -x
+complete -c todoist -n '__todoist_at settings update' -l time-format -x -a '12 12h 24 24h'
+complete -c todoist -n '__todoist_at settings update' -l date-format -x -a 'us mm-dd-yyyy mdy intl dd-mm-yyyy dmy'
+complete -c todoist -n '__todoist_at settings update' -l start-day -l next-week -x -a 'monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun'
+complete -c todoist -n '__todoist_at settings update' -l theme -x -a 'todoist dark moonstone tangerine kale blueberry lavender raspberry'
+complete -c todoist -n '__todoist_at settings update' -l reminder-push -l reminder-desktop -l reminder-email -l completed-sound-desktop -l completed-sound-mobile -x -a 'true on yes 1 false off no 0'
 
 # inbox
 complete -c todoist -n '__fish_seen_subcommand_from inbox; and __fish_use_subcommand' -a '` + completionWordsInbox + `'
-complete -c todoist -n '__fish_seen_subcommand_from inbox' -l sort -x -a 'due deadline priority added updated completed content order none'
-complete -c todoist -n '__fish_seen_subcommand_from inbox' -l sort-order -x -a 'asc desc'
-complete -c todoist -n '__fish_seen_subcommand_from inbox' -l content -l description -l section -l label -l due -l due-date -l due-datetime -l due-lang -l duration -l deadline -l assignee -x
-complete -c todoist -n '__fish_seen_subcommand_from inbox' -l priority -x -a '1 2 3 4'
-complete -c todoist -n '__fish_seen_subcommand_from inbox' -l duration-unit -x -a 'minute day'
+complete -c todoist -n '__todoist_at inbox' -l sort -x -a 'due deadline priority added updated completed content order none'
+complete -c todoist -n '__todoist_at inbox' -l sort-order -x -a 'asc desc'
+complete -c todoist -n '__todoist_at inbox' -l content -l description -l section -l label -l due -l due-date -l due-datetime -l due-lang -l duration -l deadline -l assignee -x
+complete -c todoist -n '__todoist_at inbox' -l priority -x -a '1 2 3 4'
+complete -c todoist -n '__todoist_at inbox' -l duration-unit -x -a 'minute day'
 
 # review
-complete -c todoist -n '__fish_seen_subcommand_from review' -l filter -x
-complete -c todoist -n '__fish_seen_subcommand_from review' -l out -r -F
+complete -c todoist -n '__todoist_at review' -l filter -x
+complete -c todoist -n '__todoist_at review' -l out -r -F
 
 # today
-complete -c todoist -n '__fish_seen_subcommand_from today' -l sort -x -a 'due deadline priority added updated completed content order none'
-complete -c todoist -n '__fish_seen_subcommand_from today' -l sort-order -x -a 'asc desc'
+complete -c todoist -n '__todoist_at today' -l sort -x -a 'due deadline priority added updated completed content order none'
+complete -c todoist -n '__todoist_at today' -l sort-order -x -a 'asc desc'
 
 # completed
-complete -c todoist -n '__fish_seen_subcommand_from completed' -l completed-by -x -a 'completion due'
-complete -c todoist -n '__fish_seen_subcommand_from completed' -l since -l until -l project -l section -l filter -l cursor -l limit -x
-complete -c todoist -n '__fish_seen_subcommand_from completed' -l all -l wide
-complete -c todoist -n '__fish_seen_subcommand_from completed' -l sort -x -a 'due deadline priority added updated completed content order none'
-complete -c todoist -n '__fish_seen_subcommand_from completed' -l sort-order -x -a 'asc desc'
+complete -c todoist -n '__todoist_at completed' -l completed-by -x -a 'completion due'
+complete -c todoist -n '__todoist_at completed' -l since -l until -l project -l section -l filter -l cursor -l limit -x
+complete -c todoist -n '__todoist_at completed' -l all -l wide
+complete -c todoist -n '__todoist_at completed' -l sort -x -a 'due deadline priority added updated completed content order none'
+complete -c todoist -n '__todoist_at completed' -l sort-order -x -a 'asc desc'
 
 # upcoming
-complete -c todoist -n '__fish_seen_subcommand_from upcoming' -l days -l project -l label -l truncate-width -x
-complete -c todoist -n '__fish_seen_subcommand_from upcoming' -l wide
-complete -c todoist -n '__fish_seen_subcommand_from upcoming' -l sort -x -a 'due deadline priority added updated completed content order none'
-complete -c todoist -n '__fish_seen_subcommand_from upcoming' -l sort-order -x -a 'asc desc'
+complete -c todoist -n '__todoist_at upcoming' -l days -l project -l label -l truncate-width -x
+complete -c todoist -n '__todoist_at upcoming' -l wide
+complete -c todoist -n '__todoist_at upcoming' -l sort -x -a 'due deadline priority added updated completed content order none'
+complete -c todoist -n '__todoist_at upcoming' -l sort-order -x -a 'asc desc'
 
 # add alias
-complete -c todoist -n '__fish_seen_subcommand_from add' -l content -l description -l project -l section -l parent -l label -l due -l due-date -l due-datetime -l due-lang -l duration -l duration-unit -l deadline -l assignee -x
-complete -c todoist -n '__fish_seen_subcommand_from add' -l priority -x -a '1 2 3 4'
-complete -c todoist -n '__fish_seen_subcommand_from add' -l strict
+complete -c todoist -n '__todoist_at add' -l content -l project -l section -l label -l due -x
+complete -c todoist -n '__todoist_at add' -l priority -x -a '1 2 3 4'
+complete -c todoist -n '__todoist_at add' -l strict
 
 # agent
 complete -c todoist -n '__fish_seen_subcommand_from agent; and __fish_use_subcommand' -a '` + completionWordsAgent + `'
-complete -c todoist -n '__fish_seen_subcommand_from agent' -l confirm -l instruction -l plan-version -l context-project -l context-label -l context-completed -x
-complete -c todoist -n '__fish_seen_subcommand_from agent' -l out -l planner -l policy -l plan -r -F
-complete -c todoist -n '__fish_seen_subcommand_from agent' -l on-error -x -a 'fail continue'
+complete -c todoist -n '__todoist_at agent' -l confirm -l instruction -l plan-version -l context-project -l context-label -l context-completed -x
+complete -c todoist -n '__todoist_at agent' -l out -l planner -l policy -l plan -r -F
+complete -c todoist -n '__todoist_at agent' -l on-error -x -a 'fail continue'
 
 # skill
 complete -c todoist -n '__fish_seen_subcommand_from skill; and __fish_use_subcommand' -a '` + completionWordsSkill + `'
 complete -c todoist -n '__fish_seen_subcommand_from skill; and __fish_seen_subcommand_from install list update uninstall' -a '` + completionSkillTargets + `'
-complete -c todoist -n '__fish_seen_subcommand_from skill' -l scope -x -a 'local global'
-complete -c todoist -n '__fish_seen_subcommand_from skill' -l path -r -a '(__fish_complete_directories)'
-complete -c todoist -n '__fish_seen_subcommand_from skill; and __fish_seen_subcommand_from update' -l backup
-complete -c todoist -n '__fish_seen_subcommand_from skill; and __fish_seen_subcommand_from uninstall' -l keep-modified
+complete -c todoist -n '__todoist_at skill' -l scope -x -a 'local global'
+complete -c todoist -n '__todoist_at skill' -l path -r -a '(__fish_complete_directories)'
+complete -c todoist -n '__todoist_at skill update' -l backup
+complete -c todoist -n '__todoist_at skill uninstall' -l keep-modified
 
 # doctor
-complete -c todoist -n '__fish_seen_subcommand_from doctor' -l strict
+complete -c todoist -n '__todoist_at doctor' -l strict
 
 # schema
-complete -c todoist -n '__fish_seen_subcommand_from schema' -l name -x
+complete -c todoist -n '__todoist_at schema' -l name -x
 
 # planner
-complete -c todoist -n '__fish_seen_subcommand_from planner' -l set
-complete -c todoist -n '__fish_seen_subcommand_from planner' -l cmd -r -F
+complete -c todoist -n '__todoist_at planner; or __todoist_at agent planner' -l set
+complete -c todoist -n '__todoist_at planner; or __todoist_at agent planner' -l cmd -r -F
 
 # completion helper
 complete -c todoist -n '__fish_seen_subcommand_from completion' -a '` + completionWordsCompletion + `'
