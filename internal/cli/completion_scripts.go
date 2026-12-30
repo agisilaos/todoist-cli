@@ -1139,6 +1139,11 @@ if (( plan_writes || agent_state )); then
       *'$'*|*$'\x60'*|*'*'*|*'?'*|*'['*|*'{'*|*'('*|*'<'*|'~'*|'='*) blocked_write=1 ;;
     esac
   done
+  # If only a potential review writes state, ambiguity must not
+  # suppress unrelated root commands such as today.
+  if (( review_candidate && ! plan_writes && blocked_write )); then
+    block_review=1 blocked_write=0
+  fi
   if (( redirected_output && blocked_write )); then return 1; fi
   read_paths+=("$PWD/.todoist.json" "$config_file")
   local state_dir=${config_file:h:A}
@@ -1470,9 +1475,13 @@ if [[ -n $children ]]; then
   local -a choices eligible
   choices=(${=children})
   if [[ -n $script_shell ]]; then
-    [[ $route == completion ]] || return 1
+    # Global options such as help would replace the installed script
+    # with non-script output. Offer only the matching generator.
+    [[ $route == completion ]] && (( ! blocked_write )) || return 1
     choices=("$script_shell")
     if [[ $script_shell == powershell ]]; then choices+=(pwsh); fi
+    compadd -- "${choices[@]}"
+    return
   fi
   if (( blocked_write )); then
     # Keep read-only siblings available even when a write is ambiguous.

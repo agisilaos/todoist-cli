@@ -756,6 +756,10 @@ func TestZshTabInsertion(t *testing.T) {
 		{`completion zs| --help > "${fpath[1]}/_todoist"`, `completion zs --help > "${fpath[1]}/_todoist"`},
 		{`--dry-run rev| && cat <README.md`, `--dry-run review  && cat <README.md`},
 		{`task list --js| ; echo ok >README.md`, `task list --json  ; echo ok >README.md`},
+		{`completion --he| > "${fpath[1]}/_todoist"`, `completion --he > "${fpath[1]}/_todoist"`},
+		{`completion --vers| > "${fpath[1]}/_todoist"`, `completion --vers > "${fpath[1]}/_todoist"`},
+		{`completion --js| > "${fpath[1]}/_todoist"`, `completion --js > "${fpath[1]}/_todoist"`},
+		{`completion --progr| > "${fpath[1]}/_todoist"`, `completion --progr > "${fpath[1]}/_todoist"`},
 		{"task add --pri| <d.txt >log", "task add --priority  <d.txt >log"},
 		{`task --profile work list --filter "$FILTER" --js`, `task --profile work list --filter "$FILTER" --json`},
 		{`--profile work task list --filter "$FILTER" --js`, `--profile work task list --filter "$FILTER" --json`},
@@ -1135,6 +1139,15 @@ func TestZshReadOnlySiblings(t *testing.T) {
 	if strings.TrimSpace(got[0]) != "todoist help && todoist completion zsh" || strings.TrimSpace(got[1]) != "TODOIST_CONFIG=demo/config.json todoist agent status" ||
 		strings.TrimSpace(got[2]) != "todoist help && todoist skill list codex --path /tmp/.agents/skills/todoist-cli --scope local" {
 		t.Errorf("missing read-only suggestions: %q", got)
+	}
+}
+
+func TestZshReadOnlyRootWithAmbiguousState(t *testing.T) {
+	for _, prefix := range []string{"true && todoist ", "TODOIST_CONFIG=demo/config.json todoist "} {
+		got := runZshEditor(t, [][]string{{prefix + "tod"}, {prefix + "rev"}}, true, false, 1)
+		if strings.TrimSpace(got[0]) != prefix+"today" || got[1] != prefix+"rev" {
+			t.Errorf("unexpected root choices: %q", got)
+		}
 	}
 }
 
