@@ -553,9 +553,7 @@ complete -F _todoist todoist
 const zshSelectorExclusions = `case $leaf in
   'task add'|'task update')
     # Match quickAddTokenKind without evaluating task text.
-    if [[ $task_text == '* * '* || ( $task_text == '* '* && ${task_text#'* '} != *[^[:space:]]* ) ]]; then
-      block_reference=1
-    fi
+    natural_title=''
     natural_kinds=()
     title_words=0
     for token in ${=task_text}; do
@@ -564,7 +562,7 @@ const zshSelectorExclusions = `case $leaf in
         '@'?*) kind=label ;;
         [pP][1-4]) kind=priority ;;
         [dD][uU][eE]:?*) kind=due ;;
-        *) (( ++title_words )); continue ;;
+        *) natural_title+="${natural_title:+ }$token"; (( ++title_words )); continue ;;
       esac
       if [[ $kind != label ]] && (( ${natural_kinds[(Ie)$kind]} )); then block_natural=1; fi
       natural_kinds+=("$kind")
@@ -574,6 +572,12 @@ const zshSelectorExclusions = `case $leaf in
         label) groups+=('--natural --clear-labels') ;;
       esac
     done
+    effective_title=$task_text
+    if (( use_natural )); then effective_title=$natural_title; fi
+    if [[ $natural_title == '* * '* ]] && (( has_reference )); then block_natural=1; fi
+    if [[ $effective_title == '* * '* || ( $effective_title == '* '* && ${effective_title#'* '} != *[^[:space:]]* ) ]]; then
+      block_reference=1
+    fi
     if (( $#natural_kinds && ! title_words )); then block_natural=1; fi ;;
   'reminder add'|'reminder update') if (( ! $#blank_selectors )); then groups+=('--before --at'); fi ;;
   'project move')
@@ -1110,7 +1114,8 @@ local -i completed_mode=0
 local candidate leaf target group selection
 local -i stdin_fields consumed title_words block_natural=0 block_reference=0
 local -a natural_kinds
-local task_text='' kind token
+local task_text='' kind token natural_title effective_title
+local -i use_natural=0 has_reference=0
 local -i count
 if [[ -n $children ]] && (( ! topic && ! help_flag && (following_count || $#tail_flags || literal_tail) )); then
   candidates=("${choices[@]}")
@@ -1306,6 +1311,7 @@ for candidate in "${candidates[@]}" ''; do
       if [[ $flag == --content ]]; then task_text=$selection; fi
       if [[ $selection != *[^[:space:]]* ]]; then
         case "$leaf:$flag" in
+          'completion install:--path'|'completion uninstall:--path') choices=(${choices:#$candidate}); continue 2 ;;
           'task add:--description'|'task update:--description') ;;
           'task add:'*|'task update:'*|'task complete:'*|'task move:'*|'task reschedule:'*|\
           'inbox add:--content'|'inbox add:--label'|'inbox add:--due'|'inbox add:--due-date'|'inbox add:--due-datetime')
@@ -1322,6 +1328,20 @@ for candidate in "${candidates[@]}" ''; do
               ( ( $flag == --plan || $flag == --instruction ) && $selection != *[^[:space:]]* ) ]]; then
           choices=(${choices:#$candidate})
           continue 2
+        fi
+      fi
+      if [[ $flag == --auto-reminder || ( $leaf == 'stats goals' && ( $flag == --daily || $flag == --weekly ) ) ]]; then
+        normalized=${selection#"${selection%%[![:space:]]*}"}
+        normalized=${normalized%"${normalized##*[![:space:]]}"}
+        if [[ -n $normalized ]]; then
+          magnitude=${normalized#[+-]}
+          magnitude=${magnitude#"${magnitude%%[!0]*}"}
+          bound=$int64_bounds[dec]
+          if ! [[ $normalized =~ $decimal_integer ]] || [[ $normalized == -* && -n $magnitude ]] ||
+             (( $#magnitude > $#bound )) || { (( $#magnitude == $#bound )) && [[ ! $magnitude < $bound ]]; }; then
+            choices=(${choices:#$candidate})
+            continue 2
+          fi
         fi
       fi
       if [[ $leaf == 'task '* ]]; then
@@ -1462,6 +1482,7 @@ for candidate in "${candidates[@]}" ''; do
   fi
   if (( ${active[(I)--sort-order]} && ! ${active[(I)--sort]} )); then choices=(${choices:#$candidate}); continue; fi
   if (( ! ${active[(I)--duration]} != ! ${active[(I)--duration-unit]} )); then choices=(${choices:#$candidate}); continue; fi
+  use_natural=${active[(I)--natural]} has_reference=${candidate_flags[(I)--reference]}
   completed_mode=${active[(I)--completed]}
 ` + zshSelectorExclusions + `  if (( (block_natural && ${active[(I)--natural]}) || (block_reference && ${candidate_flags[(I)--reference]}) )); then choices=(${choices:#$candidate}); continue; fi
   if (( count )); then
@@ -1546,7 +1567,7 @@ fi
 # a literal --. Only adjust the completion parser's copy of earlier words.
 if (( ! local_help )) && [[ -z $children ]]; then switches=(); valued=(); fi
 task_text=''
-block_natural=0 block_reference=0
+block_natural=0 block_reference=0 use_natural=0 has_reference=0
 local -a required switch_names
 blank_selectors=()
 local operand=''
@@ -1622,6 +1643,8 @@ for (( i=2; i<CURRENT; ++i )); do
       *=false|*=False|*=FALSE|*=0|*=f|*=F)
         # A final false overrides every earlier occurrence. Flag-shaped
         # values have already been protected, so only switches match.
+        if [[ $flag == --natural ]]; then use_natural=0; fi
+        if [[ $flag == --reference ]]; then has_reference=1; fi
         if [[ $flag == --completed ]]; then completed_mode=0; fi
         if [[ $flag == --include-children ]]; then include_children=0; fi
         words[i]=$flag
@@ -1662,6 +1685,8 @@ for (( i=2; i<CURRENT; ++i )); do
     --dry-run|-n) if (( globals )); then dry_run=1; blocked_operand=1; fi ;;
     --ids-only|--task-output-version|--task-output-version=*) blocked_operand=1 ;;
     --force|-f) if [[ $route == 'skill '* ]]; then blocked_operand=1; fi ;;
+    --natural) use_natural=1 ;;
+    --reference) has_reference=1 ;;
     --include-children) include_children=1 ;;
     --completed) completed_mode=1 ;;
     --completed=*) completed_mode=0 ;;
@@ -1813,7 +1838,7 @@ fi
 for (( i=1; i<=$#specs; ++i )); do
   flag=${specs[i]%%[=:\[]*}
   flag=${flag#\*}
-  if [[ $flag == --reference && $PREFIX != --reference=* ]]; then specs[i]=$flag; fi
+  if [[ $flag == --reference && ( $block_reference == 1 || $PREFIX != --reference=* ) ]]; then specs[i]=$flag; fi
   # Empty values can clear fields or silently select a default profile,
   # policy or path. Only keep equals syntax when supplied by the user.
   if (( ! separate_value )) && [[ $flag == -* && $specs[i] == *=* && $specs[i] != *'=-'* &&
