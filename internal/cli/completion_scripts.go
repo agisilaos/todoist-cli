@@ -643,29 +643,29 @@ fi
 for (( i=2; i<CURRENT; ++i )); do
   words[i]=${(Q)words[i]}
 done
+local -A subcommands=(
+  'auth' '` + completionWordsAuth + `'
+  'profile' '` + completionWordsProfile + `'
+  'task' '` + completionWordsTask + `'
+  'filter' '` + completionWordsFilter + `'
+  'project' '` + completionWordsProject + `'
+  'workspace' '` + completionWordsWorkspace + `'
+  'section' '` + completionWordsSection + `'
+  'label' '` + completionWordsLabel + `'
+  'comment' '` + completionWordsComment + `'
+  'reminder' '` + completionWordsReminder + `'
+  'notification' '` + completionWordsNotification + `'
+  'stats' '` + completionWordsStats + `'
+  'settings' '` + completionWordsSettings + `'
+  'agent' '` + completionWordsAgent + `'
+  'agent schedule' '` + completionWordsAgentSchedule + `'
+  'skill' '` + completionWordsSkill + `'
+  'completion' '` + completionWordsCompletion + `'
+  'inbox' '` + completionWordsInbox + `'
+)
 for (( i=2; ; ++i )); do
-  children=''
-  case $route in
-    'auth') children='` + completionWordsAuth + `' ;;
-    'profile') children='` + completionWordsProfile + `' ;;
-    'task') children='` + completionWordsTask + `' ;;
-    'filter') children='` + completionWordsFilter + `' ;;
-    'project') children='` + completionWordsProject + `' ;;
-    'workspace') children='` + completionWordsWorkspace + `' ;;
-    'section') children='` + completionWordsSection + `' ;;
-    'label') children='` + completionWordsLabel + `' ;;
-    'comment') children='` + completionWordsComment + `' ;;
-    'reminder') children='` + completionWordsReminder + `' ;;
-    'notification') children='` + completionWordsNotification + `' ;;
-    'stats') children='` + completionWordsStats + `' ;;
-    'settings') children='` + completionWordsSettings + `' ;;
-    'agent') children='` + completionWordsAgent + `' ;;
-    'agent schedule') children='` + completionWordsAgentSchedule + `' ;;
-    'skill') children='` + completionWordsSkill + `' ;;
-    'completion') children='` + completionWordsCompletion + `' ;;
-    '') children='` + completionWordsRoot + `' ;;
-    'inbox') children='` + completionWordsInbox + `' ;;
-  esac
+  if [[ -z $route ]]; then children='` + completionWordsRoot + `'
+  else children=${subcommands[$route]}; fi
   # Before a group delimiter a global option still belongs to the leaf
   # named on the right. Pull only command words across the boundary.
   if (( i == CURRENT && globals && CURRENT+2 <= $#words )) &&
@@ -738,12 +738,14 @@ done
 # Mid-line edits must respect modes to the right of the cursor too.
 # Skip values belonging to global options and local write operations.
 local following=''
+local -a tail_args tail_flags
 local -i following_count=0
 local -i trailing_help=-1 trailing_boundary=0 literal_tail=0
 local -i trailing_globals=$globals
 for (( i=CURRENT+1; i<=$#words; ++i )); do
   word=${(Q)words[i]}
   if (( trailing_boundary )) && [[ -z $children ]]; then
+    tail_args+=("$word")
     (( ++following_count ))
     if (( following_count == 1 )); then following=$word; fi
     continue
@@ -754,10 +756,17 @@ for (( i=CURRENT+1; i<=$#words; ++i )); do
     continue
   fi
   if [[ $word != -* ]]; then
+    tail_args+=("$word")
     (( ++following_count ))
     if (( following_count == 1 )); then following=$word; fi
     continue
   fi
+  # Retain command-local names for validating a partially typed route.
+  flag=${word%%=*}
+  case $flag in
+    --profile|--config|--base-url|--timeout|--progress-jsonl|--task-output-version|--help|-h|--version|--quiet|-q|--quiet-json|--verbose|-v|--accessible|--json|--plain|--ndjson|--no-color|--fuzzy|--no-fuzzy|--no-input|--force|-f|--dry-run|-n|--ids-only) ;;
+    -?*) if [[ $flag != --* ]]; then flag="-$flag"; fi; tail_flags+=("$flag") ;;
+  esac
   option_name=${word#-}
   option_name=${option_name#-}
   if (( ${value_names[(Ie)$option_name]} )); then
@@ -848,43 +857,6 @@ if [[ -n $children ]]; then
         choices=(${choices:#upcoming})
       fi
     fi
-    if (( following_count )); then
-      # Check the selected group and, when editing the root, the child
-      # already present to its right against the same operand limits.
-      local -a no_operands routes=("$route")
-      local parent
-      local -i count
-      if [[ -z $route ]] && (( following_count > 1 )); then routes+=("${choices[@]}"); fi
-      for parent in "${routes[@]}"; do
-        count=$following_count
-        if [[ $parent != "$route" ]]; then (( --count )); fi
-        no_operands=()
-        case $parent in
-          task|workspace|notification) no_operands=(list ls) ;;
-          '') no_operands=(review schema doctor planner) ;;
-          auth) no_operands=(login status logout migrate repair) ;;
-          profile) no_operands=(list current) ;;
-          agent) no_operands=(planner status examples) ;;
-          completion) no_operands=(bash zsh fish powershell pwsh) ;;
-          project|section|comment|label) no_operands=(list ls add create update archive unarchive delete del rm) ;;
-          filter) no_operands=(list ls add) ;;
-          settings) no_operands=(view themes update) ;;
-          stats) no_operands=(goals vacation) ;;
-          'agent schedule') no_operands=(print) ;;
-        esac
-        if (( count > 1 )); then
-          case $parent in
-            project|profile|notification|completion|skill)
-              if [[ $parent == "$route" ]]; then no_operands=("${choices[@]}")
-              else no_operands+=("$following"); fi ;;
-            reminder) no_operands+=(update delete del rm) ;;
-            '') no_operands+=(view) ;;
-          esac
-        fi
-        if [[ $parent == "$route" ]]; then choices=("${(@)choices:|no_operands}")
-        elif (( ${no_operands[(Ie)$following]} )); then choices=(${choices:#$parent}); fi
-      done
-    fi
     local -i force=${leading[(I)--force]}
     if (( dry_run || force )); then
       case $route in
@@ -968,82 +940,143 @@ if (( has_export )) && [[ $route == agent || $route == 'agent run' || -z $route 
   specs=(${specs:#-n})
 fi
 
-# Keep switch and value arity separate. Only the selected leaf contributes
-# local options, so sibling commands cannot leak flags into each other.
-case $route in
-  'activity') switches=(--all); valued=(--since --until --type --event --project --by --limit --cursor) ;;
-  'add') switches=(--strict); valued=(--content --project --section --label --priority --due) ;;
-  'agent apply') valued=(--plan --confirm --planner --policy --on-error --plan-version --context-project --context-label --context-completed) ;;
-  'agent plan') valued=(--out --planner --plan-version --context-project --context-label --context-completed) ;;
-  'agent planner') switches=(--set); valued=(--cmd) ;;
-  'agent run') valued=(--plan --confirm --planner --policy --instruction --out --on-error --plan-version --context-project --context-label --context-completed) ;;
-  'agent schedule print') switches=(--cron); valued=(--weekly --policy --planner --instruction --plan --confirm --on-error --plan-version --context-project --context-label --context-completed --bin) ;;
-  'auth login') switches=(--token-stdin --print-env --oauth --oauth-device --read-only --no-browser); valued=(--credential-store --client-id --oauth-authorize-url --oauth-token-url --oauth-device-url --oauth-listen --oauth-redirect-uri) ;;
-  'auth migrate') valued=(--credential-store) ;;
-  'comment add') valued=(--content --task --project) ;;
-  'comment delete') valued=(--id) ;;
-  'comment list') switches=(--all); valued=(--task --project --cursor --limit) ;;
-  'comment update') valued=(--id --content) ;;
-  'completed') switches=(--all --wide); valued=(--completed-by --since --until --project --section --filter --cursor --limit --sort --sort-order --parent --truncate-width) ;;
-  'completion install') valued=(--path) ;;
-  'completion uninstall') valued=(--path) ;;
-  'doctor') switches=(--strict) ;;
-  'filter add') switches=(--favorite); valued=(--name --query --color) ;;
-  'filter delete') switches=(--yes); valued=(--id) ;;
-  'filter show') valued=(--sort --sort-order) ;;
-  'filter update') switches=(--favorite --unfavorite); valued=(--id --name --query --color) ;;
-  'inbox add') valued=(--content --description --section --label --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee) ;;
-  'label add') switches=(--favorite); valued=(--name --color --order) ;;
-  'label delete') valued=(--id) ;;
-  'label list') switches=(--all); valued=(--cursor --limit) ;;
-  'label update') switches=(--favorite --unfavorite); valued=(--id --name --color --order) ;;
-  'notification accept') valued=(--id) ;;
-  'notification list') switches=(--unread --read); valued=(--type --limit --offset) ;;
-  'notification read') switches=(--all --yes); valued=(--id) ;;
-  'notification reject') valued=(--id) ;;
-  'notification unread') valued=(--id) ;;
-  'notification view') valued=(--id) ;;
-  'planner') switches=(--set); valued=(--cmd) ;;
-  'project add') switches=(--favorite); valued=(--name --description --parent --color --view --workspace) ;;
-  'project archive') valued=(--id) ;;
-  'project browse') valued=(--id) ;;
-  'project collaborators') switches=(--all); valued=(--id --cursor --limit) ;;
-  'project delete') valued=(--id) ;;
-  'project list') switches=(--archived --all); valued=(--cursor --limit) ;;
-  'project move') switches=(--to-personal --yes); valued=(--id --to-workspace --visibility) ;;
-  'project unarchive') valued=(--id) ;;
-  'project update') switches=(--favorite); valued=(--id --name --description --color --view) ;;
-  'project view') valued=(--id) ;;
-  'reminder add') valued=(--task --before --at) ;;
-  'reminder delete') switches=(--yes); valued=(--id) ;;
-  'reminder list') valued=(--task) ;;
-  'reminder update') valued=(--id --before --at) ;;
-  'review') valued=(--filter --out) ;;
-  'schema') valued=(--name) ;;
-  'section add') valued=(--name --project) ;;
-  'section delete') valued=(--id) ;;
-  'section list') switches=(--all); valued=(--project --cursor --limit) ;;
-  'section update') valued=(--id --name) ;;
-  'settings update') valued=(--timezone --time-format --date-format --start-day --theme --auto-reminder --next-week --start-page --reminder-push --reminder-desktop --reminder-email --completed-sound-desktop --completed-sound-mobile) ;;
-  'skill install') valued=(--scope --path) ;;
-  'skill list') valued=(--scope --path) ;;
-  'skill uninstall') switches=('--keep-modified[Retain edited files during uninstall]'); valued=(--scope --path) ;;
-  'skill update') switches=('--backup[Back up modified files before update]'); valued=(--scope --path) ;;
-  'stats goals') valued=(--daily --weekly) ;;
-  'stats vacation') switches=(--on --off) ;;
-  'task add') switches=(--quick --natural '--reference=-::reference:(true false)'); valued=(--content --description --project --section --parent --label --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee --order) ;;
-  'task complete') switches=(--yes --forever); valued=(--id --filter) ;;
-  'task delete') switches=(--yes); valued=(--id) ;;
-  'task list') switches=(--all --all-projects --completed --wide); valued=(--filter --project --section --parent --label --id --cursor --limit --completed-by --since --until --preset --sort --truncate-width --sort-order) ;;
-  'task move') switches=(--yes --clear-parent --clear-section); valued=(--id --project --section --parent --filter) ;;
-  'task reopen') valued=(--id) ;;
-  'task reschedule') valued=(--id --due-date --due-datetime --due-local-datetime) ;;
-  'task update') switches=(--natural '--reference=-::reference:(true false)' --clear-due --clear-deadline --clear-labels --clear-assignee --clear-description); valued=(--id --content --description --label --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee --project --order) ;;
-  'task view') switches=(--full --include-children); valued=(--id --sort --sort-order) ;;
-  'today') valued=(--sort --sort-order) ;;
-  'upcoming') switches=(--wide); valued=(--days --project --label --sort --truncate-width --sort-order) ;;
-  inbox) valued=(--sort --sort-order) ;;
-esac
+# Use the same option definitions for the selected command and for each
+# candidate when editing a command before existing arguments.
+local -a candidates
+local candidate leaf
+local -i count
+if [[ -n $children ]] && (( ! topic && ! help_flag && (following_count || $#tail_flags) )); then
+  candidates=("${choices[@]}")
+fi
+for candidate in "${candidates[@]}" ''; do
+  leaf=$route
+  switches=()
+  valued=()
+  count=$following_count
+  if [[ -n $candidate ]]; then
+    leaf="${route:+$route }$candidate"
+    while (( count )) && [[ -n ${subcommands[$leaf]} ]]; do
+      word=$tail_args[following_count-count+1]
+      if [[ $word == help ]]; then break; fi
+      if [[ " ${subcommands[$leaf]} " != *" $word "* ]]; then
+        choices=(${choices:#$candidate})
+        continue 2
+      fi
+      leaf+=" $word"
+      (( --count ))
+    done
+    case $leaf in
+      'task show'|'project show') leaf="${leaf% *} view" ;;
+      'project create') leaf='project add' ;;
+      *' ls') leaf="${leaf% *} list" ;;
+      *' rm'|*' del') leaf="${leaf% *} delete" ;;
+    esac
+  fi
+  case $leaf in
+    'activity') switches=(--all); valued=(--since --until --type --event --project --by --limit --cursor) ;;
+    'add') switches=(--strict); valued=(--content --project --section --label --priority --due) ;;
+    'agent apply') valued=(--plan --confirm --planner --policy --on-error --plan-version --context-project --context-label --context-completed) ;;
+    'agent plan') valued=(--out --planner --plan-version --context-project --context-label --context-completed) ;;
+    'agent planner') switches=(--set); valued=(--cmd) ;;
+    'agent run') valued=(--plan --confirm --planner --policy --instruction --out --on-error --plan-version --context-project --context-label --context-completed) ;;
+    'agent schedule print') switches=(--cron); valued=(--weekly --policy --planner --instruction --plan --confirm --on-error --plan-version --context-project --context-label --context-completed --bin) ;;
+    'auth login') switches=(--token-stdin --print-env --oauth --oauth-device --read-only --no-browser); valued=(--credential-store --client-id --oauth-authorize-url --oauth-token-url --oauth-device-url --oauth-listen --oauth-redirect-uri) ;;
+    'auth migrate') valued=(--credential-store) ;;
+    'comment add') valued=(--content --task --project) ;;
+    'comment delete') valued=(--id) ;;
+    'comment list') switches=(--all); valued=(--task --project --cursor --limit) ;;
+    'comment update') valued=(--id --content) ;;
+    'completed') switches=(--all --wide); valued=(--completed-by --since --until --project --section --filter --cursor --limit --sort --sort-order --parent --truncate-width) ;;
+    'completion install') valued=(--path) ;;
+    'completion uninstall') valued=(--path) ;;
+    'doctor') switches=(--strict) ;;
+    'filter add') switches=(--favorite); valued=(--name --query --color) ;;
+    'filter delete') switches=(--yes); valued=(--id) ;;
+    'filter show') valued=(--sort --sort-order) ;;
+    'filter update') switches=(--favorite --unfavorite); valued=(--id --name --query --color) ;;
+    'inbox add') valued=(--content --description --section --label --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee) ;;
+    'label add') switches=(--favorite); valued=(--name --color --order) ;;
+    'label delete') valued=(--id) ;;
+    'label list') switches=(--all); valued=(--cursor --limit) ;;
+    'label update') switches=(--favorite --unfavorite); valued=(--id --name --color --order) ;;
+    'notification accept') valued=(--id) ;;
+    'notification list') switches=(--unread --read); valued=(--type --limit --offset) ;;
+    'notification read') switches=(--all --yes); valued=(--id) ;;
+    'notification reject') valued=(--id) ;;
+    'notification unread') valued=(--id) ;;
+    'notification view') valued=(--id) ;;
+    'planner') switches=(--set); valued=(--cmd) ;;
+    'project add') switches=(--favorite); valued=(--name --description --parent --color --view --workspace) ;;
+    'project archive') valued=(--id) ;;
+    'project browse') valued=(--id) ;;
+    'project collaborators') switches=(--all); valued=(--id --cursor --limit) ;;
+    'project delete') valued=(--id) ;;
+    'project list') switches=(--archived --all); valued=(--cursor --limit) ;;
+    'project move') switches=(--to-personal --yes); valued=(--id --to-workspace --visibility) ;;
+    'project unarchive') valued=(--id) ;;
+    'project update') switches=(--favorite); valued=(--id --name --description --color --view) ;;
+    'project view') valued=(--id) ;;
+    'reminder add') valued=(--task --before --at) ;;
+    'reminder delete') switches=(--yes); valued=(--id) ;;
+    'reminder list') valued=(--task) ;;
+    'reminder update') valued=(--id --before --at) ;;
+    'review') valued=(--filter --out) ;;
+    'schema') valued=(--name) ;;
+    'section add') valued=(--name --project) ;;
+    'section delete') valued=(--id) ;;
+    'section list') switches=(--all); valued=(--project --cursor --limit) ;;
+    'section update') valued=(--id --name) ;;
+    'settings update') valued=(--timezone --time-format --date-format --start-day --theme --auto-reminder --next-week --start-page --reminder-push --reminder-desktop --reminder-email --completed-sound-desktop --completed-sound-mobile) ;;
+    'skill install') valued=(--scope --path) ;;
+    'skill list') valued=(--scope --path) ;;
+    'skill uninstall') switches=('--keep-modified[Retain edited files during uninstall]'); valued=(--scope --path) ;;
+    'skill update') switches=('--backup[Back up modified files before update]'); valued=(--scope --path) ;;
+    'stats goals') valued=(--daily --weekly) ;;
+    'stats vacation') switches=(--on --off) ;;
+    'task add') switches=(--quick --natural '--reference=-::reference:(true false)'); valued=(--content --description --project --section --parent --label --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee --order) ;;
+    'task complete') switches=(--yes --forever); valued=(--id --filter) ;;
+    'task delete') switches=(--yes); valued=(--id) ;;
+    'task list') switches=(--all --all-projects --completed --wide); valued=(--filter --project --section --parent --label --id --cursor --limit --completed-by --since --until --preset --sort --truncate-width --sort-order) ;;
+    'task move') switches=(--yes --clear-parent --clear-section); valued=(--id --project --section --parent --filter) ;;
+    'task reopen') valued=(--id) ;;
+    'task reschedule') valued=(--id --due-date --due-datetime --due-local-datetime) ;;
+    'task update') switches=(--natural '--reference=-::reference:(true false)' --clear-due --clear-deadline --clear-labels --clear-assignee --clear-description); valued=(--id --content --description --label --priority --due --due-date --due-datetime --due-lang --duration --duration-unit --deadline --assignee --project --order) ;;
+    'task view') switches=(--full --include-children); valued=(--id --sort --sort-order) ;;
+    'today') valued=(--sort --sort-order) ;;
+    'upcoming') switches=(--wide); valued=(--days --project --label --sort --truncate-width --sort-order) ;;
+    inbox) valued=(--sort --sort-order) ;;
+  esac
+  [[ -n $candidate ]] || break
+  local -a accepted=("${valued[@]}") conflicts=()
+  for flag in "${switches[@]}"; do accepted+=("${flag%%[=\[]*}"); done
+  if (( count )); then
+    case $leaf in
+      review|schema|doctor|planner|'auth '*|'profile list'|'profile current'|'agent planner'|'agent examples'|'agent status'|'agent schedule print'|\
+      'task list'|'workspace list'|'notification list'|'filter list'|'filter add'|'settings '*|'stats '*|'section '*|'comment '*|'label '*|\
+      'project list'|'project add'|'project update'|'project archive'|'project unarchive'|'project delete')
+        choices=(${choices:#$candidate}); continue ;;
+      'completion install'|'completion uninstall'|'skill '*)
+        if (( count > 1 )); then choices=(${choices:#$candidate}); continue; fi ;;
+      'completion '*) choices=(${choices:#$candidate}); continue ;;
+      'project '*|'profile '*|'notification '*|'reminder update'|'reminder delete')
+        if (( count > 1 )); then choices=(${choices:#$candidate}); continue; fi
+        conflicts=(--id --all)
+        if [[ $leaf == 'project collaborators' ]]; then conflicts=(--id); fi ;;
+      'reminder list'|'reminder add') conflicts=(--task) ;;
+      'task complete'|'task move') conflicts=(--id --filter) ;;
+      'task add'|'inbox add'|add) conflicts=(--content) ;;
+      'task '*|'filter update'|'filter delete') conflicts=(--id) ;;
+      'agent run'|'agent apply') conflicts=(--plan --instruction) ;;
+      upcoming) conflicts=(--days) ;;
+    esac
+  fi
+  for flag in "${tail_flags[@]}"; do
+    if (( ! ${accepted[(Ie)$flag]} || ${conflicts[(Ie)$flag]} )); then
+      choices=(${choices:#$candidate})
+      break
+    fi
+  done
+done
 # Global ID validation runs before local help. A group followed by
 # --help is no longer a bare resource, unlike a list or the Inbox.
 local -i local_help=1
