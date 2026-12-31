@@ -258,6 +258,22 @@ func TestFishValueCompletion(t *testing.T) {
 		check(prefix+" --ids-only", "--ids-only")
 		check(prefix+" --task-output-version", "--task-output-version")
 	}
+	for _, root := range commandNames("") {
+		if idsOnlyEligible([]string{root, "help"}, false) {
+			check(root+" help --ids-only", "--ids-only")
+		} else {
+			check(root + " help --ids-only")
+		}
+		check(root+" help --task-output-version", "--task-output-version")
+	}
+	check("auth help login --ids-only")
+	check("agent help apply --ids-only")
+	check("agent help apply -h --ids-only", "--ids-only")
+	check("auth help login --task-output-version", "--task-output-version")
+	for _, shell := range []string{"BASH", "Zsh", "' Fish '", "PowerShell", "PWSH"} {
+		check("completion " + shell + " --ids-only")
+		check("completion " + shell + " --task-output-version")
+	}
 	check("task list --filter delete --ids-only", "--ids-only")
 	check("--profile task project --timeout 5 collaborators --ids-only", "--ids-only")
 	check("--progress-jsonl auth task --json show --task-output-version", "--task-output-version")

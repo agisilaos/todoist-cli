@@ -59,7 +59,7 @@ func TestCompletionInventoryGenerated(t *testing.T) {
 	}))
 	fmt.Fprintf(&out, "fishNoTaskVersion = %q\n", fishExcludedRoutes(func(args []string) bool {
 		// The view URL can select a task resource after the flag is entered.
-		return args[0] == "view" || taskResourceCommand(args)
+		return args[0] == "view" || (len(args) == 2 && args[1] == "help") || taskResourceCommand(args)
 	}))
 	fmt.Fprintf(&out, "powerShellSkillTargets = %q\n", powerShellWords(targets))
 	fmt.Fprintf(&out, "powerShellInventory = `%s`\n)\n", powerShellTables())
@@ -86,6 +86,10 @@ func TestCompletionInventoryGenerated(t *testing.T) {
 func fishExcludedRoutes(eligible func([]string) bool) string {
 	var routes []string
 	for _, cmd := range commandCatalog {
+		// Positional help bypasses version validation, but not IDs eligibility.
+		if !strings.Contains(cmd.path, " ") && !eligible([]string{cmd.path, "help"}) {
+			routes = append(routes, cmd.path+"/help")
+		}
 		if cmd.group || cmd.path == "help" || eligible(strings.Fields(cmd.path)) {
 			continue
 		}

@@ -2767,8 +2767,17 @@ function __todoist_output_allowed
                     set -e words[1]
                 end
             case '*'
-                if test "$word" = help; and not set -q route[2]
-                    return 0
+                if not set -q route[2]
+                    if test "$word" = help
+                        set -q route[1]; or return 0
+                        # Group help has its own output eligibility.
+                        set blocked 0
+                    else if test "$route[1]" = completion
+                        set -l shell (string trim -- "$word" | string lower)
+                        if contains -- "$shell" bash zsh fish powershell pwsh
+                            set word "$shell"
+                        end
+                    end
                 end
                 # The deepest route is agent schedule print.
                 set -q route[3]; and continue
