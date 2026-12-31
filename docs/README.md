@@ -151,6 +151,11 @@ topics. Keep `__todoist_needs_command` in sync with the global option parser.
 It stops suggesting commands after `--`, a local flag or a complete command,
 and while a global option needs a value.
 
+Fish filters `--ids-only` and `--task-output-version` by command. The generated
+exclusions use `idsOnlyEligible` and `taskResourceCommand`. Keep both options
+available while a group is incomplete. The `view` command can take a task URL,
+so Fish keeps the version option available there.
+
 For Fish, keep switches separate from options that take values. Use `-x`
 for required non-file arguments and `-r` for required arguments that allow
 filenames. Fish applies the mode to every option on the same line. Run

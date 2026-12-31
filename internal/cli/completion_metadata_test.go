@@ -54,6 +54,13 @@ func TestCompletionInventoryGenerated(t *testing.T) {
 			fmt.Fprintf(&out, "%s = %q\n", inventoryConstant(command.path), strings.Join(commandNames(command.path), " "))
 		}
 	}
+	fmt.Fprintf(&out, "fishNoIDsOnly = %q\n", fishExcludedRoutes(func(args []string) bool {
+		return idsOnlyEligible(args, false)
+	}))
+	fmt.Fprintf(&out, "fishNoTaskVersion = %q\n", fishExcludedRoutes(func(args []string) bool {
+		// The view URL can select a task resource after the flag is entered.
+		return args[0] == "view" || taskResourceCommand(args)
+	}))
 	fmt.Fprintf(&out, "powerShellSkillTargets = %q\n", powerShellWords(targets))
 	fmt.Fprintf(&out, "powerShellInventory = `%s`\n)\n", powerShellTables())
 	generated, err := format.Source([]byte(out.String()))
@@ -73,6 +80,22 @@ func TestCompletionInventoryGenerated(t *testing.T) {
 	if !bytes.Equal(bytes.ReplaceAll(current, []byte("\r\n"), []byte("\n")), generated) {
 		t.Fatal("stale completion inventory, run go generate ./internal/cli")
 	}
+}
+
+// Keep flags available until the user has selected a known leaf command.
+func fishExcludedRoutes(eligible func([]string) bool) string {
+	var routes []string
+	for _, cmd := range commandCatalog {
+		if cmd.group || cmd.path == "help" || eligible(strings.Fields(cmd.path)) {
+			continue
+		}
+		parent, name := commandParentAndName(cmd.path)
+		for _, word := range append([]string{name}, strings.Fields(cmd.aliases)...) {
+			path := strings.TrimSpace(parent + " " + word)
+			routes = append(routes, strings.ReplaceAll(path, " ", "/"))
+		}
+	}
+	return strings.Join(routes, " ")
 }
 
 func inventoryConstant(path string) string {

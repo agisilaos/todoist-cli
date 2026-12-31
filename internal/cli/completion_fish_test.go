@@ -182,7 +182,14 @@ func TestFishValueCompletion(t *testing.T) {
 			t.Fatalf("no flag inventory for %s", command)
 		}
 		var options []string
+		args := strings.Fields(command)
 		for flag := range globals {
+			if flag == "ids-only" && !idsOnlyEligible(args, false) {
+				continue
+			}
+			if flag == "task-output-version" && !taskResourceCommand(args) {
+				continue
+			}
 			options = append(options, "--"+flag)
 		}
 		for flag := range local {
@@ -228,6 +235,43 @@ func TestFishValueCompletion(t *testing.T) {
 	checkFlags("project update --name task --description add", "project update")
 	checkFlags("project view delete", "project view")
 	check("project list -- --")
+
+	// Cover commands outside the local flag inventory and ambiguous routes.
+	for _, cmd := range commandCatalog {
+		if cmd.group || cmd.path == "help" {
+			continue
+		}
+		args := strings.Fields(cmd.path)
+		for flag, eligible := range map[string]bool{
+			"--ids-only":            idsOnlyEligible(args, false),
+			"--task-output-version": cmd.path == "view" || taskResourceCommand(args),
+		} {
+			prefix := cmd.path + " " + flag
+			if eligible {
+				check(prefix, flag)
+			} else {
+				check(prefix)
+			}
+		}
+	}
+	for _, prefix := range []string{"task", "help task delete", "task help delete", "project delete -h", "--help agent apply", "skill install --help=true"} {
+		check(prefix+" --ids-only", "--ids-only")
+		check(prefix+" --task-output-version", "--task-output-version")
+	}
+	check("task list --filter delete --ids-only", "--ids-only")
+	check("--profile task project --timeout 5 collaborators --ids-only", "--ids-only")
+	check("--progress-jsonl auth task --json show --task-output-version", "--task-output-version")
+	check("view https://app.todoist.com/app/today --task-output-version", "--task-output-version")
+	check("project delete --id --help --ids-only")
+	check("task rm --help=false --ids-only")
+	check("--profile help agent schedule print --task-output-version")
+	check("inbox --sort due --ids-only", "--ids-only")
+	check("inbox add --ids-only")
+	check("completion pwsh --task-output-version")
+	value("project delete --task-output-version", "1 2")
+	check("project delete --id help --ids-only")
+	check("project delete --id --task-output-version --ids-only")
+	check("task delete --help --help=false --ids-only")
 
 	// Query the shell's completion engine without executing any CLI command.
 	const probe = `source ./todoist.fish; or exit 1

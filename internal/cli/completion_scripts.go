@@ -2730,6 +2730,57 @@ function __todoist_at
     return 1
 end
 
+# Match excluded leaf paths, never option values. Keep scanning after a
+# match because a trailing help switch can bypass output validation.
+function __todoist_output_allowed
+    # Preserve the numeric value menu for an explicitly typed version.
+    string match -q -- '--task-output-version=*' (commandline -ct); and return 0
+    set -l words (commandline -opc)
+    set -e words[1]
+    set -l route
+    set -l blocked 0
+    set -l show_help 0
+    while set -q words[1]
+        set -l word "$words[1]"
+        set -e words[1]
+        switch "$word"
+            case --
+                break
+            case --help -h
+                set show_help 1
+            case '--help=*' '-h=*'
+                set show_help 0
+                if string match -qr '=(1|t|T|true|True|TRUE)$' -- "$word"
+                    set show_help 1
+                end
+            case --task-output-version
+                set -q words[1]; or return 0
+                set -e words[1]
+            case --config --profile --base-url --timeout
+                set -e words[1]
+            case --progress-jsonl
+                if set -q words[1]; and not string match -q -- '-*' "$words[1]"
+                    set -e words[1]
+                end
+            case '-*'
+                if contains -- (string replace -r '^--?' '' -- "$word") ` + completionValueFlags + `
+                    set -e words[1]
+                end
+            case '*'
+                if test "$word" = help; and not set -q route[2]
+                    return 0
+                end
+                # The deepest route is agent schedule print.
+                set -q route[3]; and continue
+                set -a route "$word"
+                if contains -- (string join / -- $route) $argv
+                    set blocked 1
+                end
+        end
+    end
+    test $blocked = 0; or test $show_help = 1
+end
+
 # Global flags
 complete -c todoist -s h -l help -d "Show help"
 complete -c todoist -l version -d "Show version"
@@ -2740,8 +2791,8 @@ complete -c todoist -l accessible -d "Add screen-reader-friendly labels in human
 complete -c todoist -l json -d "JSON output"
 complete -c todoist -l plain -d "Plain output"
 complete -c todoist -l ndjson -d "NDJSON output"
-complete -c todoist -l ids-only -d "One raw ID per line (supported lists only)"
-complete -c todoist -l task-output-version -x -a '1 2' -d "Task JSON/NDJSON version (1 legacy, 2 faithful)"
+complete -c todoist -n '__todoist_output_allowed ` + fishNoIDsOnly + `' -l ids-only -d "One raw ID per line (supported lists only)"
+complete -c todoist -n '__todoist_output_allowed ` + fishNoTaskVersion + `' -l task-output-version -x -a '1 2' -d "Task JSON/NDJSON version (1 legacy, 2 faithful)"
 complete -c todoist -l no-color -d "Disable color"
 complete -c todoist -l no-input -d "Disable prompts"
 complete -c todoist -l timeout -x -d "Request timeout"
