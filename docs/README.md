@@ -164,9 +164,11 @@ space-separated and equals forms in the shell. Use `__todoist_at` for local
 flags so a command name inside an option value cannot activate another group.
 List each applicable subcommand and alias for task, project, filter, section,
 label, comment, reminder and notification flags. The Fish test compares their
-suggestions with the Go parser registrations. Register single-use free-form
-values separately with `__todoist_unused` so completing one option leaves
-its siblings available. Keep repeatable labels on task add and update.
+suggestions with the Go parser registrations. Register each single-use local
+value option separately with `__todoist_unused`, including file paths and
+options with a fixed set of choices. Leave repeatable labels on task add,
+task update, add and inbox add available, along with agent context labels
+and projects.
 
 For PowerShell command-flag completion, add a flag once: switches belong in
 `$todoistSwitchFlags`, and flags that consume a value belong in

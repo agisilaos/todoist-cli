@@ -2815,7 +2815,7 @@ complete -c todoist -l progress-jsonl -d "Emit progress events as JSONL"
 complete -c todoist -l base-url -x -d "Override API base URL"
 
 # auth
-complete -c todoist -n '__todoist_at auth login migrate' -l credential-store -x -a 'native file' -d "Credential storage backend"
+complete -c todoist -n '__todoist_at auth login migrate; and __todoist_unused credential-store' -l credential-store -x -a 'native file' -d "Credential storage backend"
 complete -c todoist -f -n '__todoist_needs_command auth' -a '` + completionWordsAuth + `'
 complete -c todoist -n '__todoist_at auth login' -l token-stdin -d "Read token from stdin"
 complete -c todoist -n '__todoist_at auth login' -l print-env -d "Print TODOIST_TOKEN export"
@@ -2823,12 +2823,12 @@ complete -c todoist -n '__todoist_at auth login' -l oauth -d "Authenticate via O
 complete -c todoist -n '__todoist_at auth login' -l oauth-device -d "Authenticate via OAuth device flow"
 complete -c todoist -n '__todoist_at auth login' -l read-only -d "Request read-only OAuth access"
 complete -c todoist -n '__todoist_at auth login' -l no-browser -d "Do not auto-open browser for OAuth flow"
-complete -c todoist -n '__todoist_at auth login' -l client-id -x -d "OAuth client ID"
-complete -c todoist -n '__todoist_at auth login' -l oauth-authorize-url -x -d "OAuth authorize URL"
-complete -c todoist -n '__todoist_at auth login' -l oauth-token-url -x -d "OAuth token URL"
-complete -c todoist -n '__todoist_at auth login' -l oauth-device-url -x -d "OAuth device code URL"
-complete -c todoist -n '__todoist_at auth login' -l oauth-listen -x -d "OAuth callback listen address"
-complete -c todoist -n '__todoist_at auth login' -l oauth-redirect-uri -x -d "OAuth redirect URI"
+complete -c todoist -n '__todoist_at auth login; and __todoist_unused client-id' -l client-id -x -d "OAuth client ID"
+complete -c todoist -n '__todoist_at auth login; and __todoist_unused oauth-authorize-url' -l oauth-authorize-url -x -d "OAuth authorize URL"
+complete -c todoist -n '__todoist_at auth login; and __todoist_unused oauth-token-url' -l oauth-token-url -x -d "OAuth token URL"
+complete -c todoist -n '__todoist_at auth login; and __todoist_unused oauth-device-url' -l oauth-device-url -x -d "OAuth device code URL"
+complete -c todoist -n '__todoist_at auth login; and __todoist_unused oauth-listen' -l oauth-listen -x -d "OAuth callback listen address"
+complete -c todoist -n '__todoist_at auth login; and __todoist_unused oauth-redirect-uri' -l oauth-redirect-uri -x -d "OAuth redirect URI"
 
 # profile
 complete -c todoist -f -n '__todoist_needs_command profile' -a '` + completionWordsProfile + `'
@@ -2899,10 +2899,10 @@ complete -c todoist -n '__todoist_at task list ls; and __todoist_unused since' -
 complete -c todoist -n '__todoist_at task list ls; and __todoist_unused until' -l until -x
 complete -c todoist -n '__todoist_at task list ls; and __todoist_unused truncate-width' -l truncate-width -x
 complete -c todoist -n '__todoist_at task list ls' -l all -l all-projects -l completed -l wide
-complete -c todoist -n '__todoist_at task list ls' -l completed-by -x -a 'completion due'
-complete -c todoist -n '__todoist_at task list ls' -l preset -x -a 'today overdue next7'
-complete -c todoist -n '__todoist_at task list ls view show' -l sort -x -a 'due deadline priority added updated completed content order none'
-complete -c todoist -n '__todoist_at task list ls view show' -l sort-order -x -a 'asc desc'
+complete -c todoist -n '__todoist_at task list ls; and __todoist_unused completed-by' -l completed-by -x -a 'completion due'
+complete -c todoist -n '__todoist_at task list ls; and __todoist_unused preset' -l preset -x -a 'today overdue next7'
+complete -c todoist -n '__todoist_at task list ls view show; and __todoist_unused sort' -l sort -x -a 'due deadline priority added updated completed content order none'
+complete -c todoist -n '__todoist_at task list ls view show; and __todoist_unused sort-order' -l sort-order -x -a 'asc desc'
 complete -c todoist -n '__todoist_at task view show' -l full -l include-children
 complete -c todoist -n '__todoist_at task add' -l quick
 complete -c todoist -n '__todoist_at task add update' -l natural -l reference
@@ -2914,8 +2914,9 @@ complete -c todoist -n '__todoist_at task add update; and __todoist_unused durat
 complete -c todoist -n '__todoist_at task add update; and __todoist_unused deadline' -l deadline -x
 complete -c todoist -n '__todoist_at task add update; and __todoist_unused assignee' -l assignee -x
 complete -c todoist -n '__todoist_at task add update; and __todoist_unused order' -l order -x
-complete -c todoist -n '__todoist_at task add update' -l duration-unit -x -a 'minute day'
-complete -c todoist -n '__todoist_at task add update; or __todoist_at add' -l priority -x -a '1\tp4 2\tp3 3\tp2 4\tp1 p1\tHighest p2\tAPI\ 3 p3\tAPI\ 2 p4\tLowest'
+complete -c todoist -n '__todoist_at task add update; and __todoist_unused duration-unit' -l duration-unit -x -a 'minute day'
+complete -c todoist -n '__todoist_at task add update; and __todoist_unused priority' -l priority -x -a '1\tp4 2\tp3 3\tp2 4\tp1 p1\tHighest p2\tAPI\ 3 p3\tAPI\ 2 p4\tLowest'
+complete -c todoist -n '__todoist_at add; and __todoist_unused priority' -l priority -x -a '1\tp4 2\tp3 3\tp2 4\tp1 p1\tHighest p2\tAPI\ 3 p3\tAPI\ 2 p4\tLowest'
 complete -c todoist -n '__todoist_at task add update reschedule; and __todoist_unused due-date' -l due-date -x
 complete -c todoist -n '__todoist_at task add update reschedule; and __todoist_unused due-datetime' -l due-datetime -x
 complete -c todoist -n '__todoist_at task reschedule; and __todoist_unused due-local-datetime' -l due-local-datetime -x
@@ -2940,15 +2941,15 @@ complete -c todoist -n '__todoist_at project add create; and __todoist_unused pa
 complete -c todoist -n '__todoist_at project add create; and __todoist_unused workspace' -l workspace -x
 complete -c todoist -n '__todoist_at project move' -l to-personal -l yes
 complete -c todoist -n '__todoist_at project move; and __todoist_unused to-workspace' -l to-workspace -x
-complete -c todoist -n '__todoist_at project move' -l visibility -x -a 'restricted team public'
+complete -c todoist -n '__todoist_at project move; and __todoist_unused visibility' -l visibility -x -a 'restricted team public'
 
 # workspace
 complete -c todoist -f -n '__todoist_needs_command workspace' -a '` + completionWordsWorkspace + `'
 
 # filter
 complete -c todoist -f -n '__todoist_needs_command filter' -a '` + completionWordsFilter + `'
-complete -c todoist -n '__todoist_at filter show' -l sort -x -a 'due deadline priority added updated completed content order none'
-complete -c todoist -n '__todoist_at filter show' -l sort-order -x -a 'asc desc'
+complete -c todoist -n '__todoist_at filter show; and __todoist_unused sort' -l sort -x -a 'due deadline priority added updated completed content order none'
+complete -c todoist -n '__todoist_at filter show; and __todoist_unused sort-order' -l sort-order -x -a 'asc desc'
 complete -c todoist -n '__todoist_at filter add update; and __todoist_unused name' -l name -x
 complete -c todoist -n '__todoist_at filter add update; and __todoist_unused query' -l query -x
 complete -c todoist -n '__todoist_at filter add update; and __todoist_unused color' -l color -x
@@ -3006,69 +3007,115 @@ complete -c todoist -n '__todoist_at notification view accept reject read unread
 complete -c todoist -n '__todoist_at notification read' -l all -l yes
 
 # activity
-complete -c todoist -n '__todoist_at activity' -l since -l until -l type -l event -l project -l by -l limit -l cursor -x
+complete -c todoist -n '__todoist_at activity; and __todoist_unused since' -l since -x
+complete -c todoist -n '__todoist_at activity; and __todoist_unused until' -l until -x
+complete -c todoist -n '__todoist_at activity; and __todoist_unused type' -l type -x
+complete -c todoist -n '__todoist_at activity; and __todoist_unused event' -l event -x
+complete -c todoist -n '__todoist_at activity; and __todoist_unused project' -l project -x
+complete -c todoist -n '__todoist_at activity; and __todoist_unused by' -l by -x
+complete -c todoist -n '__todoist_at activity; and __todoist_unused limit' -l limit -x
+complete -c todoist -n '__todoist_at activity; and __todoist_unused cursor' -l cursor -x
 complete -c todoist -n '__todoist_at activity' -l all
 
 # stats
 complete -c todoist -n '__fish_seen_subcommand_from stats'
 complete -c todoist -f -n '__todoist_needs_command stats' -a '` + completionWordsStats + `'
-complete -c todoist -n '__todoist_at stats goals' -l daily -l weekly -x
+complete -c todoist -n '__todoist_at stats goals; and __todoist_unused daily' -l daily -x
+complete -c todoist -n '__todoist_at stats goals; and __todoist_unused weekly' -l weekly -x
 complete -c todoist -n '__todoist_at stats vacation' -l on -l off
 
 # settings
 complete -c todoist -f -n '__todoist_needs_command settings' -a '` + completionWordsSettings + `'
-complete -c todoist -n '__todoist_at settings update' -l timezone -l auto-reminder -l start-page -x
-complete -c todoist -n '__todoist_at settings update' -l time-format -x -a '12 12h 24 24h'
-complete -c todoist -n '__todoist_at settings update' -l date-format -x -a 'us mm-dd-yyyy mdy intl dd-mm-yyyy dmy'
-complete -c todoist -n '__todoist_at settings update' -l start-day -l next-week -x -a 'monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun'
-complete -c todoist -n '__todoist_at settings update' -l theme -x -a 'todoist dark moonstone tangerine kale blueberry lavender raspberry'
-complete -c todoist -n '__todoist_at settings update' -l reminder-push -l reminder-desktop -l reminder-email -l completed-sound-desktop -l completed-sound-mobile -x -a 'true on yes 1 false off no 0'
+complete -c todoist -n '__todoist_at settings update; and __todoist_unused timezone' -l timezone -x
+complete -c todoist -n '__todoist_at settings update; and __todoist_unused auto-reminder' -l auto-reminder -x
+complete -c todoist -n '__todoist_at settings update; and __todoist_unused start-page' -l start-page -x
+complete -c todoist -n '__todoist_at settings update; and __todoist_unused time-format' -l time-format -x -a '12 12h 24 24h'
+complete -c todoist -n '__todoist_at settings update; and __todoist_unused date-format' -l date-format -x -a 'us mm-dd-yyyy mdy intl dd-mm-yyyy dmy'
+complete -c todoist -n '__todoist_at settings update; and __todoist_unused start-day' -l start-day -x -a 'monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun'
+complete -c todoist -n '__todoist_at settings update; and __todoist_unused next-week' -l next-week -x -a 'monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun'
+complete -c todoist -n '__todoist_at settings update; and __todoist_unused theme' -l theme -x -a 'todoist dark moonstone tangerine kale blueberry lavender raspberry'
+complete -c todoist -n '__todoist_at settings update; and __todoist_unused reminder-push' -l reminder-push -x -a 'true on yes 1 false off no 0'
+complete -c todoist -n '__todoist_at settings update; and __todoist_unused reminder-desktop' -l reminder-desktop -x -a 'true on yes 1 false off no 0'
+complete -c todoist -n '__todoist_at settings update; and __todoist_unused reminder-email' -l reminder-email -x -a 'true on yes 1 false off no 0'
+complete -c todoist -n '__todoist_at settings update; and __todoist_unused completed-sound-desktop' -l completed-sound-desktop -x -a 'true on yes 1 false off no 0'
+complete -c todoist -n '__todoist_at settings update; and __todoist_unused completed-sound-mobile' -l completed-sound-mobile -x -a 'true on yes 1 false off no 0'
 
 # inbox
 complete -c todoist -f -n '__todoist_needs_command inbox' -a '` + completionWordsInbox + `'
-complete -c todoist -n '__todoist_at inbox' -l sort -x -a 'due deadline priority added updated completed content order none'
-complete -c todoist -n '__todoist_at inbox' -l sort-order -x -a 'asc desc'
-complete -c todoist -n '__todoist_at inbox' -l content -l description -l section -l label -l due -l due-date -l due-datetime -l due-lang -l duration -l deadline -l assignee -x
-complete -c todoist -n '__todoist_at inbox' -l priority -x -a '1 2 3 4'
-complete -c todoist -n '__todoist_at inbox' -l duration-unit -x -a 'minute day'
+complete -c todoist -n '__todoist_at inbox; and __todoist_unused sort' -l sort -x -a 'due deadline priority added updated completed content order none'
+complete -c todoist -n '__todoist_at inbox; and __todoist_unused sort-order' -l sort-order -x -a 'asc desc'
+complete -c todoist -n '__todoist_at inbox; and __todoist_unused content' -l content -x
+complete -c todoist -n '__todoist_at inbox; and __todoist_unused description' -l description -x
+complete -c todoist -n '__todoist_at inbox; and __todoist_unused section' -l section -x
+complete -c todoist -n '__todoist_at inbox' -l label -x
+complete -c todoist -n '__todoist_at inbox; and __todoist_unused due' -l due -x
+complete -c todoist -n '__todoist_at inbox; and __todoist_unused due-date' -l due-date -x
+complete -c todoist -n '__todoist_at inbox; and __todoist_unused due-datetime' -l due-datetime -x
+complete -c todoist -n '__todoist_at inbox; and __todoist_unused due-lang' -l due-lang -x
+complete -c todoist -n '__todoist_at inbox; and __todoist_unused duration' -l duration -x
+complete -c todoist -n '__todoist_at inbox; and __todoist_unused deadline' -l deadline -x
+complete -c todoist -n '__todoist_at inbox; and __todoist_unused assignee' -l assignee -x
+complete -c todoist -n '__todoist_at inbox; and __todoist_unused priority' -l priority -x -a '1 2 3 4'
+complete -c todoist -n '__todoist_at inbox; and __todoist_unused duration-unit' -l duration-unit -x -a 'minute day'
 
 # review
-complete -c todoist -n '__todoist_at review' -l filter -x
-complete -c todoist -n '__todoist_at review' -l out -r -F
+complete -c todoist -n '__todoist_at review; and __todoist_unused filter' -l filter -x
+complete -c todoist -n '__todoist_at review; and __todoist_unused out' -l out -r -F
 
 # today
-complete -c todoist -n '__todoist_at today' -l sort -x -a 'due deadline priority added updated completed content order none'
-complete -c todoist -n '__todoist_at today' -l sort-order -x -a 'asc desc'
+complete -c todoist -n '__todoist_at today; and __todoist_unused sort' -l sort -x -a 'due deadline priority added updated completed content order none'
+complete -c todoist -n '__todoist_at today; and __todoist_unused sort-order' -l sort-order -x -a 'asc desc'
 
 # completed
-complete -c todoist -n '__todoist_at completed' -l completed-by -x -a 'completion due'
-complete -c todoist -n '__todoist_at completed' -l since -l until -l project -l section -l filter -l cursor -l limit -x
+complete -c todoist -n '__todoist_at completed; and __todoist_unused completed-by' -l completed-by -x -a 'completion due'
+complete -c todoist -n '__todoist_at completed; and __todoist_unused since' -l since -x
+complete -c todoist -n '__todoist_at completed; and __todoist_unused until' -l until -x
+complete -c todoist -n '__todoist_at completed; and __todoist_unused project' -l project -x
+complete -c todoist -n '__todoist_at completed; and __todoist_unused section' -l section -x
+complete -c todoist -n '__todoist_at completed; and __todoist_unused filter' -l filter -x
+complete -c todoist -n '__todoist_at completed; and __todoist_unused cursor' -l cursor -x
+complete -c todoist -n '__todoist_at completed; and __todoist_unused limit' -l limit -x
 complete -c todoist -n '__todoist_at completed' -l all -l wide
-complete -c todoist -n '__todoist_at completed' -l sort -x -a 'due deadline priority added updated completed content order none'
-complete -c todoist -n '__todoist_at completed' -l sort-order -x -a 'asc desc'
+complete -c todoist -n '__todoist_at completed; and __todoist_unused sort' -l sort -x -a 'due deadline priority added updated completed content order none'
+complete -c todoist -n '__todoist_at completed; and __todoist_unused sort-order' -l sort-order -x -a 'asc desc'
 
 # upcoming
-complete -c todoist -n '__todoist_at upcoming' -l days -l project -l label -l truncate-width -x
+complete -c todoist -n '__todoist_at upcoming; and __todoist_unused days' -l days -x
+complete -c todoist -n '__todoist_at upcoming; and __todoist_unused project' -l project -x
+complete -c todoist -n '__todoist_at upcoming; and __todoist_unused label' -l label -x
+complete -c todoist -n '__todoist_at upcoming; and __todoist_unused truncate-width' -l truncate-width -x
 complete -c todoist -n '__todoist_at upcoming' -l wide
-complete -c todoist -n '__todoist_at upcoming' -l sort -x -a 'due deadline priority added updated completed content order none'
-complete -c todoist -n '__todoist_at upcoming' -l sort-order -x -a 'asc desc'
+complete -c todoist -n '__todoist_at upcoming; and __todoist_unused sort' -l sort -x -a 'due deadline priority added updated completed content order none'
+complete -c todoist -n '__todoist_at upcoming; and __todoist_unused sort-order' -l sort-order -x -a 'asc desc'
 
 # add alias
-complete -c todoist -n '__todoist_at add' -l content -l project -l section -l label -l due -x
+complete -c todoist -n '__todoist_at add; and __todoist_unused content' -l content -x
+complete -c todoist -n '__todoist_at add; and __todoist_unused project' -l project -x
+complete -c todoist -n '__todoist_at add; and __todoist_unused section' -l section -x
+complete -c todoist -n '__todoist_at add' -l label -x
+complete -c todoist -n '__todoist_at add; and __todoist_unused due' -l due -x
 complete -c todoist -n '__todoist_at add' -l strict
 
 # agent
 complete -c todoist -f -n '__todoist_needs_command agent' -a '` + completionWordsAgent + `'
 complete -c todoist -f -n '__todoist_needs_command agent schedule' -a '` + completionWordsAgentSchedule + `'
-complete -c todoist -n '__todoist_at agent' -l confirm -l instruction -l plan-version -l context-project -l context-label -l context-completed -x
-complete -c todoist -n '__todoist_at agent' -l out -l planner -l policy -l plan -r -F
-complete -c todoist -n '__todoist_at agent' -l on-error -x -a 'fail continue'
+complete -c todoist -n '__todoist_at agent apply run schedule; and __todoist_unused confirm' -l confirm -x
+complete -c todoist -n '__todoist_at agent run schedule; and __todoist_unused instruction' -l instruction -x
+complete -c todoist -n '__todoist_at agent plan apply run schedule; and __todoist_unused plan-version' -l plan-version -x
+complete -c todoist -n '__todoist_at agent plan apply run schedule' -l context-project -x
+complete -c todoist -n '__todoist_at agent plan apply run schedule' -l context-label -x
+complete -c todoist -n '__todoist_at agent plan apply run schedule; and __todoist_unused context-completed' -l context-completed -x
+complete -c todoist -n '__todoist_at agent plan run; and __todoist_unused out' -l out -r -F
+complete -c todoist -n '__todoist_at agent plan apply run schedule; and __todoist_unused planner' -l planner -r -F
+complete -c todoist -n '__todoist_at agent apply run schedule; and __todoist_unused policy' -l policy -r -F
+complete -c todoist -n '__todoist_at agent apply run schedule; and __todoist_unused plan' -l plan -r -F
+complete -c todoist -n '__todoist_at agent apply run schedule; and __todoist_unused on-error' -l on-error -x -a 'fail continue'
 
 # skill
 complete -c todoist -f -n '__todoist_needs_command skill' -a '` + completionWordsSkill + `'
 complete -c todoist -f -n '__todoist_needs_command --target skill install list update uninstall' -a '` + completionSkillTargets + `'
-complete -c todoist -n '__todoist_at skill' -l scope -x -a 'local global'
-complete -c todoist -n '__todoist_at skill' -l path -r -a '(__fish_complete_directories)'
+complete -c todoist -n '__todoist_at skill; and __todoist_unused scope' -l scope -x -a 'local global'
+complete -c todoist -n '__todoist_at skill; and __todoist_unused path' -l path -r -a '(__fish_complete_directories)'
 complete -c todoist -n '__todoist_at skill update' -l backup
 complete -c todoist -n '__todoist_at skill uninstall' -l keep-modified
 
@@ -3076,11 +3123,12 @@ complete -c todoist -n '__todoist_at skill uninstall' -l keep-modified
 complete -c todoist -n '__todoist_at doctor' -l strict
 
 # schema
-complete -c todoist -n '__todoist_at schema' -l name -x
+complete -c todoist -n '__todoist_at schema; and __todoist_unused name' -l name -x
 
 # planner
 complete -c todoist -n '__todoist_at planner; or __todoist_at agent planner' -l set
-complete -c todoist -n '__todoist_at planner; or __todoist_at agent planner' -l cmd -r -F
+complete -c todoist -n '__todoist_at planner; and __todoist_unused cmd' -l cmd -r -F
+complete -c todoist -n '__todoist_at agent planner; and __todoist_unused cmd' -l cmd -r -F
 
 # completion helper
 complete -c todoist -f -n '__todoist_needs_command completion' -a '` + completionWordsCompletion + `'

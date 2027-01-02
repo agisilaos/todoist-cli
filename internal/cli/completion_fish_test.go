@@ -34,6 +34,15 @@ func TestFishOptionArity(t *testing.T) {
 					want = "-x"
 				}
 			}
+			if strings.Contains(line, "-n '__todoist_at ") && want != "" {
+				repeatable := name == "context-project" || name == "context-label" ||
+					(name == "label" && (strings.Contains(line, "__todoist_at task add update'") ||
+						strings.Contains(line, "__todoist_at inbox'") || strings.Contains(line, "__todoist_at add'")))
+				guarded := strings.Contains(line, "; and __todoist_unused "+name+"'")
+				if guarded == repeatable {
+					t.Errorf("incorrect repeat policy for --%s in %s", name, line)
+				}
+			}
 			for _, mode := range []string{"-r", "-x"} {
 				if slices.Contains(fields, mode) != (mode == want) {
 					t.Errorf("--%s: expected argument mode %q in %s", name, want, line)
@@ -323,6 +332,39 @@ func TestFishValueCompletion(t *testing.T) {
 	check("reminder rm --id 10 --id")
 	check("notification ls --offset 10 --offset")
 	check("notification list --limit 10 --off", "--offset")
+
+	for _, prefix := range []string{"add", "inbox add"} {
+		check(prefix+" --label home --lab", "--label")
+		check(prefix + " --priority 1 --priority")
+	}
+	for _, prefix := range []string{"agent plan", "agent apply", "agent run", "agent schedule print"} {
+		check(prefix+" --context-label work --context-l", "--context-label")
+		check(prefix+" --context-project=home --context-p", "--context-project")
+		check(prefix + " --context-completed 7d --context-completed")
+	}
+	check("task list --sort due --sort", "--sort-order")
+	check("task show --sort-order=asc --sort-order")
+	check("task update -priority p1 --priority")
+	check("upcoming --label home --label")
+	check("auth migrate --credential-store file --credential-store")
+	check("activity --limit 3 --limit")
+	check("settings update --next-week monday --next-week")
+	check("settings update --reminder-email=false --reminder-email")
+	check("skill update --scope local --scope")
+	checkFlags("review --out report", "review", "out")
+	check("agent run --policy policy.json --policy")
+	check("planner --cmd tool --cmd")
+	checkFlags("agent planner --cmd tool", "agent planner", "cmd")
+	for _, action := range []string{"plan", "apply", "run", "planner", "examples", "status"} {
+		checkFlags("agent "+action, "agent "+action)
+	}
+	check("agent planner --cmd tool --context-completed")
+	check("agent schedule print --pol", "--policy")
+	check("agent run --instruction --policy --pol", "--policy")
+	check("review --out report --out unr", "unrelated.txt")
+	check("agent run --policy p --policy=unr", "--policy=unrelated.txt")
+	value("skill list --scope local --scope", "local global")
+	value("settings update --next-week monday --start-day", "monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun")
 
 	// Query the shell's completion engine without executing any CLI command.
 	const probe = `source ./todoist.fish; or exit 1
