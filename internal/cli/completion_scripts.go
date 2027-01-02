@@ -2720,8 +2720,8 @@ function __todoist_multiline_words
     printf '%s' "$line" | read --null --tokenize --array parsed; or return 1
     # Padding a redirect leaves the operator token unchanged. Inside quotes
     # the space becomes part of the argument, distinguishing a literal ">".
-    # Mark escaped operators too. Skip pairs of literal backslashes.
-    set -l tagged (string replace -ar '\\\\\\\\(*SKIP)(*F)|\\\\[<>]' X -- "$line" | string collect)
+    # Mark escaped operators, including numeric escapes. Skip pairs of literal backslashes.
+    set -l tagged (string replace -ar '\\\\\\\\(*SKIP)(*F)|\\\\[<>xXuU0-7]' X -- "$line" | string collect)
     set -l padded (string replace -ar '((?:[0-9]*|&)(?:>>?|<)[&?]?)' '$1 ' -- "$tagged" | string collect)
     set -l marked
     printf '%s' "$padded" | read --null --tokenize --array marked; or return 1

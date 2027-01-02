@@ -121,6 +121,15 @@ func TestFishLegacyMultilineCompletion(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "todoist.fish"), []byte(script), 0600); err != nil {
 		t.Fatal(err)
 	}
+	var duplicates []string
+	for _, escape := range []string{"\\x3e", "\\X3C", "\\u003e", "\\U0000003c", "\\076", "\\\\x3e", "\"\\x3e\"", "\\x41"} {
+		duplicates = append(duplicates, "todoist task add --content "+escape+" --content")
+	}
+	for i, reply := range fishBatch(t, fish, dir, t.TempDir(), duplicates, 0) {
+		if reply != "" {
+			t.Errorf("%q: unexpected completion %q", duplicates[i], reply)
+		}
+	}
 	var queries, wants []string
 	check := func(query, want string) {
 		queries = append(queries, "todoist agent "+query)
@@ -132,6 +141,7 @@ func TestFishLegacyMultilineCompletion(t *testing.T) {
 	check("--profile \\< --config >file 'foo\nplanner' run --on-error=f", "--on-error=fail")
 	check("--config 'foo\nplanner' run >tod", "todoist.fish")
 	check("--config 'foo\nplanner' run 2> ", "todoist.fish")
+	check("--profile \\x3e --config >file 'foo\nplanner' run --on-error=f", "--on-error=fail")
 	for _, redirect := range []string{"2>&1", ">&2", "&>file", ">>file"} {
 		check("--config "+redirect+" 'foo\nplanner' run --on-error=f", "--on-error=fail")
 	}
