@@ -2712,9 +2712,23 @@ function __todoist_at
             set -l current (commandline -ct | string collect)
             test -n "$current"; and set -e parsed[-1]
             if set -q parsed[1]; and string match -qr '\n' -- $parsed
-                set -l flat (string join \n -- $parsed | string collect)
+                # read includes redirections. Skip only operators absent
+                # from -opc so a quoted ">" remains an ordinary argument.
+                set -l aligned
+                set -l index 1
+                while set -q parsed[1]
+                    set -l token "$parsed[1]"
+                    set -e parsed[1]
+                    if test "$token" != "$words[$index]"; and string match -qr '^([0-9]*|&)(>>?|<)[&?]?$' -- "$token"
+                        set -q parsed[1]; and set -e parsed[1]
+                        continue
+                    end
+                    set -a aligned "$token"
+                    set index (math $index + (count (string split \n -- "$token")))
+                end
+                set -l flat (string join \n -- $aligned | string collect)
                 set -l original (string join \n -- $words | string collect)
-                test "$flat" = "$original"; and set words $parsed
+                test "$flat" = "$original"; and set words $aligned
             end
         end
     end
