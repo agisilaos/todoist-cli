@@ -4,6 +4,7 @@ const powerShellCompletionMarker = "# todoist completion (powershell)"
 
 const powerShellCompletion = powerShellCompletionMarker + `
 ` + powerShellInventory + `
+$todoistLocalValues = '` + completionValueFlags + `'.Split(' ')
 $todoistSkillTargets = ` + powerShellSkillTargets + `
 $todoistGlobalFlags = @(
     '-h', '--help', '--version', '-q', '--quiet', '--quiet-json', '-v', '--verbose',
@@ -195,62 +196,68 @@ $todoistCompleter = {
         }
     }
 
+    # Match the global parser before selecting a command. Required values
+    # consume even flag-shaped words. Only progress has an optional value.
     $path = ''
-    $skipValue = $false
-    $afterDoubleDash = $false
+    $routeDone = $false
+    $pending = $null
+    $helpFlag = $false
+    $helpPath = $null
+    $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($token in $tokens) {
-        if ($skipValue) {
-            $skipValue = $false
-            continue
+        if ($null -ne $pending) {
+            $consume = $pending -ne '--progress-jsonl' -or !$token.StartsWith('-')
+            $pending = $null
+            if ($consume) { continue }
         }
-        if ($token -eq '--') {
-            $afterDoubleDash = $true
-            continue
-        }
-        if ($afterDoubleDash) {
-            continue
-        }
+        if ($token -eq '--') { return }
         if ($token.StartsWith('-')) {
-            $flag = $token
-            if ($token.Contains('=')) {
-                $flag = $token.Substring(0, $token.IndexOf('='))
-            } else {
-                $valueFlags = @($todoistValueFlags['']) + @($todoistValueFlags[$path])
-                if ($valueFlags -contains $flag) {
-                    $skipValue = $true
-                }
+            $parts = $token.Split('=', 2)
+            $flag = $parts[0]
+            if ($todoistValueFlags[''] -ccontains $flag) {
+                if ($parts.Count -eq 1) { $pending = $flag }
+            } elseif ($flag -cin @('--help', '-h')) {
+                $helpFlag = $parts.Count -eq 1 -or $parts[1] -cin @('1','t','T','true','True','TRUE')
+            } elseif ($todoistGlobalFlags -cnotcontains $token) {
+                # A shell can follow --path as well as precede it.
+                if ($path -notin @('completion install', 'completion uninstall')) { $routeDone = $true }
+                $name = $flag -creplace '^--?', ''
+                if ($todoistLocalValues -cnotcontains $name) { continue }
+                $flag = "--$name"
+                if ($parts.Count -eq 1) { $pending = $flag }
             }
+            [void]$seen.Add($flag)
             continue
         }
 
-        $children = @($todoistCommands[$path])
-        if ($children -contains $token) {
-            $candidatePath = if ($path) { "$path $token" } else { $token }
-            if ($todoistAliases.ContainsKey($candidatePath)) {
-                $path = $todoistAliases[$candidatePath]
-            } else {
-                $path = $candidatePath
-            }
+        if ($routeDone) { continue }
+        if ($token -ceq 'help' -and !$path.Contains(' ')) { $helpPath = "$path help".Trim() }
+        if ($path -eq 'completion' -and $token.Trim() -in @('bash', 'zsh', 'fish', 'powershell', 'pwsh')) {
+            $token = $token.Trim().ToLowerInvariant()
         }
+        # A shell after install/uninstall is an operand, not another subcommand.
+        if ($path -in @('completion install', 'completion uninstall') -or
+            $todoistCommands[$path] -notcontains $token) {
+            $routeDone = $true
+            continue
+        }
+        $path = if ($path) { "$path $token" } else { $token }
+        if ($todoistAliases.ContainsKey($path)) { $path = $todoistAliases[$path] }
     }
 
-    if ($afterDoubleDash) {
-        return
-    }
-
-    $valueFlag = $null
+    $valueFlag = $pending
     $valuePrefix = $wordToComplete
     $completionPrefix = ''
-    if ($wordToComplete.Contains('=')) {
+    if ($pending -eq '--progress-jsonl' -and $wordToComplete.StartsWith('-')) {
+        $valueFlag = $null
+    }
+    if ($null -eq $valueFlag -and $wordToComplete.Contains('=')) {
         $equals = $wordToComplete.IndexOf('=')
         $valueFlag = $wordToComplete.Substring(0, $equals)
         $valuePrefix = $wordToComplete.Substring($equals + 1)
         $completionPrefix = "$valueFlag="
-    } elseif ($tokens.Count -gt 0) {
-        $previous = $tokens[$tokens.Count - 1]
-        $valueFlags = @($todoistValueFlags['']) + @($todoistValueFlags[$path])
-        if ($valueFlags -contains $previous) {
-            $valueFlag = $previous
+        if ($valueFlag -cmatch '^-[^-]' -and $todoistLocalValues -ccontains $valueFlag.Substring(1)) {
+            $valueFlag = "-$valueFlag"
         }
     }
 
@@ -271,17 +278,47 @@ $todoistCompleter = {
         return
     }
 
-	$flags = @($todoistGlobalFlags) + @($todoistSwitchFlags[$path]) + @($todoistValueFlags[$path])
-	if ($wordToComplete.StartsWith('-')) {
-		$candidates = $flags
-	} else {
-		$candidates = @($todoistCommands[$path]) + $flags
-		if ($path -in @('skill install', 'skill list', 'skill update', 'skill uninstall')) {
-			$candidates += $todoistSkillTargets
-		}
-	}
+    $blocked = @()
+    foreach ($flag in @('--config', '--base-url', '--profile', '--progress-jsonl')) {
+        if ($seen.Contains($flag)) { $blocked += $flag }
+    }
+    if ($seen.Contains('--quiet') -or $seen.Contains('-q')) { $blocked += @('--verbose', '-v') }
+    if ($seen.Contains('--verbose') -or $seen.Contains('-v')) { $blocked += @('--quiet', '-q') }
 
-	foreach ($candidate in ($candidates | Sort-Object -Unique)) {
+    # Version exits before mode validation. Help still checks mode conflicts.
+    if (!$seen.Contains('--version')) {
+        $modes = @('--json', '--plain', '--ndjson', '--ids-only')
+        foreach ($mode in $modes) {
+            if ($seen.Contains($mode)) { $blocked += $modes -ne $mode }
+        }
+        if (!$helpFlag -and $null -ne $helpPath) {
+            $blocked += @($todoistUnsupported[$helpPath])
+        } elseif (!$helpFlag) {
+            $blocked += @($todoistUnsupported[$path])
+            if ($seen.Contains('--plain') -or $seen.Contains('--ids-only') -or
+                $seen.Contains('--dry-run') -or $seen.Contains('-n')) {
+                $blocked += '--task-output-version'
+            }
+        }
+    }
+
+    $repeatable = @('--context-label', '--context-project')
+    if ($path -in @('add', 'inbox add', 'task add', 'task update')) { $repeatable += '--label' }
+    if ($path) {
+        foreach ($flag in $todoistValueFlags[$path]) {
+            if ($seen.Contains($flag) -and $flag -notin $repeatable) { $blocked += $flag }
+        }
+    }
+    $candidates = @($todoistGlobalFlags) + @($todoistSwitchFlags[$path]) + @($todoistValueFlags[$path])
+    if (!$wordToComplete.StartsWith('-')) {
+        if (!$routeDone) { $candidates += @($todoistCommands[$path]) }
+        if ($path -in @('skill install', 'skill list', 'skill update', 'skill uninstall')) {
+            $candidates += $todoistSkillTargets
+        }
+    }
+
+    foreach ($candidate in ($candidates | Sort-Object -Unique)) {
+        if ($blocked -contains $candidate) { continue }
         if ($candidate.StartsWith($wordToComplete, [System.StringComparison]::OrdinalIgnoreCase)) {
             New-Object System.Management.Automation.CompletionResult -ArgumentList @($candidate, $candidate, 'ParameterValue', $candidate)
         }
@@ -290,5 +327,5 @@ $todoistCompleter = {
 
 Register-ArgumentCompleter -Native -CommandName todoist -ScriptBlock $todoistCompleter
 
-Remove-Variable todoistCommands, todoistAliases, todoistGlobalFlags, todoistSwitchFlags, todoistValueFlags, todoistValues, todoistSkillTargets, todoistCompleter
+Remove-Variable todoistLocalValues, todoistUnsupported, todoistCommands, todoistAliases, todoistGlobalFlags, todoistSwitchFlags, todoistValueFlags, todoistValues, todoistSkillTargets, todoistCompleter
 `

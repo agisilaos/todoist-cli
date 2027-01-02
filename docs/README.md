@@ -186,6 +186,12 @@ space-separated and `=` values, aliases, and the `--` boundary; exercise them wi
 the PowerShell smoke test. Public help and other shells retain their own flag
 presentation and behavior.
 
+PowerShell tracks completed options separately from pending values. Keep
+repeatable labels and agent context selectors available. The generated
+`$todoistUnsupported` table uses the CLI’s output eligibility checks after
+alias resolution. Keep `view` open for a task URL and incomplete groups open
+for subcommands. Test changes with `pwsh -NoProfile -File scripts/test-powershell-completion.ps1`.
+
 ## Schema JSON generation
 
 After changing a schema definition or its registration in `internal/cli/schema.go`,

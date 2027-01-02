@@ -147,5 +147,28 @@ func powerShellTables() string {
 		}
 	}
 	out.WriteString("}\n")
+	// The PowerShell scanner canonicalizes aliases before consulting this table.
+	out.WriteString("\n$todoistUnsupported = @{\n")
+	for _, command := range commandCatalog {
+		// The CLI checks ID eligibility before dispatching positional help.
+		if !strings.Contains(command.path, " ") && !idsOnlyEligible([]string{command.path, "help"}, false) {
+			fmt.Fprintf(&out, "    '%s help' = @('--ids-only')\n", command.path)
+		}
+		if command.group || command.path == "help" {
+			continue
+		}
+		args := strings.Fields(command.path)
+		var excluded []string
+		if !idsOnlyEligible(args, false) {
+			excluded = append(excluded, "--ids-only")
+		}
+		if command.path != "view" && !taskResourceCommand(args) {
+			excluded = append(excluded, "--task-output-version")
+		}
+		if len(excluded) != 0 {
+			fmt.Fprintf(&out, "    '%s' = %s\n", command.path, powerShellWords(excluded))
+		}
+	}
+	out.WriteString("}\n")
 	return out.String()
 }
