@@ -8,7 +8,7 @@ import (
 // Keep only registration metadata. A flag.Value can contain private input.
 type optionValueError struct {
 	command, name, usage string
-	repeated             bool
+	repeated, omitHint   bool
 }
 
 func (e *optionValueError) Error() string {

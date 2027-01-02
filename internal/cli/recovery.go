@@ -265,7 +265,7 @@ func writeRecoveryHints(ctx *Context, err error) {
 		fmt.Fprintf(ctx.Stderr, "For stored login, use a protected token file with %s --no-input --token-stdin < token.txt\n", loginRetryCommand(ctx))
 	case errors.As(err, &usage) && usage.Code == exitUsage && ctx.HelpPath != "":
 		var option *optionValueError
-		if errors.As(err, &option) && !strings.HasPrefix(ctx.HelpPath, "completion ") {
+		if errors.As(err, &option) && !option.omitHint && !strings.HasPrefix(ctx.HelpPath, "completion ") {
 			fmt.Fprintln(ctx.Stderr, optionValueHint(option))
 		}
 		if errors.Is(err, errMissingTaskViewRef) {

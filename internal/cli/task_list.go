@@ -54,6 +54,10 @@ func taskList(ctx *Context, args []string) error {
 	fs.IntVar(&truncateWidth, "truncate-width", 0, "Override table width (human output)")
 	bindHelpFlag(fs, &help)
 	if err := parseFlagsOnly(fs, args); err != nil {
+		var option *optionValueError
+		if errors.As(err, &option) {
+			option.omitHint = conflictsWithListMode(fs, args, option.name)
+		}
 		return &CodeError{Code: exitUsage, Err: err}
 	}
 	if help {
@@ -81,8 +85,7 @@ func taskList(ctx *Context, args []string) error {
 	if plan.Mode == "completed" {
 		var unsupported string
 		fs.Visit(func(f *flag.Flag) {
-			switch f.Name {
-			case "id", "label", "preset":
+			if unsupportedCompletedSelector(f.Name) {
 				unsupported = f.Name
 			}
 		})
@@ -115,6 +118,62 @@ func taskList(ctx *Context, args []string) error {
 		}, sorting)
 	}
 	return taskListActive(ctx, project, section, parent, label, ids, cursor, limit, all, allProjects, wide, sorting)
+}
+
+func unsupportedCompletedSelector(name string) bool {
+	return name == "id" || name == "label" || name == "preset"
+}
+
+// Value errors occur before FlagSet.Parse. On this error path only,
+// avoid advertising selectors that the requested list mode rejects.
+func conflictsWithListMode(fs *flag.FlagSet, args []string, failed string) bool {
+	isSelector := func(name string) bool {
+		switch name {
+		case "project", "section", "parent", "label", "id":
+			return true
+		}
+		return false
+	}
+	if !isSelector(failed) && failed != "filter" && failed != "preset" {
+		return false
+	}
+	var completed, filtered, selected bool
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--" {
+			break
+		}
+		name, inline := splitFlagName(args[i])
+		f := fs.Lookup(name)
+		if f == nil {
+			continue
+		}
+		_, value, _ := strings.Cut(args[i], "=")
+		if !inline && !isFlagBool(f.Value) {
+			i++
+			if i == len(args) {
+				break
+			}
+			value = args[i]
+		}
+		switch name {
+		case "completed":
+			completed = true
+			if inline {
+				completed, _ = strconv.ParseBool(value)
+			}
+		case "filter", "preset":
+			filtered = filtered || strings.TrimSpace(value) != ""
+		default:
+			selected = selected || (isSelector(name) && value != "")
+		}
+	}
+	if completed {
+		return unsupportedCompletedSelector(failed)
+	}
+	if isSelector(failed) {
+		return filtered
+	}
+	return selected
 }
 
 func taskListActive(ctx *Context, project, section, parent, label, ids, cursor string, limit int, all bool, allProjects bool, wide bool, sorting taskSortOptions) error {

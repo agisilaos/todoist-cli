@@ -75,3 +75,43 @@ func TestOptionValueHintMatchesLeafFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskListSelectorRecovery(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.json")
+	for _, selector := range []string{"--id", "--label", "--preset"} {
+		for _, prefix := range [][]string{{"completed"}, {"task", "ls", "--completed"}, {"task", "list", "-completed=true"}} {
+			for _, tail := range [][]string{{selector}, {selector + "=first", selector, "second"}} {
+				args := append(prefix, tail...)
+				code, out, stderr := executeAuthorization(t, config, args...)
+				if code != exitUsage || out != "" || strings.Contains(stderr, " — ") || !strings.Contains(stderr, selector) || !strings.Contains(stderr, "See:") {
+					t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, out, stderr)
+				}
+			}
+		}
+	}
+	for _, tc := range []struct {
+		args []string
+		hint bool
+	}{
+		{[]string{"task", "list", "--label=a", "--label=b", "--completed"}, false},
+		{[]string{"task", "list", "--label=a", "--label=b", "--", "--completed"}, true},
+		{[]string{"task", "list", "--cursor", "--completed", "--label"}, true},
+		{[]string{"task", "list", "--cursor", "--", "--completed", "--label"}, false},
+		{[]string{"completed", "--completed=false", "--id"}, true},
+		{[]string{"completed", "--project"}, true},
+		{[]string{"completed", "--filter"}, true},
+		{[]string{"task", "list", "--filter", "work", "--project"}, false},
+		{[]string{"task", "list", "--preset=today", "--section"}, false},
+		{[]string{"task", "list", "--parent=x", "--filter"}, false},
+		{[]string{"task", "list", "--id=x", "--preset"}, false},
+		{[]string{"task", "list", "--label=a", "--label=b", "--filter", "work"}, false},
+		{[]string{"task", "list", "--filter=  ", "--project"}, true},
+		{[]string{"completed", "--filter", "work", "--project"}, true},
+		{[]string{"task", "list", "--cursor", "--filter", "--project"}, true},
+	} {
+		code, out, stderr := executeAuthorization(t, config, tc.args...)
+		if code != exitUsage || out != "" || strings.Contains(stderr, " — ") != tc.hint {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q", tc.args, code, out, stderr)
+		}
+	}
+}
