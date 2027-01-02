@@ -2700,6 +2700,8 @@ complete -c todoist -f -n '__todoist_needs_command; and __todoist_at help' -a 'e
 function __todoist_at
     set -l words (commandline -opc)
     set -e words[1]
+    # Skip unrelated registrations. A hit may still be an option value.
+    contains -- "$argv[1]" $words; or return 1
     set -l root
     while set -q words[1]
         set -l word "$words[1]"

@@ -366,6 +366,30 @@ func TestFishValueCompletion(t *testing.T) {
 	value("skill list --scope local --scope", "local global")
 	value("settings update --next-week monday --start-day", "monday tuesday wednesday thursday friday saturday sunday mon tue wed thu fri sat sun")
 
+	// Bound each Fish process independently as the command matrix grows.
+	home := t.TempDir()
+	var replies []string
+	for batch := range slices.Chunk(queries, 100) {
+		replies = append(replies, fishBatch(t, fish, dir, home, batch, len(replies))...)
+	}
+	for i, reply := range replies {
+		var got []string
+		for line := range strings.SplitSeq(strings.TrimSpace(reply), "\n") {
+			if line != "" {
+				candidate, _, _ := strings.Cut(line, "\t")
+				got = append(got, candidate)
+			}
+		}
+		slices.Sort(got)
+		slices.Sort(wants[i])
+		if !slices.Equal(got, wants[i]) {
+			t.Errorf("query %d %q: got %q, want %q", i+1, queries[i], got, wants[i])
+		}
+	}
+}
+
+func fishBatch(t *testing.T, fish, dir, home string, queries []string, offset int) []string {
+	t.Helper()
 	// Query the shell's completion engine without executing any CLI command.
 	const probe = `source ./todoist.fish; or exit 1
 while read -lz query
@@ -377,29 +401,15 @@ exit 0`
 	defer cancel()
 	cmd := exec.CommandContext(ctx, fish, "--no-config", "-c", probe)
 	cmd.Dir = dir
-	home := t.TempDir()
 	cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "XDG_CONFIG_HOME=" + home, "XDG_DATA_HOME=" + home}
 	cmd.Stdin = strings.NewReader(strings.Join(queries, "\x00") + "\x00")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("fish: %v: %s", err, out)
+		t.Fatalf("fish batch starting at query %d: %v: %s", offset+1, err, out)
 	}
 	replies := strings.Split(string(out), "BEGIN\n")
 	if len(replies) != len(queries)+1 || replies[0] != "" {
-		t.Fatalf("unexpected fish output: %s", out)
+		t.Fatalf("unexpected fish output starting at query %d: %s", offset+1, out)
 	}
-	for i, reply := range replies[1:] {
-		var got []string
-		for line := range strings.SplitSeq(strings.TrimSpace(reply), "\n") {
-			if line != "" {
-				candidate, _, _ := strings.Cut(line, "\t")
-				got = append(got, candidate)
-			}
-		}
-		slices.Sort(got)
-		slices.Sort(wants[i])
-		if !slices.Equal(got, wants[i]) {
-			t.Errorf("%q: got %q, want %q", queries[i], got, wants[i])
-		}
-	}
+	return replies[1:]
 }
