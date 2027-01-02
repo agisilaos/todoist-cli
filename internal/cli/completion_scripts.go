@@ -2842,8 +2842,22 @@ function __todoist_unused
 
     set -l words (commandline -opc)
     set -e words[1]
-    # Most options are absent. Only parse arity for possible matches.
     string match -qr -- "^--?$argv[1](=|\z)" $words; or return 0
+
+    # commandline -opc omits redirections but splits multiline arguments.
+    # Retokenize possible literal or escaped newlines without evaluating them.
+    set -l line (commandline -pc | string collect)
+    if string match -qr '[\n\\\\]' -- "$line"
+        set -l parsed
+        printf '%s' "$line" | read --null --tokenize --array parsed; or return 0
+        set -e parsed[1 -1]
+        if string match -qr '\n' -- $parsed
+            # read also tokenizes redirections. If the streams disagree,
+            # keep the option available instead of guessing its position.
+            test (string join \n -- $parsed | string collect) = (string join \n -- $words | string collect); or return 0
+            set words $parsed
+        end
+    end
     while set -q words[1]
         set -l word "$words[1]"
         set -e words[1]

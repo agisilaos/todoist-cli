@@ -303,6 +303,14 @@ func TestFishValueCompletion(t *testing.T) {
 	check("task list --wide --wi", "--wide")
 	check("task update --content -- --description x --description")
 	check("task update --id -1 --id")
+	check("task update --description 'Example\n--id=123' --id", "--id")
+	check("task update --description 'Example\n--id=123' --id 2 --id")
+	check("task update --description Example\\n--id=123 --id", "--id")
+	check("task list --filter 'x\n--' --limit 5 --limit")
+	check("task update > --id=123 --id", "--id")
+	check("task update --description 'a\nb' > --id=123 --id", "--id")
+	check("task update --description > file --id 'a\nb' --id", "--id")
+	check("task update --description > file --id --id", "--id")
 	check("task update --content --id --id", "--id")
 	check("task update --content=one --desc", "--description")
 	check("task update --content=one --content unr")
@@ -318,7 +326,7 @@ func TestFishValueCompletion(t *testing.T) {
 
 	// Query the shell's completion engine without executing any CLI command.
 	const probe = `source ./todoist.fish; or exit 1
-while read -l query
+while read -lz query
     echo BEGIN
     complete -C "$query"
 end
@@ -329,7 +337,7 @@ exit 0`
 	cmd.Dir = dir
 	home := t.TempDir()
 	cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "XDG_CONFIG_HOME=" + home, "XDG_DATA_HOME=" + home}
-	cmd.Stdin = strings.NewReader(strings.Join(queries, "\n") + "\n")
+	cmd.Stdin = strings.NewReader(strings.Join(queries, "\x00") + "\x00")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("fish: %v: %s", err, out)
