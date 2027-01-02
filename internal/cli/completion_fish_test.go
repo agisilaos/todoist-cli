@@ -158,6 +158,10 @@ func TestFishValueCompletion(t *testing.T) {
 	value("agent --config 'foo\nplanner' run --on-error", "fail continue")
 	value("--profile 'foo\nplanner' agent apply --on-error", "fail continue")
 	value("agent --config foo\\nplanner schedule print --on-error", "fail continue")
+	value("agent --config >foo 2>&1 'foo\nplanner' run --on-error", "fail continue")
+	check("agent --config >foo 2>&1 'foo\nplanner' run --on-error=f", "--on-error=fail")
+	check("agent run --instruction >foo 2>&1 'foo\n--policy' --instruction")
+	check("agent run --instruction >foo 2>&1 'foo\n--policy' --pol", "--policy")
 	value("agent run >file --on-error", "fail continue")
 	value("agent --config 'foo\nplanner' --profile >file '>' run --on-error", "fail continue")
 	value("agent --config 'foo\nplanner' >run run --on-error", "fail continue")
@@ -242,6 +246,8 @@ func TestFishValueCompletion(t *testing.T) {
 			checkFlags(group+" "+alias, command.path)
 		}
 	}
+	// parseGlobalFlags keeps --json as the instruction value, so --on-error is the policy value.
+	checkFlags("agent run --instruction --json --policy --on-error fail", "agent run", "instruction", "policy")
 	checkFlags("add", "add")
 	checkFlags("--profile delete task --config update ls", "task list")
 	checkFlags("task add --content move", "task add", "content")

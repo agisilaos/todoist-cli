@@ -2707,34 +2707,41 @@ function __todoist_multiline_words
     set -l current (commandline -ct | string collect)
     test -n "$current"; and set -e parsed[-1]
 
-    set -l aligned
-    while set -q parsed[1]; and set -q argv[1]
-        set -l token "$parsed[1]"
-        set -e parsed[1]
-        # A redirect target may equal the first line of the next argument.
-        if test "$token" != "$argv[1]"; and string match -qr '^([0-9]*|&)(>>?|<)[&?]?$' -- "$token"
-            if set -q parsed[2]; and string match -qr '\n' -- "$parsed[2]"
-                set -e parsed[1]
+    # A quoted operator looks like a redirect after tokenization. If skipping
+    # targets loses an argument, retry matching individual tokens instead.
+    for mode in redirects literal
+        set -l tokens $parsed
+        set -l words $argv
+        set -l aligned
+        while set -q tokens[1]; and set -q words[1]
+            set -l token "$tokens[1]"
+            set -e tokens[1]
+            # A redirect target may equal the first line of the next argument.
+            if test "$mode" = redirects; and test "$token" != "$words[1]"; and string match -qr '^([0-9]*|&)(>>?|<)[&?]?$' -- "$token"
+                set -q tokens[1]; and set -e tokens[1]
+                continue
             end
-            continue
-        end
-        set -l parts (string split \n -- "$token")
-        set -l n (count $parts)
-        set -q argv[$n]; or continue
-        set -l matched 1
-        for part in $parts
-            if test "$part" != "$argv[$matched]"
-                set matched 0
-                break
+            set -l parts (string split \n -- "$token")
+            set -l n (count $parts)
+            set -q words[$n]; or continue
+            set -l matched 1
+            for part in $parts
+                if test "$part" != "$words[$matched]"
+                    set matched 0
+                    break
+                end
+                set matched (math $matched + 1)
             end
-            set matched (math $matched + 1)
+            test $matched = 0; and continue
+            set -a aligned "$token"
+            set -e words[1..$n]
         end
-        test $matched = 0; and continue
-        set -a aligned "$token"
-        set -e argv[1..$n]
+        if not set -q words[1]
+            string join0 -- $aligned
+            return 0
+        end
     end
-    set -q argv[1]; and return 1
-    string join0 -- $aligned
+    return 1
 end
 
 # Match the root and, when specified, one of its subcommands. Stop
