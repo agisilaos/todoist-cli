@@ -2695,13 +2695,28 @@ complete -c todoist -f -n '__todoist_needs_command' -a '` + completionWordsRoot 
 
 complete -c todoist -f -n '__todoist_needs_command; and __todoist_at help' -a 'examples'
 
-# read preserves multiline tokens but includes redirections. Match each
-# argument against the flattened words from -opc, which omits redirects.
-# Emit only a complete match, with NUL separators to preserve boundaries.
+# Raw tokens omit redirects and the current word, retaining the quoting
+# needed to distinguish embedded newlines from token separators.
 function __todoist_multiline_words
+    set -l parsed
+    if commandline -pc --tokens-raw 2>/dev/null | read --null --tokenize --array parsed
+        # read emits each unquoted newline as a separate token.
+        set -l words
+        while set -q parsed[2]
+            test "$parsed[2]" = \n; or return 1
+            set -a words "$parsed[1]"
+            set -e parsed[1..2]
+        end
+        set -q parsed[1]; and set -a words "$parsed[1]"
+        set -e words[1]
+        string join0 -- $words
+        return
+    end
+
+    # Older Fish lacks --tokens-raw. Match the full line against the
+    # redirect-free words from -opc, which splits embedded newlines.
     set -l line "$argv[1]"
     set -e argv[1]
-    set -l parsed
     printf '%s' "$line" | read --null --tokenize --array parsed; or return 1
     set -e parsed[1]
     set -l current (commandline -ct | string collect)
@@ -2709,7 +2724,7 @@ function __todoist_multiline_words
 
     # A quoted operator looks like a redirect after tokenization. If skipping
     # targets loses an argument, retry matching individual tokens instead.
-    for mode in redirects literal
+    for mode in redirects unmatched literal
         set -l tokens $parsed
         set -l words $argv
         set -l aligned
@@ -2717,9 +2732,11 @@ function __todoist_multiline_words
             set -l token "$tokens[1]"
             set -e tokens[1]
             # A redirect target may equal the first line of the next argument.
-            if test "$mode" = redirects; and test "$token" != "$words[1]"; and string match -qr '^([0-9]*|&)(>>?|<)[&?]?$' -- "$token"
-                set -q tokens[1]; and set -e tokens[1]
-                continue
+            if test "$mode" != literal; and string match -qr '^([0-9]*|&)(>>?|<)[&?]?$' -- "$token"
+                if test "$mode" = redirects; or test "$token" != "$words[1]"
+                    set -q tokens[1]; and set -e tokens[1]
+                    continue
+                end
             end
             set -l parts (string split \n -- "$token")
             set -l n (count $parts)
