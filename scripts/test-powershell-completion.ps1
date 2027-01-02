@@ -52,6 +52,14 @@ try {
         Assert-ContainsCompletion 'todoist skill update --scope=gl' '--scope=global'
         Assert-ContainsCompletion 'todoist rev' 'review'
         Assert-ContainsCompletion 'todoist help rev' 'review'
+        foreach ($topic in @('task help', 'help task')) {
+            Assert-ContainsCompletion "todoist $topic comp" 'complete'
+            Assert-ContainsCompletion "todoist $topic rm --ids" '--ids-only'
+        }
+        Assert-ContainsCompletion 'todoist agent help schedule pr' 'print'
+        Assert-ContainsCompletion 'todoist help agent schedule pr' 'print'
+        Assert-ContainsCompletion 'todoist task --profile work help comp' 'complete'
+        Assert-ContainsCompletion 'todoist help auth login --ids' '--ids-only'
         Assert-ContainsCompletion 'todoist notification l' 'ls'
         Assert-ContainsCompletion 'todoist notification ls --t' '--type'
         Assert-ContainsCompletion 'todoist completion p' 'pwsh'
@@ -136,6 +144,15 @@ try {
         Assert-OmitsCompletion 'todoist task list -n --task-o' '--task-output-version'
         Assert-OmitsCompletion 'todoist task list --plain --task-o' '--task-output-version'
         Assert-ContainsCompletion 'todoist task list --filter --dry-run --task-o' '--task-output-version'
+        foreach ($conflict in @('--plain', '--ids-only', '--dry-run', '-n')) {
+            Assert-OmitsCompletion "todoist task list $conflict --task-o" '--task-output-version'
+            Assert-OmitsCompletion 'todoist task list --task-output-version=2 -' $conflict
+            Assert-OmitsCompletion 'todoist task list --task-output-version 1 -' $conflict
+            Assert-ContainsCompletion 'todoist task list --task-output-version 1 --help -' $conflict
+            Assert-ContainsCompletion 'todoist task list --version --task-output-version=2 -' $conflict
+            Assert-ContainsCompletion 'todoist task list --filter --task-output-version -' $conflict
+        }
+        Assert-ContainsCompletion 'todoist task help list --task-output-version=2 --pl' '--plain'
     } finally {
         Pop-Location
     }

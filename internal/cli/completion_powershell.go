@@ -231,7 +231,12 @@ $todoistCompleter = {
         }
 
         if ($routeDone) { continue }
-        if ($token -ceq 'help' -and !$path.Contains(' ')) { $helpPath = "$path help".Trim() }
+        # IDs eligibility uses the original positional help path, while
+        # topic suggestions continue through the remaining command words.
+        if ($token -ceq 'help' -and $null -eq $helpPath -and !$path.Contains(' ')) {
+            $helpPath = "$path help".Trim()
+            continue
+        }
         if ($path -eq 'completion' -and $token.Trim() -in @('bash', 'zsh', 'fish', 'powershell', 'pwsh')) {
             $token = $token.Trim().ToLowerInvariant()
         }
@@ -295,6 +300,9 @@ $todoistCompleter = {
             $blocked += @($todoistUnsupported[$helpPath])
         } elseif (!$helpFlag) {
             $blocked += @($todoistUnsupported[$path])
+            if ($seen.Contains('--task-output-version')) {
+                $blocked += @('--plain', '--ids-only', '--dry-run', '-n')
+            }
             if ($seen.Contains('--plain') -or $seen.Contains('--ids-only') -or
                 $seen.Contains('--dry-run') -or $seen.Contains('-n')) {
                 $blocked += '--task-output-version'
