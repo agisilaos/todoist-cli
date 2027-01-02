@@ -2695,6 +2695,48 @@ complete -c todoist -f -n '__todoist_needs_command' -a '` + completionWordsRoot 
 
 complete -c todoist -f -n '__todoist_needs_command; and __todoist_at help' -a 'examples'
 
+# read preserves multiline tokens but includes redirections. Match each
+# argument against the flattened words from -opc, which omits redirects.
+# Emit only a complete match, with NUL separators to preserve boundaries.
+function __todoist_multiline_words
+    set -l line "$argv[1]"
+    set -e argv[1]
+    set -l parsed
+    printf '%s' "$line" | read --null --tokenize --array parsed; or return 1
+    set -e parsed[1]
+    set -l current (commandline -ct | string collect)
+    test -n "$current"; and set -e parsed[-1]
+
+    set -l aligned
+    while set -q parsed[1]; and set -q argv[1]
+        set -l token "$parsed[1]"
+        set -e parsed[1]
+        # A redirect target may equal the first line of the next argument.
+        if test "$token" != "$argv[1]"; and string match -qr '^([0-9]*|&)(>>?|<)[&?]?$' -- "$token"
+            if set -q parsed[2]; and string match -qr '\n' -- "$parsed[2]"
+                set -e parsed[1]
+            end
+            continue
+        end
+        set -l parts (string split \n -- "$token")
+        set -l n (count $parts)
+        set -q argv[$n]; or continue
+        set -l matched 1
+        for part in $parts
+            if test "$part" != "$argv[$matched]"
+                set matched 0
+                break
+            end
+            set matched (math $matched + 1)
+        end
+        test $matched = 0; and continue
+        set -a aligned "$token"
+        set -e argv[1..$n]
+    end
+    set -q argv[1]; and return 1
+    string join0 -- $aligned
+end
+
 # Match the root and, when specified, one of its subcommands. Stop
 # before operands so a name or flag value cannot select another route.
 function __todoist_at
@@ -2702,35 +2744,10 @@ function __todoist_at
     set -e words[1]
     # Skip unrelated registrations. A hit may still be an option value.
     contains -- "$argv[1]" $words; or return 1
-    # A multiline global value can contain a word that looks like an action.
-    # Only replace -opc tokens when the two streams agree on redirections.
     set -l line (commandline -pc | string collect)
     if string match -qr '[\n\\\\]' -- "$line"
-        set -l parsed
-        if printf '%s' "$line" | read --null --tokenize --array parsed
-            set -e parsed[1]
-            set -l current (commandline -ct | string collect)
-            test -n "$current"; and set -e parsed[-1]
-            if set -q parsed[1]; and string match -qr '\n' -- $parsed
-                # read includes redirections. Skip only operators absent
-                # from -opc so a quoted ">" remains an ordinary argument.
-                set -l aligned
-                set -l index 1
-                while set -q parsed[1]
-                    set -l token "$parsed[1]"
-                    set -e parsed[1]
-                    if test "$token" != "$words[$index]"; and string match -qr '^([0-9]*|&)(>>?|<)[&?]?$' -- "$token"
-                        set -q parsed[1]; and set -e parsed[1]
-                        continue
-                    end
-                    set -a aligned "$token"
-                    set index (math $index + (count (string split \n -- "$token")))
-                end
-                set -l flat (string join \n -- $aligned | string collect)
-                set -l original (string join \n -- $words | string collect)
-                test "$flat" = "$original"; and set words $aligned
-            end
-        end
+        set -l parsed (__todoist_multiline_words "$line" $words | string split0)
+        set -q parsed[1]; and set words $parsed
     end
     set -l root
     while set -q words[1]
@@ -2876,19 +2893,11 @@ function __todoist_unused
     set -e words[1]
     string match -qr -- "^--?$argv[1](=|\z)" $words; or return 0
 
-    # commandline -opc omits redirections but splits multiline arguments.
-    # Retokenize possible literal or escaped newlines without evaluating them.
     set -l line (commandline -pc | string collect)
     if string match -qr '[\n\\\\]' -- "$line"
-        set -l parsed
-        printf '%s' "$line" | read --null --tokenize --array parsed; or return 0
-        set -e parsed[1 -1]
-        if string match -qr '\n' -- $parsed
-            # read also tokenizes redirections. If the streams disagree,
-            # keep the option available instead of guessing its position.
-            test (string join \n -- $parsed | string collect) = (string join \n -- $words | string collect); or return 0
-            set words $parsed
-        end
+        set -l parsed (__todoist_multiline_words "$line" $words | string split0)
+        set -q parsed[1]; or return 0
+        set words $parsed
     end
     while set -q words[1]
         set -l word "$words[1]"
