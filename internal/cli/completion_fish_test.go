@@ -175,7 +175,7 @@ func TestFishValueCompletion(t *testing.T) {
 
 	// Compare actual long options with parser registrations, including aliases.
 	commands, globals := documentedCommandFlags(t)
-	checkFlags := func(prefix, command string) {
+	checkFlags := func(prefix, command string, used ...string) {
 		t.Helper()
 		local, ok := commands[command]
 		if !ok {
@@ -193,7 +193,7 @@ func TestFishValueCompletion(t *testing.T) {
 			options = append(options, "--"+flag)
 		}
 		for flag := range local {
-			if flag != "h" && !globals[flag] {
+			if flag != "h" && !globals[flag] && !slices.Contains(used, flag) {
 				options = append(options, "--"+flag)
 			}
 		}
@@ -216,15 +216,15 @@ func TestFishValueCompletion(t *testing.T) {
 	}
 	checkFlags("add", "add")
 	checkFlags("--profile delete task --config update ls", "task list")
-	checkFlags("task add --content move", "task add")
-	checkFlags("task update --description list", "task update")
+	checkFlags("task add --content move", "task add", "content")
+	checkFlags("task update --description list", "task update", "description")
 	checkFlags("task --json rm", "task delete")
 	checkFlags("--profile delete comment --timeout 5 ls", "comment list")
 	checkFlags("filter show update", "filter show")
 	checkFlags("notification --config list read", "notification read")
-	checkFlags("label update --name list", "label update")
+	checkFlags("label update --name list", "label update", "name")
 	checkFlags("reminder --json del", "reminder delete")
-	checkFlags("section add --name delete", "section add")
+	checkFlags("section add --name delete", "section add", "name")
 	value("section ls --cursor", "")
 	value("comment list --limit", "")
 	value("label add --order", "")
@@ -232,7 +232,7 @@ func TestFishValueCompletion(t *testing.T) {
 	checkFlags("--base-url=task project --timeout 5 show", "project view")
 	checkFlags("--progress-jsonl task project list", "project list")
 	checkFlags("--progress-jsonl -q project move", "project move")
-	checkFlags("project update --name task --description add", "project update")
+	checkFlags("project update --name task --description add", "project update", "name", "description")
 	checkFlags("project view delete", "project view")
 	check("project list -- --")
 
@@ -288,6 +288,33 @@ func TestFishValueCompletion(t *testing.T) {
 	check("project delete --id help --ids-only")
 	check("project delete --id --task-output-version --ids-only")
 	check("task delete --help --help=false --ids-only")
+
+	// Plain, single-use resource options should disappear after a value.
+	// Cover aliases, interleaved globals and flag-shaped values.
+	for _, prefix := range []string{"task list --limit 5", "task ls -limit=5", "--profile task task --json ls --limit=5", "task list --filter --limit --limit 2"} {
+		check(prefix + " --limit")
+	}
+	check("task list --filter --limit --lim", "--limit")
+	check("task list --filter=--limit --lim", "--limit")
+	check("task list --filter --profile --limit 5 --limit")
+	check("task list --label one --label")
+	check("task add --label one --lab", "--label")
+	check("task update --label=one --lab", "--label")
+	check("task list --wide --wi", "--wide")
+	check("task update --content -- --description x --description")
+	check("task update --id -1 --id")
+	check("task update --content --id --id", "--id")
+	check("task update --content=one --desc", "--description")
+	check("task update --content=one --content unr")
+	check("task update --content=one --content=unr")
+	check("project create --name work --name")
+	check("filter update -query today --query")
+	check("section ls --cursor abc --cursor")
+	check("label add --order 1 --order")
+	check("comment update --content body --content")
+	check("reminder rm --id 10 --id")
+	check("notification ls --offset 10 --offset")
+	check("notification list --limit 10 --off", "--offset")
 
 	// Query the shell's completion engine without executing any CLI command.
 	const probe = `source ./todoist.fish; or exit 1

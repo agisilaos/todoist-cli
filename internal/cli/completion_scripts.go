@@ -2833,14 +2833,57 @@ complete -c todoist -n '__todoist_at auth login' -l oauth-redirect-uri -x -d "OA
 # profile
 complete -c todoist -f -n '__todoist_needs_command profile' -a '` + completionWordsProfile + `'
 
+# Only filter option names. Keep the argument mode active while typing
+# values, even if an option was entered again by hand.
+function __todoist_unused
+    set -l current (commandline -ct)
+    string match -q -- '-*' "$current"; or return 0
+    string match -q -- '*=*' "$current"; and return 0
+
+    set -l words (commandline -opc)
+    set -e words[1]
+    # Most options are absent. Only parse arity for possible matches.
+    string match -qr -- "^--?$argv[1](=|\z)" $words; or return 0
+    while set -q words[1]
+        set -l word "$words[1]"
+        set -e words[1]
+        switch "$word"
+            case --
+                break
+            case --progress-jsonl
+                if set -q words[1]; and not string match -q -- '-*' "$words[1]"
+                    set -e words[1]
+                end
+            case --profile --config --base-url --timeout --task-output-version
+                set -e words[1]
+            case "-$argv[1]=*" "--$argv[1]=*"
+                return 1
+            case "-$argv[1]" "--$argv[1]"
+                not set -q words[1]
+                return $status
+            case '-*'
+                if contains -- (string replace -r '^--?' '' -- "$word") ` + completionValueFlags + `
+                    set -e words[1]
+                end
+        end
+    end
+    return 0
+end
+
 # task
 complete -c todoist -f -n '__todoist_needs_command task' -a '` + completionWordsTask + `'
-complete -c todoist -n '__todoist_at task list ls view show update move complete reschedule reopen delete rm del' -l id -x
-complete -c todoist -n '__todoist_at task list ls move complete' -l filter -x
-complete -c todoist -n '__todoist_at task list ls add update move' -l project -x
-complete -c todoist -n '__todoist_at task list ls add move' -l section -l parent -x
-complete -c todoist -n '__todoist_at task list ls add update' -l label -x
-complete -c todoist -n '__todoist_at task list ls' -l cursor -l limit -l since -l until -l truncate-width -x
+complete -c todoist -n '__todoist_at task list ls view show update move complete reschedule reopen delete rm del; and __todoist_unused id' -l id -x
+complete -c todoist -n '__todoist_at task list ls move complete; and __todoist_unused filter' -l filter -x
+complete -c todoist -n '__todoist_at task list ls add update move; and __todoist_unused project' -l project -x
+complete -c todoist -n '__todoist_at task list ls add move; and __todoist_unused section' -l section -x
+complete -c todoist -n '__todoist_at task list ls add move; and __todoist_unused parent' -l parent -x
+complete -c todoist -n '__todoist_at task list ls; and __todoist_unused label' -l label -x
+complete -c todoist -n '__todoist_at task add update' -l label -x
+complete -c todoist -n '__todoist_at task list ls; and __todoist_unused cursor' -l cursor -x
+complete -c todoist -n '__todoist_at task list ls; and __todoist_unused limit' -l limit -x
+complete -c todoist -n '__todoist_at task list ls; and __todoist_unused since' -l since -x
+complete -c todoist -n '__todoist_at task list ls; and __todoist_unused until' -l until -x
+complete -c todoist -n '__todoist_at task list ls; and __todoist_unused truncate-width' -l truncate-width -x
 complete -c todoist -n '__todoist_at task list ls' -l all -l all-projects -l completed -l wide
 complete -c todoist -n '__todoist_at task list ls' -l completed-by -x -a 'completion due'
 complete -c todoist -n '__todoist_at task list ls' -l preset -x -a 'today overdue next7'
@@ -2849,11 +2892,19 @@ complete -c todoist -n '__todoist_at task list ls view show' -l sort-order -x -a
 complete -c todoist -n '__todoist_at task view show' -l full -l include-children
 complete -c todoist -n '__todoist_at task add' -l quick
 complete -c todoist -n '__todoist_at task add update' -l natural -l reference
-complete -c todoist -n '__todoist_at task add update' -l content -l description -l due -l due-lang -l duration -l deadline -l assignee -l order -x
+complete -c todoist -n '__todoist_at task add update; and __todoist_unused content' -l content -x
+complete -c todoist -n '__todoist_at task add update; and __todoist_unused description' -l description -x
+complete -c todoist -n '__todoist_at task add update; and __todoist_unused due' -l due -x
+complete -c todoist -n '__todoist_at task add update; and __todoist_unused due-lang' -l due-lang -x
+complete -c todoist -n '__todoist_at task add update; and __todoist_unused duration' -l duration -x
+complete -c todoist -n '__todoist_at task add update; and __todoist_unused deadline' -l deadline -x
+complete -c todoist -n '__todoist_at task add update; and __todoist_unused assignee' -l assignee -x
+complete -c todoist -n '__todoist_at task add update; and __todoist_unused order' -l order -x
 complete -c todoist -n '__todoist_at task add update' -l duration-unit -x -a 'minute day'
 complete -c todoist -n '__todoist_at task add update; or __todoist_at add' -l priority -x -a '1\tp4 2\tp3 3\tp2 4\tp1 p1\tHighest p2\tAPI\ 3 p3\tAPI\ 2 p4\tLowest'
-complete -c todoist -n '__todoist_at task add update reschedule' -l due-date -l due-datetime -x
-complete -c todoist -n '__todoist_at task reschedule' -l due-local-datetime -x
+complete -c todoist -n '__todoist_at task add update reschedule; and __todoist_unused due-date' -l due-date -x
+complete -c todoist -n '__todoist_at task add update reschedule; and __todoist_unused due-datetime' -l due-datetime -x
+complete -c todoist -n '__todoist_at task reschedule; and __todoist_unused due-local-datetime' -l due-local-datetime -x
 complete -c todoist -n '__todoist_at task update' -l clear-due -l clear-deadline -l clear-labels -l clear-assignee -l clear-description
 complete -c todoist -n '__todoist_at task move' -l clear-parent -l clear-section
 complete -c todoist -n '__todoist_at task complete' -l forever
@@ -2863,13 +2914,18 @@ complete -c todoist -n '__todoist_at task move complete delete rm del' -l yes
 complete -c todoist -f -n '__todoist_needs_command project' -a '` + completionWordsProject + `'
 complete -c todoist -n '__todoist_at project list ls' -l archived
 complete -c todoist -n '__todoist_at project list ls collaborators' -l all
-complete -c todoist -n '__todoist_at project list ls collaborators' -l cursor -l limit -x
-complete -c todoist -n '__todoist_at project view show browse collaborators update move archive unarchive delete rm del' -l id -x
+complete -c todoist -n '__todoist_at project list ls collaborators; and __todoist_unused cursor' -l cursor -x
+complete -c todoist -n '__todoist_at project list ls collaborators; and __todoist_unused limit' -l limit -x
+complete -c todoist -n '__todoist_at project view show browse collaborators update move archive unarchive delete rm del; and __todoist_unused id' -l id -x
 complete -c todoist -n '__todoist_at project add create update' -l favorite
-complete -c todoist -n '__todoist_at project add create update' -l name -l description -l color -l view -x
-complete -c todoist -n '__todoist_at project add create' -l parent -l workspace -x
+complete -c todoist -n '__todoist_at project add create update; and __todoist_unused name' -l name -x
+complete -c todoist -n '__todoist_at project add create update; and __todoist_unused description' -l description -x
+complete -c todoist -n '__todoist_at project add create update; and __todoist_unused color' -l color -x
+complete -c todoist -n '__todoist_at project add create update; and __todoist_unused view' -l view -x
+complete -c todoist -n '__todoist_at project add create; and __todoist_unused parent' -l parent -x
+complete -c todoist -n '__todoist_at project add create; and __todoist_unused workspace' -l workspace -x
 complete -c todoist -n '__todoist_at project move' -l to-personal -l yes
-complete -c todoist -n '__todoist_at project move' -l to-workspace -x
+complete -c todoist -n '__todoist_at project move; and __todoist_unused to-workspace' -l to-workspace -x
 complete -c todoist -n '__todoist_at project move' -l visibility -x -a 'restricted team public'
 
 # workspace
@@ -2879,49 +2935,60 @@ complete -c todoist -f -n '__todoist_needs_command workspace' -a '` + completion
 complete -c todoist -f -n '__todoist_needs_command filter' -a '` + completionWordsFilter + `'
 complete -c todoist -n '__todoist_at filter show' -l sort -x -a 'due deadline priority added updated completed content order none'
 complete -c todoist -n '__todoist_at filter show' -l sort-order -x -a 'asc desc'
-complete -c todoist -n '__todoist_at filter add update' -l name -l query -l color -x
+complete -c todoist -n '__todoist_at filter add update; and __todoist_unused name' -l name -x
+complete -c todoist -n '__todoist_at filter add update; and __todoist_unused query' -l query -x
+complete -c todoist -n '__todoist_at filter add update; and __todoist_unused color' -l color -x
 complete -c todoist -n '__todoist_at filter add update' -l favorite
 complete -c todoist -n '__todoist_at filter update' -l unfavorite
-complete -c todoist -n '__todoist_at filter update delete rm del' -l id -x
+complete -c todoist -n '__todoist_at filter update delete rm del; and __todoist_unused id' -l id -x
 complete -c todoist -n '__todoist_at filter delete rm del' -l yes
 
 # section
 complete -c todoist -f -n '__todoist_needs_command section' -a '` + completionWordsSection + `'
 complete -c todoist -n '__todoist_at section list ls' -l all
-complete -c todoist -n '__todoist_at section list ls' -l cursor -l limit -x
-complete -c todoist -n '__todoist_at section list ls add' -l project -x
-complete -c todoist -n '__todoist_at section add update' -l name -x
-complete -c todoist -n '__todoist_at section update delete rm del' -l id -x
+complete -c todoist -n '__todoist_at section list ls; and __todoist_unused cursor' -l cursor -x
+complete -c todoist -n '__todoist_at section list ls; and __todoist_unused limit' -l limit -x
+complete -c todoist -n '__todoist_at section list ls add; and __todoist_unused project' -l project -x
+complete -c todoist -n '__todoist_at section add update; and __todoist_unused name' -l name -x
+complete -c todoist -n '__todoist_at section update delete rm del; and __todoist_unused id' -l id -x
 
 # label
 complete -c todoist -f -n '__todoist_needs_command label' -a '` + completionWordsLabel + `'
 complete -c todoist -n '__todoist_at label list ls' -l all
-complete -c todoist -n '__todoist_at label list ls' -l cursor -l limit -x
-complete -c todoist -n '__todoist_at label add update' -l name -l color -l order -x
+complete -c todoist -n '__todoist_at label list ls; and __todoist_unused cursor' -l cursor -x
+complete -c todoist -n '__todoist_at label list ls; and __todoist_unused limit' -l limit -x
+complete -c todoist -n '__todoist_at label add update; and __todoist_unused name' -l name -x
+complete -c todoist -n '__todoist_at label add update; and __todoist_unused color' -l color -x
+complete -c todoist -n '__todoist_at label add update; and __todoist_unused order' -l order -x
 complete -c todoist -n '__todoist_at label add update' -l favorite
 complete -c todoist -n '__todoist_at label update' -l unfavorite
-complete -c todoist -n '__todoist_at label update delete rm del' -l id -x
+complete -c todoist -n '__todoist_at label update delete rm del; and __todoist_unused id' -l id -x
 
 # comment
 complete -c todoist -f -n '__todoist_needs_command comment' -a '` + completionWordsComment + `'
 complete -c todoist -n '__todoist_at comment list ls' -l all
-complete -c todoist -n '__todoist_at comment list ls' -l cursor -l limit -x
-complete -c todoist -n '__todoist_at comment list ls add' -l task -l project -x
-complete -c todoist -n '__todoist_at comment add update' -l content -x
-complete -c todoist -n '__todoist_at comment update delete rm del' -l id -x
+complete -c todoist -n '__todoist_at comment list ls; and __todoist_unused cursor' -l cursor -x
+complete -c todoist -n '__todoist_at comment list ls; and __todoist_unused limit' -l limit -x
+complete -c todoist -n '__todoist_at comment list ls add; and __todoist_unused task' -l task -x
+complete -c todoist -n '__todoist_at comment list ls add; and __todoist_unused project' -l project -x
+complete -c todoist -n '__todoist_at comment add update; and __todoist_unused content' -l content -x
+complete -c todoist -n '__todoist_at comment update delete rm del; and __todoist_unused id' -l id -x
 
 # reminder
 complete -c todoist -f -n '__todoist_needs_command reminder' -a '` + completionWordsReminder + `'
-complete -c todoist -n '__todoist_at reminder list ls add' -l task -x
-complete -c todoist -n '__todoist_at reminder add update' -l before -l at -x
-complete -c todoist -n '__todoist_at reminder update delete rm del' -l id -x
+complete -c todoist -n '__todoist_at reminder list ls add; and __todoist_unused task' -l task -x
+complete -c todoist -n '__todoist_at reminder add update; and __todoist_unused before' -l before -x
+complete -c todoist -n '__todoist_at reminder add update; and __todoist_unused at' -l at -x
+complete -c todoist -n '__todoist_at reminder update delete rm del; and __todoist_unused id' -l id -x
 complete -c todoist -n '__todoist_at reminder delete rm del' -l yes
 
 # notification
 complete -c todoist -f -n '__todoist_needs_command notification' -a '` + completionWordsNotification + `'
-complete -c todoist -n '__todoist_at notification list ls' -l type -l limit -l offset -x
+complete -c todoist -n '__todoist_at notification list ls; and __todoist_unused type' -l type -x
+complete -c todoist -n '__todoist_at notification list ls; and __todoist_unused limit' -l limit -x
+complete -c todoist -n '__todoist_at notification list ls; and __todoist_unused offset' -l offset -x
 complete -c todoist -n '__todoist_at notification list ls' -l unread -l read
-complete -c todoist -n '__todoist_at notification view accept reject read unread' -l id -x
+complete -c todoist -n '__todoist_at notification view accept reject read unread; and __todoist_unused id' -l id -x
 complete -c todoist -n '__todoist_at notification read' -l all -l yes
 
 # activity
