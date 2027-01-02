@@ -266,18 +266,42 @@ func parseGlobalFlags(args []string, stderr io.Writer) (GlobalOptions, []string,
 	}
 	_ = stderr
 	seenTargets := map[string]bool{}
-	rest := make([]string, 0, len(args))
+	// Command arguments are read-only. Borrow a capacity-limited span
+	// until an interspersed global forces us to join disjoint spans.
+	rest := []string{}
+	next := 0
+	keep := func(start, end int) {
+		switch {
+		case len(rest) == 0:
+			rest = args[start:end:end]
+			next = end
+		case start == next:
+			rest = args[start-len(rest) : end : end]
+			next = end
+		default:
+			if next >= 0 {
+				buf := make([]string, len(rest), len(rest)+len(args)-start)
+				copy(buf, rest)
+				rest = buf
+				next = -1
+			}
+			rest = append(rest, args[start:end]...)
+		}
+	}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
 			// Before a root/subcommand, the delimiter stops global parsing.
 			// After a leaf, preserve it for that command's operand parser.
 			if delimiterPrecedesSubcommand(rest) {
-				rest = append(rest, args[i+1:]...)
-			} else {
-				rest = append(rest, args[i:]...)
+				i++
 			}
+			keep(i, len(args))
 			break
+		}
+		if !strings.HasPrefix(arg, "-") {
+			keep(i, i+1)
+			continue
 		}
 		target, _, _ := strings.Cut(arg, "=")
 		switch target {
@@ -405,12 +429,12 @@ func parseGlobalFlags(args []string, stderr io.Writer) (GlobalOptions, []string,
 				opts.ProgressJSONL = "-"
 			}
 		default:
-			rest = append(rest, arg)
+			start := i
 			name, hasValue := splitFlagName(arg)
 			if !hasValue && commandFlagTakesValue(name) && i+1 < len(args) {
 				i++
-				rest = append(rest, args[i])
 			}
+			keep(start, i+1)
 		}
 	}
 	if parseErr != nil {

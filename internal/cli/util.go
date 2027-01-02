@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -430,25 +431,32 @@ func parseFlagSetInterspersed(fs *flag.FlagSet, args []string) error {
 }
 
 func normalizeInterspersedArgs(fs *flag.FlagSet, args []string) ([]string, error) {
-	var flagArgs []string
-	var positional []string
+	firstOperand := -1
+	var buf, flags, tail []string
+	var back int
 	seenValues := map[string]bool{}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
-			if flagArgs == nil {
+			if firstOperand < 0 {
 				return args, nil
 			}
-			positional = append(positional, args[i+1:]...)
+			tail = args[i+1:]
+			if flags == nil {
+				// Parse stops at the first operand, so remove the delimiter.
+				return append(args[:i:i], tail...), nil
+			}
 			break
 		}
 		name, hasValue := splitFlagName(arg)
 		if name == "" {
-			// Until the first operand the input is already in flag order.
-			if flagArgs == nil {
-				flagArgs = append(make([]string, 0, len(args)+1), args[:i]...)
+			if firstOperand < 0 {
+				firstOperand = i
 			}
-			positional = append(positional, arg)
+			if flags != nil {
+				back--
+				buf[back] = arg
+			}
 			continue
 		}
 		f := fs.Lookup(name)
@@ -461,26 +469,37 @@ func normalizeInterspersedArgs(fs *flag.FlagSet, args []string) ([]string, error
 			}
 			seenValues[name] = true
 		}
-		if flagArgs != nil {
-			flagArgs = append(flagArgs, arg)
+		start := i
+		if !hasValue && !isFlagBool(f.Value) {
+			if i+1 >= len(args) {
+				return nil, &optionValueError{command: fs.Name(), name: f.Name, usage: f.Usage}
+			}
+			i++
 		}
-		if hasValue || isFlagBool(f.Value) {
+		if firstOperand < 0 {
 			continue
 		}
-		if i+1 >= len(args) {
-			return nil, &optionValueError{command: fs.Name(), name: f.Name, usage: f.Usage}
+		if flags == nil {
+			// A flag follows operands. Pack flags from the front and
+			// operands from the back, reserving one slot for "--".
+			buf = make([]string, len(args)+1)
+			flags = append(buf[:0], args[:firstOperand]...)
+			back = len(buf)
+			for _, operand := range args[firstOperand:start] {
+				back--
+				buf[back] = operand
+			}
 		}
-		i++
-		if flagArgs != nil {
-			flagArgs = append(flagArgs, args[i])
-		}
+		flags = append(flags, args[start:i+1]...)
 	}
-	if flagArgs == nil {
+	if flags == nil {
 		return args, nil
 	}
-	// FlagSet must not reinterpret option-shaped positional operands after
-	// the interspersed scan has already classified them.
-	return append(append(flagArgs, "--"), positional...), nil
+	operands := buf[back:]
+	slices.Reverse(operands)
+	flags = append(flags, "--")
+	flags = append(flags, operands...)
+	return append(flags, tail...), nil
 }
 
 func splitFlagName(arg string) (string, bool) {
