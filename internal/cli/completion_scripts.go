@@ -2702,6 +2702,22 @@ function __todoist_at
     set -e words[1]
     # Skip unrelated registrations. A hit may still be an option value.
     contains -- "$argv[1]" $words; or return 1
+    # A multiline global value can contain a word that looks like an action.
+    # Only replace -opc tokens when the two streams agree on redirections.
+    set -l line (commandline -pc | string collect)
+    if string match -qr '[\n\\\\]' -- "$line"
+        set -l parsed
+        if printf '%s' "$line" | read --null --tokenize --array parsed
+            set -e parsed[1]
+            set -l current (commandline -ct | string collect)
+            test -n "$current"; and set -e parsed[-1]
+            if set -q parsed[1]; and string match -qr '\n' -- $parsed
+                set -l flat (string join \n -- $parsed | string collect)
+                set -l original (string join \n -- $words | string collect)
+                test "$flat" = "$original"; and set words $parsed
+            end
+        end
+    end
     set -l root
     while set -q words[1]
         set -l word "$words[1]"
