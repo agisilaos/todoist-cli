@@ -5,6 +5,19 @@ import (
 	"fmt"
 )
 
+// Keep only registration metadata. A flag.Value can contain private input.
+type optionValueError struct {
+	command, name, usage string
+	repeated             bool
+}
+
+func (e *optionValueError) Error() string {
+	if e.repeated {
+		return "--" + e.name + " cannot be repeated"
+	}
+	return "flag needs an argument: --" + e.name
+}
+
 func parseFlagsOnly(fs *flag.FlagSet, args []string) error {
 	if err := parseFlagSetInterspersed(fs, args); err != nil {
 		return err

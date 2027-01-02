@@ -168,6 +168,23 @@ func selectedRepair(ctx *Context, storage *credentials.Error) bool {
 		(storage.Kind == credentials.Recovery && ctx.CredentialInfo.Recovery != ""))
 }
 
+// Use the same value syntax as the command's help. Root commands and
+// commands without a detailed flag entry use the parser's description.
+func optionValueHint(option *optionValueError) string {
+	syntax, description := "value", option.usage
+	// Shortcuts such as completed use the underlying task list parser.
+	_, flags, _ := strings.Cut(string(leafHelpText[option.command]), "\nFlags:\n")
+	flags, _, _ = strings.Cut(flags, "\n\n")
+	if _, entry, ok := strings.Cut("\n"+flags, "\n  --"+option.name+" <"); ok {
+		entry, _, _ = strings.Cut(entry, "\n  --")
+		if value, detail, found := strings.Cut(entry, ">"); found {
+			syntax = value
+			description = strings.Join(strings.Fields(detail), " ")
+		}
+	}
+	return fmt.Sprintf("  --%s <%s> — %s", option.name, syntax, description)
+}
+
 func writeRecoveryHints(ctx *Context, err error) {
 	if !humanCommandHints(ctx.Global) {
 		return
@@ -247,6 +264,10 @@ func writeRecoveryHints(ctx *Context, err error) {
 		}
 		fmt.Fprintf(ctx.Stderr, "For stored login, use a protected token file with %s --no-input --token-stdin < token.txt\n", loginRetryCommand(ctx))
 	case errors.As(err, &usage) && usage.Code == exitUsage && ctx.HelpPath != "":
+		var option *optionValueError
+		if errors.As(err, &option) && !strings.HasPrefix(ctx.HelpPath, "completion ") {
+			fmt.Fprintln(ctx.Stderr, optionValueHint(option))
+		}
 		if errors.Is(err, errMissingTaskViewRef) {
 			fmt.Fprintln(ctx.Stderr, "Example: todoist task view id:<id> (replace <id> with a task ID)")
 		}

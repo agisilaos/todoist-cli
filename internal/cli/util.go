@@ -457,7 +457,7 @@ func normalizeInterspersedArgs(fs *flag.FlagSet, args []string) ([]string, error
 		}
 		if !repeatableFlag(f.Value) {
 			if seenValues[name] {
-				return nil, fmt.Errorf("--%s cannot be repeated", name)
+				return nil, &optionValueError{command: fs.Name(), name: f.Name, usage: f.Usage, repeated: true}
 			}
 			seenValues[name] = true
 		}
@@ -468,7 +468,7 @@ func normalizeInterspersedArgs(fs *flag.FlagSet, args []string) ([]string, error
 			continue
 		}
 		if i+1 >= len(args) {
-			return nil, fmt.Errorf("flag needs an argument: --%s", name)
+			return nil, &optionValueError{command: fs.Name(), name: f.Name, usage: f.Usage}
 		}
 		i++
 		if flagArgs != nil {

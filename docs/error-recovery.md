@@ -28,6 +28,10 @@ committed/cleanup details; the new hint does not imply a credential rollback.
 `writeError` retains the JSON error envelope and stderr stream. Error identity, existing
 typed credential/API errors, and `CodeError` drive guidance; no arbitrary error
 string matching is used. Usage help derives from command discovery metadata.
+For missing or repeated local option values, ordinary command errors can show
+the expected syntax and meaning before the help pointer. The hint uses the
+command’s flag description and never echoes supplied values. Global options,
+skill lifecycle errors and shell setup errors keep their existing diagnostics.
 `writeReviewReport` uses its existing uncertain-outcome field, after structured
 output has returned. Explicit JSON, NDJSON, plain, IDs-only, and quiet-JSON options
 receive no extra human diagnostics. NDJSON errors remain text where previously text.
