@@ -156,6 +156,12 @@ exclusions use `idsOnlyEligible` and `taskResourceCommand`. Keep both options
 available while a group is incomplete. The `view` command can take a task URL,
 so Fish keeps the version option available there.
 
+Fish hides repeated `--profile`, `--config`, `--base-url` and `--progress-jsonl`
+options. It also hides conflicting verbosity and output modes. Keep
+`__todoist_global_allowed` in sync with `parseGlobalFlags` and `DetectMode`.
+A real `--version` skips output mode validation only. A flag used as another
+option’s value must leave its own suggestions available.
+
 For Fish, keep switches separate from options that take values. Use `-x`
 for required non-file arguments and `-r` for required arguments that allow
 filenames. Fish applies the mode to every option on the same line. Run

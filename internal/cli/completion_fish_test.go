@@ -266,6 +266,9 @@ func TestFishValueCompletion(t *testing.T) {
 		var options []string
 		args := strings.Fields(command)
 		for flag := range globals {
+			if slices.Contains(used, flag) {
+				continue
+			}
 			if flag == "ids-only" && !idsOnlyEligible(args, false) {
 				continue
 			}
@@ -299,26 +302,63 @@ func TestFishValueCompletion(t *testing.T) {
 	// parseGlobalFlags keeps --json as the instruction value, so --on-error is the policy value.
 	checkFlags("agent run --instruction --json --policy --on-error fail", "agent run", "instruction", "policy")
 	checkFlags("add", "add")
-	checkFlags("--profile delete task --config update ls", "task list")
+	checkFlags("--profile delete task --config update ls", "task list", "profile", "config")
 	checkFlags("task add --content move", "task add", "content")
 	checkFlags("task update --description list", "task update", "description")
-	checkFlags("task --json rm", "task delete")
-	checkFlags("--profile delete comment --timeout 5 ls", "comment list")
+	checkFlags("task --json rm", "task delete", "plain", "ndjson")
+	checkFlags("--profile delete comment --timeout 5 ls", "comment list", "profile")
 	checkFlags("filter show update", "filter show")
-	checkFlags("notification --config list read", "notification read")
+	checkFlags("notification --config list read", "notification read", "config")
 	checkFlags("label update --name list", "label update", "name")
-	checkFlags("reminder --json del", "reminder delete")
+	checkFlags("reminder --json del", "reminder delete", "plain", "ndjson")
 	checkFlags("section add --name delete", "section add", "name")
 	value("section ls --cursor", "")
 	value("comment list --limit", "")
 	value("label add --order", "")
-	checkFlags("--profile task project --config add ls", "project list")
-	checkFlags("--base-url=task project --timeout 5 show", "project view")
-	checkFlags("--progress-jsonl task project list", "project list")
-	checkFlags("--progress-jsonl -q project move", "project move")
+	checkFlags("--profile task project --config add ls", "project list", "profile", "config")
+	checkFlags("--base-url=task project --timeout 5 show", "project view", "base-url")
+	checkFlags("--progress-jsonl task project list", "project list", "progress-jsonl")
+	checkFlags("--progress-jsonl -q project move", "project move", "progress-jsonl", "verbose")
 	checkFlags("project update --name task --description add", "project update", "name", "description")
 	checkFlags("project view delete", "project view")
 	check("project list -- --")
+
+	// Exercise all global conflicts against a route accepting every mode.
+	for _, mode := range []string{"json", "plain", "ndjson", "ids-only"} {
+		var excluded []string
+		for _, other := range []string{"json", "plain", "ndjson", "ids-only"} {
+			if mode != other {
+				excluded = append(excluded, other)
+			}
+		}
+		checkFlags("task list --"+mode, "task list", excluded...)
+	}
+	checkFlags("--profile work task --config=cfg list --base-url=url --progress-jsonl -v", "task list",
+		"profile", "config", "base-url", "progress-jsonl", "quiet")
+	checkFlags("task list --config cfg --profile=work --base-url url --progress-jsonl=- --quiet", "task list",
+		"profile", "config", "base-url", "progress-jsonl", "verbose")
+	checkFlags("task list --quiet-json --timeout 2 --task-output-version 1", "task list")
+	checkFlags("task list --filter --json --profile --config", "task list", "filter", "profile")
+	checkFlags("task list -filter --profile --config --quiet", "task list", "filter", "config")
+	checkFlags("task list --progress-jsonl log -q --version --json", "task list", "progress-jsonl", "verbose")
+	checkFlags("task list --filter --version --json", "task list", "filter", "plain", "ndjson", "ids-only")
+	checkFlags("task list --filter 'x\n--json' --config 'a\n--profile' >file", "task list", "filter", "config")
+	checkFlags("task list --filter x\\n--profile --verbose", "task list", "filter", "quiet")
+	check("task list --json --help --plain")
+	check("task list --profile= --profile")
+	check("task list --profile work '--profile")
+	check("task list --json \"--plain")
+	check("task list --profile work --profile 'unr")
+	check("task list --config cfg --config 'unr", "unrelated.txt")
+	check("task list --profile cfg \\--profile")
+	check("task list --progress-jsonl --progress-jsonl")
+	check("task list --config file --config unr", "unrelated.txt")
+	check("task list --config file --config=unr", "--config=unrelated.txt")
+	check("task list --profile name --profile unr")
+	check("task list --base-url url --base-url unr")
+	check("task list --quiet --verb")
+	check("task list -v --quiet", "--quiet-json")
+	check("task list --json --sort d", "due", "deadline")
 
 	// Cover commands outside the local flag inventory and ambiguous routes.
 	for _, cmd := range commandCatalog {

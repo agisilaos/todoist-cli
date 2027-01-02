@@ -2851,28 +2851,88 @@ function __todoist_output_allowed
 end
 
 # Global flags
+# Each registration lists the global flags that would invalidate it.
+# Match parseGlobalFlags before checking conflicts so flag-shaped values
+# stay attached to their options. Keep file and value completion active.
+function __todoist_global_allowed
+    set -l words (commandline -opc)
+    set -e words[1]
+    set -l possible 0
+    for name in $argv
+        if contains -- "$name" $words
+            set possible 1
+            break
+        end
+    end
+    if test $possible = 0
+        # Only single-use targets also accept an inline value.
+        set -q argv[2]; and return 0
+        string match -q -- "$argv[1]=*" $words; or return 0
+    end
+    # Fish can complete a quoted or escaped option name.
+    set -l current
+    commandline -ct | read --null --tokenize --array current; or return 0
+    string match -qr -- '^-[^=]*\z' "$current[1]"; or return 0
+
+    set -l line (commandline -pc | string collect)
+    if string match -qr '[\n\\\\]' -- "$line"
+        set -l parsed (__todoist_multiline_words "$line" $words | string split0)
+        set -q parsed[1]; or return 0
+        set words $parsed
+    end
+    set -l blocked 0
+    while set -q words[1]
+        set -l word "$words[1]"
+        set -e words[1]
+        switch "$word"
+            case --
+                break
+            case --version
+                # Version exits before output mode validation only.
+                if contains -- "$argv[1]" --json --plain --ndjson --ids-only
+                    return 0
+                end
+            case --config --profile --base-url --timeout --task-output-version
+                set -q words[1]; or return 0
+                set -e words[1]
+            case --progress-jsonl
+                if set -q words[1]; and not string match -q -- '-*' "$words[1]"
+                    set -e words[1]
+                end
+            case '--config=*' '--profile=*' '--base-url=*' '--progress-jsonl=*'
+                set word (string replace -r '(?s)=.*' '' -- "$word")
+            case '-*'
+                if contains -- (string replace -r '^--?' '' -- "$word") ` + completionValueFlags + `
+                    set -e words[1]
+                end
+        end
+        contains -- "$word" $argv; and set blocked 1
+    end
+    test $blocked = 0
+end
+
 complete -c todoist -s h -l help -d "Show help"
 complete -c todoist -l version -d "Show version"
-complete -c todoist -s q -l quiet -d "Suppress non-essential output"
+complete -c todoist -n '__todoist_global_allowed --verbose -v' -s q -l quiet -d "Suppress non-essential output"
 complete -c todoist -l quiet-json -d "Compact single-line JSON errors"
-complete -c todoist -s v -l verbose -d "Enable verbose output"
+complete -c todoist -n '__todoist_global_allowed --quiet -q' -s v -l verbose -d "Enable verbose output"
 complete -c todoist -l accessible -d "Add screen-reader-friendly labels in human output"
-complete -c todoist -l json -d "JSON output"
-complete -c todoist -l plain -d "Plain output"
-complete -c todoist -l ndjson -d "NDJSON output"
-complete -c todoist -n '__todoist_output_allowed ` + fishNoIDsOnly + `' -l ids-only -d "One raw ID per line (supported lists only)"
+complete -c todoist -n '__todoist_global_allowed --plain --ndjson --ids-only' -l json -d "JSON output"
+complete -c todoist -n '__todoist_global_allowed --json --ndjson --ids-only' -l plain -d "Plain output"
+complete -c todoist -n '__todoist_global_allowed --json --plain --ids-only' -l ndjson -d "NDJSON output"
+complete -c todoist -n '__todoist_global_allowed --json --plain --ndjson; and __todoist_output_allowed ` + fishNoIDsOnly + `' -l ids-only -d "One raw ID per line (supported lists only)"
 complete -c todoist -n '__todoist_output_allowed ` + fishNoTaskVersion + `' -l task-output-version -x -a '1 2' -d "Task JSON/NDJSON version (1 legacy, 2 faithful)"
 complete -c todoist -l no-color -d "Disable color"
 complete -c todoist -l no-input -d "Disable prompts"
 complete -c todoist -l timeout -x -d "Request timeout"
-complete -c todoist -l config -r -F -d "Config file path"
-complete -c todoist -l profile -x -d "Profile name"
+complete -c todoist -n '__todoist_global_allowed --config' -l config -r -F -d "Config file path"
+complete -c todoist -n '__todoist_global_allowed --profile' -l profile -x -d "Profile name"
 complete -c todoist -s n -l dry-run -d "Preview changes without applying"
 complete -c todoist -s f -l force -d "Skip confirmation prompts"
 complete -c todoist -l fuzzy -d "Enable fuzzy name resolution"
 complete -c todoist -l no-fuzzy -d "Disable fuzzy name resolution"
-complete -c todoist -l progress-jsonl -d "Emit progress events as JSONL"
-complete -c todoist -l base-url -x -d "Override API base URL"
+complete -c todoist -n '__todoist_global_allowed --progress-jsonl' -l progress-jsonl -d "Emit progress events as JSONL"
+complete -c todoist -n '__todoist_global_allowed --base-url' -l base-url -x -d "Override API base URL"
 
 # auth
 complete -c todoist -n '__todoist_at auth login migrate; and __todoist_unused credential-store' -l credential-store -x -a 'native file' -d "Credential storage backend"
