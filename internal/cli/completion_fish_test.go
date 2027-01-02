@@ -108,6 +108,41 @@ func checkFishCommandDiscovery(check func(string, ...string)) {
 	}
 }
 
+func TestFishLegacyMultilineCompletion(t *testing.T) {
+	fish, err := exec.LookPath("fish")
+	if err != nil {
+		t.Skip("fish unavailable")
+	}
+	dir := t.TempDir()
+	script := strings.Replace(fishCompletion, "commandline -pc --tokens-raw", "false", 1)
+	if script == fishCompletion {
+		t.Fatal("failed to disable raw token support")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "todoist.fish"), []byte(script), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var queries, wants []string
+	check := func(query, want string) {
+		queries = append(queries, "todoist agent "+query)
+		wants = append(wants, want)
+	}
+	check("run --context-label '>' --instruction >--policy '>\n--policy' --context-project work --policy", "--policy")
+	check("--profile '>' --config >planner '>\nplanner' run --on-error=f", "--on-error=fail")
+	check("--profile \\> --config 'foo\nplanner' run --on-error=f", "--on-error=fail")
+	check("--profile \\< --config >file 'foo\nplanner' run --on-error=f", "--on-error=fail")
+	check("--config 'foo\nplanner' run >tod", "todoist.fish")
+	check("--config 'foo\nplanner' run 2> ", "todoist.fish")
+	for _, redirect := range []string{"2>&1", ">&2", "&>file", ">>file"} {
+		check("--config "+redirect+" 'foo\nplanner' run --on-error=f", "--on-error=fail")
+	}
+	for i, reply := range fishBatch(t, fish, dir, t.TempDir(), queries, 0) {
+		want := wants[i]
+		if fields := strings.Fields(reply); len(fields) == 0 || fields[0] != want {
+			t.Errorf("%q: got %q, want %q", queries[i], reply, want)
+		}
+	}
+}
+
 func TestFishValueCompletion(t *testing.T) {
 	fish, err := exec.LookPath("fish")
 	if err != nil {
