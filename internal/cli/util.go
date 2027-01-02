@@ -449,10 +449,23 @@ func normalizeInterspersedArgs(fs *flag.FlagSet, args []string) ([]string, error
 			break
 		}
 		name, hasValue := splitFlagName(arg)
-		if name == "" {
-			if firstOperand < 0 {
-				firstOperand = i
+		if name == "" && firstOperand < 0 {
+			firstOperand = i
+		}
+		// Once operands begin, a flag needs reordering. Also protect
+		// operands like "-=x" that flag.Parse would treat as flags.
+		if flags == nil && firstOperand >= 0 && len(arg) > 1 && arg[0] == '-' {
+			// Pack flags from the front and operands from the back,
+			// reserving one slot for "--".
+			buf = make([]string, len(args)+1)
+			flags = append(buf[:0], args[:firstOperand]...)
+			back = len(buf)
+			for _, operand := range args[firstOperand:i] {
+				back--
+				buf[back] = operand
 			}
+		}
+		if name == "" {
 			if flags != nil {
 				back--
 				buf[back] = arg
@@ -476,21 +489,9 @@ func normalizeInterspersedArgs(fs *flag.FlagSet, args []string) ([]string, error
 			}
 			i++
 		}
-		if firstOperand < 0 {
-			continue
+		if flags != nil {
+			flags = append(flags, args[start:i+1]...)
 		}
-		if flags == nil {
-			// A flag follows operands. Pack flags from the front and
-			// operands from the back, reserving one slot for "--".
-			buf = make([]string, len(args)+1)
-			flags = append(buf[:0], args[:firstOperand]...)
-			back = len(buf)
-			for _, operand := range args[firstOperand:start] {
-				back--
-				buf[back] = operand
-			}
-		}
-		flags = append(flags, args[start:i+1]...)
 	}
 	if flags == nil {
 		return args, nil

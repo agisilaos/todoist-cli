@@ -39,6 +39,11 @@ func TestInterspersedArgumentStorage(t *testing.T) {
 		project  string
 		all      bool
 	}{
+		{[]string{"-=x"}, []string{"-=x"}, "", false},
+		{[]string{"--=x"}, []string{"--=x"}, "", false},
+		{[]string{"-=x", "--", "b", "c"}, []string{"-=x", "b", "c"}, "", false},
+		{[]string{"--project", "work", "--=x", "--", "-d"}, []string{"--=x", "-d"}, "work", false},
+		{[]string{"--=x", "--all", "-=y"}, []string{"--=x", "-=y"}, "", true},
 		{[]string{"-", ""}, []string{"-", ""}, "", false},
 		{[]string{"--project", "--all", "a", "b"}, []string{"a", "b"}, "--all", false},
 		{[]string{"a", "--", "b", "c"}, []string{"a", "b", "c"}, "", false},
